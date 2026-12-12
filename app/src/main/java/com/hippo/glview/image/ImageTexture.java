@@ -49,6 +49,7 @@ public class ImageTexture implements Texture, Animatable {
     private static final int LARGE_CONTENT_SIZE = SMALL_CONTENT_SIZE * 2;
     private static final int LARGE_BORDER_SIZE = SMALL_BORDER_SIZE * 2;
     private static final int LARGE_TILE_SIZE = LARGE_CONTENT_SIZE + 2 * LARGE_BORDER_SIZE;
+    private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60;
     private static final int INIT_CAPACITY = 8;
     // We are targeting at 60fps, so we have 16ms for each frame.
     // In this 16ms, we use about 4~8 ms to upload tiles.
@@ -296,7 +297,6 @@ public class ImageTexture implements Texture, Animatable {
             for (Tile tile : mTiles) {
                 tile.invalidateContent();
             }
-            mImage.setFrameUpdateAllowed(true);
         }
     }
 
@@ -603,7 +603,13 @@ public class ImageTexture implements Texture, Animatable {
 
         private void runAnimationLoop() {
             long nextFrameTime = System.nanoTime();
-            long delay = mImage.getDelay();
+            long frameIntervalNanos = TARGET_FRAME_INTERVAL_NANOS;
+            setImageBusy(true);
+            try {
+                mImage.start();
+            } finally {
+                setImageBusy(false);
+            }
 
             while (true) {
                 if (!shouldContinueAnimation()) {
@@ -611,20 +617,34 @@ public class ImageTexture implements Texture, Animatable {
                     return;
                 }
 
-                setImageBusy(true);
+                if (!mFrameDirty.get()) {
+                    long frameRenderTimeNanos = 0;
+                    setImageBusy(true);
+                    try {
+                        if (!mImage.isAnimationRunning()) {
+                            mImage.start();
+                        }
+                        frameRenderTimeNanos = mImage.prepareFrame();
+                        mFrameDirty.lazySet(true);
+                        invalidateSelf();
+                    } finally {
+                        setImageBusy(false);
+                    }
+                    frameIntervalNanos = Math.max(
+                            TARGET_FRAME_INTERVAL_NANOS,
+                            frameRenderTimeNanos
+                    );
+                }
 
-                mImage.start();
-                mFrameDirty.lazySet(true);
-                invalidateSelf();
-
-                setImageBusy(false);
-
-                nextFrameTime += delay * 1000000;
-                long sleepTimeMs = (nextFrameTime - System.nanoTime()) / 1000000;
-                if (sleepTimeMs > 0) {
+                nextFrameTime += frameIntervalNanos;
+                long sleepTimeNanos = nextFrameTime - System.nanoTime();
+                if (sleepTimeNanos > 0) {
                     try {
                         //noinspection BusyWait
-                        Thread.sleep(sleepTimeMs);
+                        Thread.sleep(
+                                sleepTimeNanos / 1_000_000,
+                                (int) (sleepTimeNanos % 1_000_000)
+                        );
                     } catch (InterruptedException ignored) {
                     }
                 } else {

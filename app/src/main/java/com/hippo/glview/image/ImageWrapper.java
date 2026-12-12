@@ -120,11 +120,12 @@ public class ImageWrapper {
         return mCut.height();
     }
 
-    /**
-     * @see Image#setFrameUpdateAllowed(boolean)
-     */
-    public void setFrameUpdateAllowed(boolean allowed) {
-        mImage.setFrameUpdateAllowed(allowed);
+    public long prepareFrame() {
+        return mImage.prepareFrame();
+    }
+
+    public boolean isAnimationRunning() {
+        return mImage.isAnimationRunning();
     }
 
     /**
@@ -139,13 +140,6 @@ public class ImageWrapper {
      */
     public void start() {
         mImage.start();
-    }
-
-    /**
-     * @see Image#getDelay()
-     */
-    public int getDelay() {
-        return mImage.getDelay();
     }
 
     /**

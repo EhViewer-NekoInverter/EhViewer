@@ -57,14 +57,10 @@ class Image private constructor(
     private var mCanvas: Canvas? = null
 
     val animated get() = image is DrawableImage && image.drawable is Animatable
-    val delay get() = if (animated) 40 else 0
     val isOpaque get() = false
     val width get() = image.width
     val height get() = image.height
-    var frameUpdateAllowed = true
     var isRecycled = false
-        private set
-    var started = false
         private set
 
     @Synchronized
@@ -91,14 +87,30 @@ class Image private constructor(
     }
 
     private fun updateBitmap() {
-        if (frameUpdateAllowed) {
-            frameUpdateAllowed = false
-            prepareBitmap()
-            mCanvas!!.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            image.draw(mCanvas!!)
+        if (mBitmap == null) {
+            drawFrame()
         }
     }
 
+    private fun drawFrame() {
+        prepareBitmap()
+        mCanvas!!.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        image.draw(mCanvas!!)
+    }
+
+    @Synchronized
+    fun prepareFrame(): Long {
+        if (isRecycled || image !is DrawableImage) return 0L
+        val startTime = System.nanoTime()
+        drawFrame()
+        return System.nanoTime() - startTime
+    }
+
+    @get:Synchronized
+    val isAnimationRunning
+        get() = (image as? DrawableImage)?.drawable.let { it is Animatable && it.isRunning }
+
+    @Synchronized
     fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
         val bitmap = if (image is BitmapImage) {
             image.bitmap
@@ -117,9 +129,11 @@ class Image private constructor(
     }
 
     fun start() {
-        if (!started) {
-            started = true
-            if (image is DrawableImage) (image.drawable as? Animatable)?.start()
+        if (image is DrawableImage) {
+            val animatable = image.drawable as? Animatable ?: return
+            if (!animatable.isRunning) {
+                animatable.start()
+            }
         }
     }
 
