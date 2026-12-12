@@ -132,7 +132,9 @@ Java_com_hippo_ehviewer_jni_ImageKt_nativeTexImage(JNIEnv *env, jclass clazz, jo
     AndroidBitmap_lockPixels(env, bitmap, &pixels);
     AndroidBitmap_getInfo(env, bitmap, &info);
     bool is_f16 = info.format == ANDROID_BITMAP_FORMAT_RGBA_F16;
-    copy_pixels(pixels, info.width, info.height, offset_x, offset_y, tile_buffer, width, height, 0, 0, width, height, is_f16 ? 8 : 4);
+    int stride = is_f16 ? 8 : 4;
+    memset(tile_buffer, 0, (size_t) width * height * stride);
+    copy_pixels(pixels, info.width, info.height, offset_x, offset_y, tile_buffer, width, height, 0, 0, width, height, stride);
     AndroidBitmap_unlockPixels(env, bitmap);
     if (init) {
         glTexImage2D(GL_TEXTURE_2D, 0, is_f16 ? GL_RGBA16F : GL_RGBA8, width, height, 0, GL_RGBA,
