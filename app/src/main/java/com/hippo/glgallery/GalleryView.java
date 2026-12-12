@@ -468,6 +468,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
 
     @Override
     protected void onLayout(boolean changeSize, int left, int top, int right, int bottom) {
+        // Pages must be remeasured when the viewport changes, even without a pending fill.
+        mRequestFill |= changeSize;
         fill();
         if (changeSize) {
             int width = right - left;
