@@ -448,7 +448,7 @@ class GalleryActivity :
             } else {
                 galleryHeader.setDisplayCutout(insets.displayCutout)
             }
-            WindowInsetsCompat.CONSUMED
+            insets
         }
 
         // Screen lightness

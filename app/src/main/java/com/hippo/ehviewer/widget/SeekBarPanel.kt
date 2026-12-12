@@ -21,6 +21,8 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.hippo.ehviewer.R
 import com.hippo.yorozuya.ViewUtils
 
@@ -37,12 +39,19 @@ class SeekBarPanel @JvmOverloads constructor(
     private var mSeekBar: SeekBar? = null
 
     init {
-        post {
-            val rootWindowInsets = getRootWindowInsets()
-            if (rootWindowInsets != null) {
-                @Suppress("DEPRECATION")
-                setPadding(0, 0, 0, rootWindowInsets.systemWindowInsetBottom)
-            }
+        val initialLeft = paddingLeft
+        val initialTop = paddingTop
+        val initialRight = paddingRight
+        val initialBottom = paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val navigationBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            view.setPadding(
+                initialLeft + navigationBars.left,
+                initialTop,
+                initialRight + navigationBars.right,
+                initialBottom + navigationBars.bottom,
+            )
+            insets
         }
     }
 
