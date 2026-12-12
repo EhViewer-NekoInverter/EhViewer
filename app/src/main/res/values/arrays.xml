@@ -153,6 +153,18 @@
         <item>2</item>
     </string-array>
 
+    <string-array name="double_page_entries">
+        <item>@string/settings_read_double_page_never</item>
+        <item>@string/settings_read_double_page_always</item>
+        <item>@string/settings_read_double_page_landscape</item>
+    </string-array>
+
+    <string-array name="double_page_entry_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+
     <string-array name="page_scaling_entries">
         <item>@string/settings_read_page_scaling_actual_size</item>
         <item>@string/settings_read_page_scaling_fit_to_width</item>

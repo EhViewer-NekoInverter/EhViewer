@@ -16,6 +16,7 @@
 package com.hippo.ehviewer
 
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.edit
@@ -28,6 +29,18 @@ import com.hippo.okhttp.CHROME_USER_AGENT
 import com.hippo.unifile.UniFile
 import com.hippo.yorozuya.NumberUtils
 import java.util.Locale
+
+object DoublePageMode {
+    const val NEVER = 0
+    const val ALWAYS = 1
+    const val LANDSCAPE = 2
+
+    @JvmStatic
+    fun sanitize(mode: Int): Int = if (mode in NEVER..LANDSCAPE) mode else NEVER
+
+    @JvmStatic
+    fun isEnabled(mode: Int, orientation: Int): Boolean = mode == ALWAYS || (mode == LANDSCAPE && orientation == Configuration.ORIENTATION_LANDSCAPE)
+}
 
 @Suppress("SameParameterValue")
 object Settings {
@@ -95,6 +108,8 @@ object Settings {
     private const val DEFAULT_SCREEN_ROTATION = 0
     private const val KEY_READING_DIRECTION = "reading_direction"
     private const val DEFAULT_READING_DIRECTION = GalleryView.LAYOUT_RIGHT_TO_LEFT
+    const val KEY_DOUBLE_PAGE_MODE = "double_page_mode"
+    private const val KEY_DOUBLE_PAGE_OFFSET = "double_page_offset"
     private const val KEY_PAGE_SCALING = "page_scaling"
     private const val DEFAULT_PAGE_SCALING = GalleryView.SCALE_FIT
     private const val KEY_START_POSITION = "start_position"
@@ -109,8 +124,8 @@ object Settings {
     private const val DEFAULT_SHOW_PROGRESS = true
     private const val KEY_SHOW_BATTERY = "gallery_show_battery"
     private const val DEFAULT_SHOW_BATTERY = true
-    private const val KEY_SHOW_PAGE_INTERVAL = "gallery_show_page_interval"
-    private const val DEFAULT_SHOW_PAGE_INTERVAL = false
+    private const val KEY_PAGE_INTERVAL = "gallery_page_interval"
+    private const val DEFAULT_PAGE_INTERVAL = 0
     private const val KEY_TURN_PAGE_INTERVAL = "turn_page_interval"
     private const val DEFAULT_TURN_PAGE_INTERVAL = 5
     private const val KEY_VOLUME_PAGE = "volume_page"
@@ -460,6 +475,18 @@ object Settings {
         putIntToStr(KEY_READING_DIRECTION, value)
     }
 
+    val doublePageMode: Int
+        get() = DoublePageMode.sanitize(getIntFromStr(KEY_DOUBLE_PAGE_MODE, DoublePageMode.NEVER))
+    fun putDoublePageMode(value: Int) {
+        putIntToStr(KEY_DOUBLE_PAGE_MODE, DoublePageMode.sanitize(value))
+    }
+
+    val doublePageOffset: Boolean
+        get() = getBoolean(KEY_DOUBLE_PAGE_OFFSET, false)
+    fun putDoublePageOffset(value: Boolean) {
+        putBoolean(KEY_DOUBLE_PAGE_OFFSET, value)
+    }
+
     @GalleryView.ScaleMode
     val pageScaling: Int
         get() = GalleryView.sanitizeScaleMode(getIntFromStr(KEY_PAGE_SCALING, DEFAULT_PAGE_SCALING))
@@ -504,10 +531,10 @@ object Settings {
         putBoolean(KEY_SHOW_BATTERY, value)
     }
 
-    val showPageInterval: Boolean
-        get() = getBoolean(KEY_SHOW_PAGE_INTERVAL, DEFAULT_SHOW_PAGE_INTERVAL)
-    fun putShowPageInterval(value: Boolean) {
-        putBoolean(KEY_SHOW_PAGE_INTERVAL, value)
+    val pageInterval: Int
+        get() = getInt(KEY_PAGE_INTERVAL, DEFAULT_PAGE_INTERVAL).coerceIn(0, 100)
+    fun putPageInterval(value: Int) {
+        putInt(KEY_PAGE_INTERVAL, value.coerceIn(0, 100))
     }
 
     val turnPageInterval: Int

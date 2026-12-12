@@ -436,6 +436,11 @@
     <string name="settings_read_reading_direction_left_to_right">左から右</string>
     <string name="settings_read_reading_direction_right_to_Left">右から左</string>
     <string name="settings_read_reading_direction_top_to_bottom">上から下</string>
+    <string name="settings_read_double_page">見開き表示</string>
+    <string name="settings_read_double_page_never">常に無効</string>
+    <string name="settings_read_double_page_always">常に有効</string>
+    <string name="settings_read_double_page_landscape">横画面で有効</string>
+    <string name="settings_read_double_page_offset">見開き表示のオフセット</string>
     <string name="settings_read_page_scaling">ページの拡大</string>
     <string name="settings_read_page_scaling_actual_size">実際のサイズ</string>
     <string name="settings_read_page_scaling_fit_to_width">幅に合わせる</string>
@@ -456,8 +461,8 @@
     <string name="settings_read_show_clock">時計を表示する</string>
     <string name="settings_read_show_progress">進捗を表示する</string>
     <string name="settings_read_show_battery">バッテリーを表示する</string>
-    <string name="settings_read_show_page_interval">ページ間隔を表示する</string>
-    <string name="settings_read_turn_page_interval">ページ遷移の間隔 (秒単位)</string>
+    <string name="settings_read_show_page_interval">ページ間隔</string>
+    <string name="settings_read_turn_page_interval">ページ遷移の間隔</string>
     <string name="settings_read_volume_page">音量ボタンでページをめくる</string>
     <string name="settings_read_volume_page_interval">音量ボタンでのページ送りの間隔</string>
     <string name="settings_read_reverse_volume">音量ボタンを入れ替える</string>

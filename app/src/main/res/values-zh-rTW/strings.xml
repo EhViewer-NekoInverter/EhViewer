@@ -444,6 +444,11 @@
     <string name="settings_read_reading_direction_left_to_right">從左至右</string>
     <string name="settings_read_reading_direction_right_to_Left">從右至左</string>
     <string name="settings_read_reading_direction_top_to_bottom">從上至下</string>
+    <string name="settings_read_double_page">雙頁顯示</string>
+    <string name="settings_read_double_page_never">永不啟用</string>
+    <string name="settings_read_double_page_always">一律啟用</string>
+    <string name="settings_read_double_page_landscape">橫向時啟用</string>
+    <string name="settings_read_double_page_offset">雙頁模式偏移</string>
     <string name="settings_read_page_scaling">頁面縮放</string>
     <string name="settings_read_page_scaling_actual_size">原始尺寸</string>
     <string name="settings_read_page_scaling_fit_to_width">匹配寬度</string>
@@ -464,8 +469,8 @@
     <string name="settings_read_show_clock">顯示時鐘</string>
     <string name="settings_read_show_progress">顯示進度</string>
     <string name="settings_read_show_battery">顯示電量</string>
-    <string name="settings_read_show_page_interval">顯示頁面間隔</string>
-    <string name="settings_read_turn_page_interval">自動翻頁間隔（秒）</string>
+    <string name="settings_read_show_page_interval">頁面間隔</string>
+    <string name="settings_read_turn_page_interval">自動翻頁間隔</string>
     <string name="settings_read_volume_page">使用音量鍵翻頁</string>
     <string name="settings_read_volume_page_interval">音量鍵翻頁間隔</string>
     <string name="settings_read_reverse_volume">翻轉音量鍵</string>

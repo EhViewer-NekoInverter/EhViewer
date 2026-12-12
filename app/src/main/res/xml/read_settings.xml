@@ -36,6 +36,21 @@
         app:iconSpaceReserved="false" />
 
     <rikka.preference.SimpleMenuPreference
+        android:defaultValue="0"
+        android:key="double_page_mode"
+        android:title="@string/settings_read_double_page"
+        app:entries="@array/double_page_entries"
+        app:entryValues="@array/double_page_entry_values"
+        app:useSimpleSummaryProvider="true"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="double_page_offset"
+        android:title="@string/settings_read_double_page_offset"
+        app:iconSpaceReserved="false" />
+
+    <rikka.preference.SimpleMenuPreference
         android:defaultValue="3"
         android:key="page_scaling"
         android:title="@string/settings_read_page_scaling"
@@ -86,11 +101,13 @@
         android:title="@string/settings_read_show_battery"
         app:iconSpaceReserved="false" />
 
-    <SwitchPreferenceCompat
-        android:defaultValue="false"
-        android:key="gallery_show_page_interval"
+    <SeekBarPreference
+        android:defaultValue="0"
+        android:key="gallery_page_interval"
+        android:max="100"
         android:title="@string/settings_read_show_page_interval"
-        app:iconSpaceReserved="false" />
+        app:iconSpaceReserved="false"
+        app:showSeekBarValue="true" />
 
     <SeekBarPreference
         android:defaultValue="5"

@@ -17,11 +17,21 @@ package com.hippo.ehviewer.ui.fragment
 
 import android.os.Bundle
 import androidx.annotation.StringRes
+import androidx.preference.Preference
+import com.hippo.ehviewer.DoublePageMode
 import com.hippo.ehviewer.R
+import com.hippo.ehviewer.Settings
 
 class ReadFragment : BasePreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.read_settings)
+        val mode = requireNotNull(findPreference<Preference>(Settings.KEY_DOUBLE_PAGE_MODE))
+        val offset = requireNotNull(findPreference<Preference>("double_page_offset"))
+        offset.isEnabled = Settings.doublePageMode != DoublePageMode.NEVER
+        mode.setOnPreferenceChangeListener { _, newValue ->
+            offset.isEnabled = newValue.toString() != DoublePageMode.NEVER.toString()
+            true
+        }
     }
 
     @get:StringRes

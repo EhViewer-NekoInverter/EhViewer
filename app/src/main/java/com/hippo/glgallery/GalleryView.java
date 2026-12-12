@@ -59,10 +59,10 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     public static final int START_POSITION_BOTTOM_LEFT = ImageView.START_POSITION_BOTTOM_LEFT;
     public static final int START_POSITION_BOTTOM_RIGHT = ImageView.START_POSITION_BOTTOM_RIGHT;
     public static final int START_POSITION_CENTER = ImageView.START_POSITION_CENTER;
-    private static final float[] LEFT_AREA = {0.0f, 0.0f, 1.0f / 3.0f, 1f};
-    private static final float[] RIGHT_AREA = {2.0f / 3.0f, 0.0f, 1.0f, 1f};
-    private static final float[] MENU_AREA = {1.0f / 3.0f, 0.0f, 2.0f / 3.0f, 1.0f / 2.0f};
-    private static final float[] SLIDER_AREA = {1.0f / 3.0f, 1.0f / 2.0f, 2.0f / 3.0f, 1.0f};
+    private static final float[] LEFT_AREA = { 0.0f, 0.0f, 1.0f / 3.0f, 1f };
+    private static final float[] RIGHT_AREA = { 2.0f / 3.0f, 0.0f, 1.0f, 1f };
+    private static final float[] MENU_AREA = { 1.0f / 3.0f, 0.0f, 2.0f / 3.0f, 1.0f / 2.0f };
+    private static final float[] SLIDER_AREA = { 1.0f / 3.0f, 1.0f / 2.0f, 2.0f / 3.0f, 1.0f };
     private static final int METHOD_ON_SINGLE_TAP_UP = 0;
     private static final int METHOD_ON_SINGLE_TAP_CONFIRMED = 1;
     private static final int METHOD_ON_DOUBLE_TAP = 2;
@@ -86,6 +86,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private static final int METHOD_ON_ATTACH_TO_ROOT = 20;
     private static final int METHOD_SET_PAGER_INTERVAL = 21;
     private static final int METHOD_SET_SCROLL_INTERVAL = 22;
+    private static final int METHOD_SET_DOUBLE_PAGE_MODE = 23;
+    private static final int METHOD_SET_DOUBLE_PAGE_OFFSET = 24;
     private final Context mContext;
     private final GestureRecognizer mGestureRecognizer;
     @Nullable
@@ -111,6 +113,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private final List<Integer> mMethodListTemp = new ArrayList<>(5);
     private final List<Object[]> mArgsListTemp = new ArrayList<>(5);
     private final AtomicInteger mCurrentIndex = new AtomicInteger(GalleryPageView.INVALID_INDEX);
+    private int mCurrentEndIndex = GalleryPageView.INVALID_INDEX;
     private Adapter mAdapter;
     private ImageMovableTextTexture mPageTextTexture;
     private PagerLayoutManager mPagerLayoutManager;
@@ -123,6 +126,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private boolean mEnableRequestFill = true;
     private boolean mRequestFill = false;
     private boolean mWillFill = false;
+    private boolean mPageStructureChanged = false;
     private boolean mScale = false;
     private boolean mScroll = false;
     private boolean mFirstScroll = false;
@@ -130,6 +134,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     private int mScaleMode;
     private int mStartPosition;
     private int mIndex;
+    private boolean mDoublePageOffset;
+    private boolean mDoublePageEnabled;
 
     private GalleryView(Builder build) {
         mContext = build.mContext;
@@ -157,6 +163,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         mErrorTextSize = build.mErrorTextSize;
 
         mEmptyString = build.mEmptyString;
+        mDoublePageOffset = build.mDoublePageOffset;
+        mDoublePageEnabled = build.mDoublePageMode;
 
         setBackgroundColor(mBackgroundColor);
     }
@@ -202,6 +210,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         if (mPagerLayoutManager == null) {
             mPagerLayoutManager = new PagerLayoutManager(mContext, this,
                     mScaleMode, mStartPosition, 1.0f, mPagerInterval);
+            mPagerLayoutManager.setDoublePageOffset(mDoublePageOffset);
+            mPagerLayoutManager.setDoublePageMode(mDoublePageEnabled);
         }
     }
 
@@ -259,7 +269,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         if (null == mPageTextTexture) {
             mPageTextTexture = ImageMovableTextTexture.create(mPageTextTypeface,
                     mPageTextSize, mPageTextColor,
-                    new char[]{'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'});
+                    new char[] { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' });
         }
         attachLayoutManager();
     }
@@ -485,13 +495,28 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     }
 
     private GalleryPageView findPageUnder(float x, float y) {
-        for (int i = 0, n = getComponentCount(); i < n; i++) {
+        for (int i = getComponentCount() - 1; i >= 0; i--) {
             GLView view = getComponent(i);
-            if (view instanceof GalleryPageView && view.bounds().contains((int) x, (int) y)) {
-                return (GalleryPageView) view;
+            if (view instanceof GalleryPageView page && view.getVisibility() == GLView.VISIBLE
+                    && view.bounds().contains((int) x, (int) y)
+                    && page.isError() && page.isUnderInfo(x - view.bounds().left, y - view.bounds().top)) {
+                return page;
             }
         }
         return null;
+    }
+
+    void notifyPageStructureChanged() {
+        mPageStructureChanged = true;
+        requestFill();
+    }
+
+    void bringComponentToFront(GLView view) {
+        int count = getComponentCount();
+        if (count > 0 && getComponent(count - 1) != view) {
+            removeComponent(view);
+            addComponent(view);
+        }
     }
 
     private void onSingleTapConfirmedInternal(float x, float y) {
@@ -696,6 +721,28 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         }
     }
 
+    public void setDoublePageEnabled(boolean doublePageMode) {
+        postMethod(METHOD_SET_DOUBLE_PAGE_MODE, doublePageMode);
+    }
+
+    private void setDoublePageModeInternal(boolean doublePageMode) {
+        mDoublePageEnabled = doublePageMode;
+        if (mPagerLayoutManager != null) {
+            mPagerLayoutManager.setDoublePageMode(doublePageMode);
+        }
+    }
+
+    public void setDoublePageOffset(boolean doublePageOffset) {
+        postMethod(METHOD_SET_DOUBLE_PAGE_OFFSET, doublePageOffset);
+    }
+
+    private void setDoublePageOffsetInternal(boolean doublePageOffset) {
+        mDoublePageOffset = doublePageOffset;
+        if (mPagerLayoutManager != null) {
+            mPagerLayoutManager.setDoublePageOffset(doublePageOffset);
+        }
+    }
+
     void forceFill() {
         mRequestFill = true;
         fill();
@@ -709,12 +756,14 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         }
 
         // Disable request layout
+        mPageStructureChanged = false;
         mEnableRequestFill = false;
         if (mLayoutManager != null) {
             mLayoutManager.onFill();
         }
         mEnableRequestFill = true;
-        mRequestFill = false;
+        mRequestFill = mPageStructureChanged;
+        if (mRequestFill) invalidate();
     }
 
     private void dispatchMethod() {
@@ -739,19 +788,19 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
             switch (method) {
                 case METHOD_ON_SINGLE_TAP_UP -> onSingleTapUpInternal();
                 case METHOD_ON_SINGLE_TAP_CONFIRMED ->
-                        onSingleTapConfirmedInternal((Float) args[0], (Float) args[1]);
+                    onSingleTapConfirmedInternal((Float) args[0], (Float) args[1]);
                 case METHOD_ON_DOUBLE_TAP -> onDoubleTapInternal();
                 case METHOD_ON_DOUBLE_TAP_CONFIRMED ->
-                        onDoubleTapConfirmedInternal((Float) args[0], (Float) args[1]);
+                    onDoubleTapConfirmedInternal((Float) args[0], (Float) args[1]);
                 case METHOD_ON_LONG_PRESS -> onLongPressInternal((Float) args[0], (Float) args[1]);
                 case METHOD_ON_SCROLL ->
-                        onScrollInternal((Float) args[0], (Float) args[1], (Float) args[2],
-                                (Float) args[3], (Float) args[4], (Float) args[5]);
+                    onScrollInternal((Float) args[0], (Float) args[1], (Float) args[2],
+                            (Float) args[3], (Float) args[4], (Float) args[5]);
                 case METHOD_ON_FLING -> onFlingInternal((Float) args[0], (Float) args[1]);
                 case METHOD_ON_SCALE_BEGIN ->
-                        onScaleBeginInternal((Float) args[0], (Float) args[1]);
+                    onScaleBeginInternal((Float) args[0], (Float) args[1]);
                 case METHOD_ON_SCALE ->
-                        onScaleInternal((Float) args[0], (Float) args[1], (Float) args[2]);
+                    onScaleInternal((Float) args[0], (Float) args[1], (Float) args[2]);
                 case METHOD_ON_SCALE_END -> onScaleEndInternal();
                 case METHOD_ON_DOWN -> onDownInternal();
                 case METHOD_ON_UP -> onUpInternal();
@@ -766,6 +815,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
                 case METHOD_ON_ATTACH_TO_ROOT -> onAttachToRootInternal();
                 case METHOD_SET_PAGER_INTERVAL -> setPagerIntervalInternal((Integer) args[0]);
                 case METHOD_SET_SCROLL_INTERVAL -> setScrollIntervalInternal((Integer) args[0]);
+                case METHOD_SET_DOUBLE_PAGE_MODE -> setDoublePageModeInternal((Boolean) args[0]);
+                case METHOD_SET_DOUBLE_PAGE_OFFSET -> setDoublePageOffsetInternal((Boolean) args[0]);
             }
         }
 
@@ -777,6 +828,7 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
     public void render(GLCanvas canvas) {
         mWillFill = true;
         int oldCurrentIndex = mCurrentIndex.get();
+        int oldEndIndex = mCurrentEndIndex;
 
         // Dispatch method
         dispatchMethod();
@@ -798,10 +850,23 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
             newCurrentIndex = GalleryPageView.INVALID_INDEX;
         }
         mCurrentIndex.lazySet(newCurrentIndex);
-
-        if (oldCurrentIndex != newCurrentIndex && mListener != null) {
-            mListener.onUpdateCurrentIndex(newCurrentIndex);
+        int pairSize = 1;
+        if (newCurrentIndex >= 0 && mLayoutManager == mPagerLayoutManager) {
+            pairSize = mPagerLayoutManager.getPairSize(newCurrentIndex);
         }
+        mCurrentEndIndex = currentRangeEnd(newCurrentIndex, pairSize);
+
+        if (currentRangeChanged(oldCurrentIndex, oldEndIndex, newCurrentIndex, mCurrentEndIndex) && mListener != null) {
+            mListener.onUpdateCurrentIndex(newCurrentIndex, mCurrentEndIndex);
+        }
+    }
+
+    static int currentRangeEnd(int index, int pairSize) {
+        return index == GalleryPageView.INVALID_INDEX ? index : index + pairSize - 1;
+    }
+
+    static boolean currentRangeChanged(int oldStart, int oldEnd, int start, int end) {
+        return oldStart != start || oldEnd != end;
     }
 
     public GalleryPageView findPageByIndex(int id) {
@@ -859,24 +924,24 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         mErrorViewCache = errorView;
     }
 
-    @IntDef({LAYOUT_LEFT_TO_RIGHT, LAYOUT_RIGHT_TO_LEFT, LAYOUT_TOP_TO_BOTTOM})
+    @IntDef({ LAYOUT_LEFT_TO_RIGHT, LAYOUT_RIGHT_TO_LEFT, LAYOUT_TOP_TO_BOTTOM })
     @Retention(RetentionPolicy.SOURCE)
     public @interface LayoutMode {
     }
 
-    @IntDef({SCALE_ORIGIN, SCALE_FIT_WIDTH, SCALE_FIT_HEIGHT, SCALE_FIT, SCALE_FIXED})
+    @IntDef({ SCALE_ORIGIN, SCALE_FIT_WIDTH, SCALE_FIT_HEIGHT, SCALE_FIT, SCALE_FIXED })
     @Retention(RetentionPolicy.SOURCE)
     public @interface ScaleMode {
     }
 
-    @IntDef({START_POSITION_TOP_LEFT, START_POSITION_TOP_RIGHT, START_POSITION_BOTTOM_LEFT,
-            START_POSITION_BOTTOM_RIGHT, START_POSITION_CENTER})
+    @IntDef({ START_POSITION_TOP_LEFT, START_POSITION_TOP_RIGHT, START_POSITION_BOTTOM_LEFT,
+            START_POSITION_BOTTOM_RIGHT, START_POSITION_CENTER })
     @Retention(RetentionPolicy.SOURCE)
     public @interface StartPosition {
     }
 
     public interface Listener {
-        void onUpdateCurrentIndex(int index);
+        void onUpdateCurrentIndex(int index, int endIndex);
 
         void onTapSliderArea();
 
@@ -898,6 +963,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         private int mBackgroundColor = Color.BLACK;
         private int mPagerInterval = 48;
         private int mScrollInterval = 24;
+        private boolean mDoublePageMode = false;
+        private boolean mDoublePageOffset = false;
         private int mPageMinHeight = 256;
         private int mPageInfoInterval = 24;
         private int mProgressColor = Color.WHITE;
@@ -951,6 +1018,16 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
 
         public Builder setScrollInterval(int scrollInterval) {
             mScrollInterval = scrollInterval;
+            return this;
+        }
+
+        public Builder setDoublePageEnabled(boolean doublePageMode) {
+            mDoublePageMode = doublePageMode;
+            return this;
+        }
+
+        public Builder setDoublePageOffset(boolean doublePageOffset) {
+            mDoublePageOffset = doublePageOffset;
             return this;
         }
 
@@ -1017,8 +1094,8 @@ public final class GalleryView extends GLView implements GestureRecognizer.Liste
         }
 
         public void bind(GalleryPageView view, int index) {
-            onBind(view, index);
             view.setIndex(index);
+            onBind(view, index);
         }
 
         public void unbind(GalleryPageView view) {

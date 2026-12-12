@@ -43,6 +43,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -515,6 +516,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
     private val mWorkerScope = object {
         private val mFetcherJobMap = hashMapOf<Int, Job>()
+        private val mForegroundPages = hashSetOf<Int>()
         private val mSemaphore = Semaphore(Settings.downloadThreadCount)
         private val pTokenLock = Mutex()
         private var showKey: String? = null
@@ -522,9 +524,12 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         private val mDownloadDelay = Settings.downloadDelay.milliseconds
         private val downloadTimeout = Settings.downloadTimeout.seconds
         private var lastRequestTime = TimeSource.Monotonic.markNow()
+
+        @Volatile
         private var isDownloadMode = false
 
         fun cancelDecode(index: Int) {
+            synchronized(mFetcherJobMap) { mForegroundPages.remove(index) }
             decoder.cancel(index)
         }
 
@@ -539,7 +544,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             if (isDownloadMode) return
             synchronized(mFetcherJobMap) {
                 mFetcherJobMap.forEach { (i, job) ->
-                    if (i < cancelBounds.first || i > cancelBounds.second) {
+                    if ((i < cancelBounds.first || i > cancelBounds.second) && i !in mForegroundPages) {
                         job.cancel()
                     }
                 }
@@ -554,9 +559,9 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         fun clearRAList() {
             synchronized(mFetcherJobMap) {
                 mFetcherJobMap.forEach { (_, job) ->
-                    job.cancel()
+                    job.cancel(CancellationException(FORCE_RETRY))
                 }
-                mFetcherJobMap.clear()
+                mForegroundPages.clear()
             }
         }
 
@@ -567,7 +572,8 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             val skipHath = force && currentJob?.isActive == true
             if (force) currentJob?.cancel(CancellationException(FORCE_RETRY))
             if (currentJob?.isActive != true) {
-                mFetcherJobMap[index] = launch {
+                val job = launch(start = CoroutineStart.LAZY) {
+                    currentJob?.join()
                     runCatching {
                         mSemaphore.withPermit {
                             doInJob(index, force, skipHath)
@@ -576,21 +582,26 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                         if (it is CancellationException) {
                             if (mReadReference > 0) {
                                 Log.d(WORKER_DEBUG_TAG, "Download image $index cancelled")
-                                if (it.message != FORCE_RETRY) {
-                                    updatePageState(index, STATE_FAILED, "Cancelled")
-                                }
                             }
                             throw it
                         }
+                        currentCoroutineContext().ensureActive()
                         updatePageState(index, STATE_FAILED, ExceptionUtils.getReadableString(it))
                     }
                 }
+                mFetcherJobMap[index] = job
+                job.start()
             }
         }
 
         fun launch(index: Int, force: Boolean = false) {
             check(index in 0 until size)
-            if (!isDownloadMode) synchronized(mFetcherJobMap) { doLaunchDownloadJob(index, force) }
+            if (!isDownloadMode) {
+                synchronized(mFetcherJobMap) {
+                    mForegroundPages.add(index)
+                    doLaunchDownloadJob(index, force)
+                }
+            }
             if (force) decoder.cancel(index)
             decoder.launch(index)
         }
@@ -758,7 +769,11 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             }
 
             private suspend fun doInJob(index: Int) {
-                mFetcherJobMap[index]?.takeIf { it.isActive }?.join()
+                while (true) {
+                    val fetcher = synchronized(mFetcherJobMap) { mFetcherJobMap[index] } ?: break
+                    fetcher.join()
+                    if (synchronized(mFetcherJobMap) { mFetcherJobMap[index] === fetcher }) break
+                }
                 val src = mSpiderDen.getImageSource(index) ?: return
                 val image = mSemaphore.withPermit { Image.decode(src) }
                 runCatching {

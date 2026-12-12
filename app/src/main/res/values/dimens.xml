@@ -121,8 +121,6 @@
     <!-- Gallery -->
     <dimen name="gallery_content_margin_h">4dp</dimen>
     <dimen name="gallery_content_margin_v">4dp</dimen>
-    <dimen name="gallery_pager_interval">48dp</dimen>
-    <dimen name="gallery_scroll_interval">28dp</dimen>
     <dimen name="gallery_page_min_height">365dp</dimen>
     <dimen name="gallery_page_info_interval">24dp</dimen>
     <dimen name="gallery_progress_size">56dp</dimen>

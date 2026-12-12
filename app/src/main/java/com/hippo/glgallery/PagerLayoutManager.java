@@ -24,6 +24,9 @@ import android.view.animation.Interpolator;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 
+import java.util.Arrays;
+import java.util.BitSet;
+
 import com.hippo.glview.anim.Animation;
 import com.hippo.glview.view.GLView;
 import com.hippo.glview.widget.GLProgressView;
@@ -35,20 +38,31 @@ import com.hippo.yorozuya.MathUtils;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
-class PagerLayoutManager extends GalleryView.LayoutManager {
+class PagerLayoutManager extends GalleryView.LayoutManager implements GalleryPageView.OnLoadedListener {
     public static final int MODE_LEFT_TO_RIGHT = 0;
     public static final int MODE_RIGHT_TO_LEFT = 1;
     private static final String TAG = PagerLayoutManager.class.getSimpleName();
+    private static final float SCALE_MIN = 0.1f;
+    private static final float SCALE_MAX = 10.0f;
     private static final Interpolator SMOOTH_SCROLLER_INTERPOLATOR = t -> {
         t -= 1.0f;
         return t * t * t * t * t + 1.0f;
     };
-    private final int[] mScrollRemain = new int[2];
-    private final float[] mScaleDefault = new float[4];
     private final SmoothScroller mSmoothScroller;
     private final PageFling mPageFling;
     private final SmoothScaler mSmoothScaler;
+    private final BitSet mDetectedSpreads = new BitSet();
     private final Rect mTempRect = new Rect();
+    private final android.graphics.Matrix mPairMatrix = new android.graphics.Matrix();
+    private final android.graphics.RectF mBaseRectPrimary = new android.graphics.RectF();
+    private final android.graphics.RectF mBaseRectSecondary = new android.graphics.RectF();
+    private final android.graphics.RectF mDstRectPrimary = new android.graphics.RectF();
+    private final android.graphics.RectF mDstRectSecondary = new android.graphics.RectF();
+    private final android.graphics.RectF mTempRectF1 = new android.graphics.RectF();
+    private final android.graphics.RectF mTempRectF2 = new android.graphics.RectF();
+    private final android.graphics.RectF mTempRectF = new android.graphics.RectF();
+    private final float[] mMatrixValues = new float[9];
+    private final float[] mPairLayoutValues = new float[9];
     private GalleryView.Adapter mAdapter;
     private GLProgressView mProgress;
     private String mErrorStr;
@@ -56,25 +70,34 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
     private GalleryPageView mPrevious;
     private GalleryPageView mCurrent;
     private GalleryPageView mNext;
+    private GalleryPageView mPreviousSecondary;
+    private GalleryPageView mCurrentSecondary;
+    private GalleryPageView mNextSecondary;
+    private boolean mPendingPairRebind;
+    private boolean mPendingCurrentPairReset;
+    private boolean mPairUserScaled;
+    private boolean mDoublePageMode = false;
+    private boolean mDoublePageOffset = false;
     @Mode
     private int mMode = MODE_RIGHT_TO_LEFT;
     private int mScaleMode;
     private int mStartPosition;
-    private float mScaleValue;
+    private final ScaleState mScaleState;
+    private float mPairBaseScale = 1.0f;
     private int mOffset;
     private boolean mCanScrollBetweenPages = false;
     private boolean mStopAnimationFinger;
     private int mInterval;
-    // Current index
     private int mIndex;
+    private int mRequestedIndex = GalleryPageView.INVALID_INDEX;
 
     public PagerLayoutManager(Context context, @NonNull GalleryView galleryView,
-                              int scaleMode, int startPoint, float scaleValue, int interval) {
+            int scaleMode, int startPoint, float scaleValue, int interval) {
         super(galleryView);
 
         mScaleMode = scaleMode;
         mStartPosition = startPoint;
-        mScaleValue = scaleValue;
+        mScaleState = new ScaleState(scaleValue);
 
         mInterval = interval;
         mSmoothScroller = new SmoothScroller();
@@ -82,20 +105,95 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         mSmoothScaler = new SmoothScaler();
     }
 
+    public void setDoublePageMode(boolean enabled) {
+        if (mDoublePageMode == enabled) {
+            return;
+        }
+        if (mAdapter != null && mAdapter.size() > 0) {
+            mIndex = getRequestedIndex(mAdapter.size());
+        }
+        mDoublePageMode = enabled;
+        if (mAdapter != null) {
+            cancelAllAnimations();
+            removeProgress();
+            removeErrorView();
+            removeAllPages();
+            resetParameters();
+            mGalleryView.requestFill();
+        }
+    }
+
+    public void setDoublePageOffset(boolean enabled) {
+        if (mDoublePageOffset == enabled) {
+            return;
+        }
+        if (mAdapter != null && mAdapter.size() > 0) {
+            mIndex = getRequestedIndex(mAdapter.size());
+        }
+        mDoublePageOffset = enabled;
+        if (mAdapter != null) {
+            cancelAllAnimations();
+            removeProgress();
+            removeErrorView();
+            removeAllPages();
+            resetParameters();
+            mGalleryView.requestFill();
+        }
+    }
+
     public void setInterval(int interval) {
         if (mInterval == interval) {
             return;
         }
+        mInterval = interval;
 
         if (mAdapter != null) {
             int index = getInternalCurrentIndex();
             GalleryView.Adapter adapter = onDetach();
-            mInterval = interval;
             onAttach(adapter);
             setCurrentIndex(index);
             mGalleryView.requestFill();
-        } else {
-            mInterval = interval;
+        }
+    }
+
+    private int getRequestedIndex(int size) {
+        int index = mRequestedIndex;
+        if (index == GalleryPageView.INVALID_INDEX) {
+            index = getCurrentIndex();
+            if (index == GalleryPageView.INVALID_INDEX) index = mIndex;
+        }
+        if (index < 0) {
+            return 0;
+        }
+        if (index >= size) {
+            return size - 1;
+        }
+        return index;
+    }
+
+    static int requestedIndexAfterTurn(int requestedIndex, int pairStart, boolean preserveRequestedIndex) {
+        return preserveRequestedIndex ? requestedIndex : pairStart;
+    }
+
+    static boolean currentPairChanged(int oldStart, int oldSize, int newStart, int newSize) {
+        return oldStart != newStart || oldSize != newSize;
+    }
+
+    static boolean canScaleLoadedPage(boolean doublePage, boolean primaryLoaded, boolean secondaryLoaded) {
+        return primaryLoaded || (doublePage && secondaryLoaded);
+    }
+
+    static final class ScaleState {
+        float value;
+        float pairFixedScale;
+
+        ScaleState(float value) {
+            this.value = value;
+            resetPair();
+        }
+
+        void resetPair() {
+            pairFixedScale = value;
         }
     }
 
@@ -103,6 +201,105 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         mOffset = 0;
         mCanScrollBetweenPages = false;
         mStopAnimationFinger = false;
+        resetPairTransform();
+    }
+
+    private void resetPairTransform() {
+        mBaseRectPrimary.setEmpty();
+        mBaseRectSecondary.setEmpty();
+        mDstRectPrimary.setEmpty();
+        mDstRectSecondary.setEmpty();
+        mPairMatrix.reset();
+        mScaleState.resetPair();
+        mPairBaseScale = 1.0f;
+        mPairUserScaled = false;
+    }
+
+    // Helper: get the slot number for an index
+    // With offset ON: slot 0 = index 0, slot 1 = indices 1-2, slot 2 = indices
+    // 3-4...
+    // With offset OFF: slot 0 = indices 0-1, slot 1 = indices 2-3...
+    private static int getSlotForIndex(boolean doublePageOffset, int index) {
+        if (doublePageOffset) {
+            if (index == 0)
+                return 0;
+            return (index + 1) / 2;
+        } else {
+            return index / 2;
+        }
+    }
+
+    private static int getSlotStart(boolean doublePageOffset, int slot) {
+        if (doublePageOffset) {
+            if (slot == 0)
+                return 0;
+            return slot * 2 - 1; // slot 1→1, slot 2→3, slot 3→5...
+        } else {
+            return slot * 2; // slot 0→0, slot 1→2, slot 2→4...
+        }
+    }
+
+    static boolean isSpreadIndex(@NonNull BitSet detectedSpreads, int index) {
+        return index >= 0 && detectedSpreads.get(index);
+    }
+
+    static boolean updateDetectedSpread(@NonNull BitSet detectedSpreads,
+            int index, int width, int height) {
+        boolean wasSpread = isSpreadIndex(detectedSpreads, index);
+        detectedSpreads.set(index, width > height);
+        return wasSpread != isSpreadIndex(detectedSpreads, index);
+    }
+
+    private boolean isSpread(int index) {
+        return isSpreadIndex(mDetectedSpreads, index);
+    }
+
+    static int computePairStart(boolean doublePageMode, boolean doublePageOffset,
+            @NonNull BitSet detectedSpreads, int index) {
+        if (!doublePageMode || index < 0)
+            return index;
+
+        // If the index itself is a spread, it's always its own start
+        if (isSpreadIndex(detectedSpreads, index))
+            return index;
+
+        int slot = getSlotForIndex(doublePageOffset, index);
+        int slotStart = getSlotStart(doublePageOffset, slot);
+
+        // If the slot-start is a spread, the second page of the slot becomes its own
+        // solo start
+        if (slotStart != index && isSpreadIndex(detectedSpreads, slotStart)) {
+            return index;
+        }
+        return slotStart;
+    }
+
+    static int computePairSize(boolean doublePageMode, boolean doublePageOffset,
+            @NonNull BitSet detectedSpreads, int size, int index) {
+        if (!doublePageMode)
+            return 1;
+        if (isSpreadIndex(detectedSpreads, index))
+            return 1;
+        if (doublePageOffset && index == 0)
+            return 1;
+        if (index >= size - 1)
+            return 1;
+        if (isSpreadIndex(detectedSpreads, index + 1))
+            return 1;
+
+        // Check if this is a slot-start position
+        int slot = getSlotForIndex(doublePageOffset, index);
+        int slotStart = getSlotStart(doublePageOffset, slot);
+
+        return index == slotStart ? 2 : 1;
+    }
+
+    public int getPairStart(int index) {
+        return computePairStart(mDoublePageMode, mDoublePageOffset, mDetectedSpreads, index);
+    }
+
+    public int getPairSize(int index) {
+        return computePairSize(mDoublePageMode, mDoublePageOffset, mDetectedSpreads, mAdapter.size(), index);
     }
 
     private boolean cancelAllAnimations() {
@@ -136,20 +333,25 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         }
     }
 
+    private void updatePagesScaleOffset() {
+        GalleryPageView[] pages = { mPrevious, mCurrent, mNext, mPreviousSecondary, mCurrentSecondary, mNextSecondary };
+        for (GalleryPageView page : pages) {
+            if (page != null) {
+                page.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleState.value);
+            }
+        }
+    }
+
     public void setScaleMode(int scaleMode) {
         if (mScaleMode == scaleMode) {
             return;
         }
         mScaleMode = scaleMode;
-
-        if (mCurrent != null) {
-            mCurrent.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-        }
-        if (mPrevious != null) {
-            mPrevious.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-        }
-        if (mNext != null) {
-            mNext.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
+        updatePagesScaleOffset();
+        if (mDoublePageMode && mAdapter != null) {
+            cancelAllAnimations();
+            resetPairTransform();
+            mGalleryView.requestFill();
         }
     }
 
@@ -158,15 +360,11 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
             return;
         }
         mStartPosition = startPosition;
-
-        if (mCurrent != null) {
-            mCurrent.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-        }
-        if (mPrevious != null) {
-            mPrevious.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-        }
-        if (mNext != null) {
-            mNext.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
+        updatePagesScaleOffset();
+        if (mDoublePageMode && mAdapter != null) {
+            cancelAllAnimations();
+            resetPairTransform();
+            mGalleryView.requestFill();
         }
     }
 
@@ -175,6 +373,7 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         AssertUtils.assertNull("The PagerLayoutManager is attached", mAdapter);
         AssertUtils.assertNotNull("The adapter is null", adapter);
         mAdapter = adapter;
+        mDetectedSpreads.clear();
         // Reset parameters
         resetParameters();
     }
@@ -196,12 +395,18 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
     }
 
     private void removePage(@NonNull GalleryPageView page) {
+        page.removeOnLoadedListener(this);
+        page.getImageView().disableCustomPlace();
         mGalleryView.removeComponent(page);
+        page.setVisibility(GLView.VISIBLE);
+        page.setPagePosition(0);
         mAdapter.unbind(page);
         mGalleryView.releasePage(page);
     }
 
     private void removeAllPages() {
+        mPendingPairRebind = false;
+        mPendingCurrentPairReset = false;
         // Remove gallery view
         if (mPrevious != null) {
             removePage(mPrevious);
@@ -214,6 +419,18 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         if (mNext != null) {
             removePage(mNext);
             mNext = null;
+        }
+        if (mPreviousSecondary != null) {
+            removePage(mPreviousSecondary);
+            mPreviousSecondary = null;
+        }
+        if (mCurrentSecondary != null) {
+            removePage(mCurrentSecondary);
+            mCurrentSecondary = null;
+        }
+        if (mNextSecondary != null) {
+            removePage(mNextSecondary);
+            mNextSecondary = null;
         }
     }
 
@@ -246,12 +463,48 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
 
     private GalleryPageView obtainPage() {
         GalleryPageView page = mGalleryView.obtainPage();
-        page.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
+        page.setVisibility(GLView.VISIBLE);
+        page.setPagePosition(0);
+        page.addOnLoadedListener(this);
+        page.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleState.value);
         return page;
     }
 
+    @Override
+    public void onLoaded(GalleryPageView page) {
+        if (mGalleryView == null)
+            return;
+
+        if (mDoublePageMode && mAdapter != null) {
+            ImageView imageView = page.getImageView();
+            int index = page.getIndex();
+            if (index >= 0 && imageView.isLoaded()) {
+                int w = imageView.getImageTexture().getWidth();
+                int h = imageView.getImageTexture().getHeight();
+                int size = mAdapter.size();
+                int requestedIndex = size > 0 ? getRequestedIndex(size) : GalleryPageView.INVALID_INDEX;
+                int oldPairStart = requestedIndex >= 0 ? getPairStart(requestedIndex)
+                        : GalleryPageView.INVALID_INDEX;
+                int oldPairSize = oldPairStart >= 0 ? getPairSize(oldPairStart) : 1;
+                if (updateDetectedSpread(mDetectedSpreads, index, w, h)) {
+                    mPendingPairRebind = true;
+
+                    int newPairStart = requestedIndex >= 0 ? getPairStart(requestedIndex)
+                            : GalleryPageView.INVALID_INDEX;
+                    int newPairSize = newPairStart >= 0 ? getPairSize(newPairStart) : 1;
+                    if (currentPairChanged(oldPairStart, oldPairSize, newPairStart, newPairSize)) {
+                        mPendingCurrentPairReset = true;
+                    }
+                    mGalleryView.notifyPageStructureChanged();
+                }
+            }
+        }
+
+        mGalleryView.requestFill();
+    }
+
     private void layoutPage(GalleryPageView page, int widthSpec, int heightSpec,
-                            int left, int right, int bottom) {
+            int left, int right, int bottom) {
         Rect rect = mTempRect;
         page.getValidRect(rect);
         boolean oldValid = !rect.isEmpty();
@@ -260,7 +513,216 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         page.getValidRect(rect);
         boolean newValid = !rect.isEmpty();
         if (!oldValid && newValid) {
-            page.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
+            page.getImageView().setScaleOffset(mScaleMode, mStartPosition, mScaleState.value);
+        }
+    }
+
+    private float calculateDoublePageRects(GalleryPageView primary, GalleryPageView secondary, boolean isRTL,
+            android.graphics.RectF rectPrimary, android.graphics.RectF rectSecondary, float fixedScale) {
+        ImageView primaryView = primary.getImageView();
+        ImageView secondaryView = secondary != null ? secondary.getImageView() : null;
+        if (isSpread(primary.getIndex()) || (secondary != null && isSpread(secondary.getIndex()))) {
+            secondaryView = null;
+        }
+        int w1 = primaryView.isLoaded() ? primaryView.getImageTexture().getWidth() : 0;
+        int h1 = primaryView.isLoaded() ? primaryView.getImageTexture().getHeight() : 0;
+        int w2 = secondaryView != null && secondaryView.isLoaded() ? secondaryView.getImageTexture().getWidth() : 0;
+        int h2 = secondaryView != null && secondaryView.isLoaded() ? secondaryView.getImageTexture().getHeight() : 0;
+        DoublePageGeometry.layout(mPairLayoutValues, mGalleryView.getWidth(), mGalleryView.getHeight(),
+                w1, h1, w2, h2, isRTL, mScaleMode, mStartPosition, fixedScale, mInterval);
+        rectPrimary.set(mPairLayoutValues[0], mPairLayoutValues[1], mPairLayoutValues[2], mPairLayoutValues[3]);
+        rectSecondary.set(mPairLayoutValues[4], mPairLayoutValues[5], mPairLayoutValues[6], mPairLayoutValues[7]);
+        return mPairLayoutValues[DoublePageGeometry.SCALE];
+    }
+
+    private void updateDoublePageLayout() {
+        if (!mDoublePageMode || mCurrent == null)
+            return;
+
+        ImageView primaryView = mCurrent.getImageView();
+        mTempRectF1.set(mBaseRectPrimary);
+        mTempRectF2.set(mBaseRectSecondary);
+        float baseScale = calculateDoublePageRects(mCurrent, mCurrentSecondary,
+                mMode == MODE_RIGHT_TO_LEFT, mBaseRectPrimary, mBaseRectSecondary, mScaleState.pairFixedScale);
+        if (baseScale > 0) mPairBaseScale = baseScale;
+        if (!mBaseRectPrimary.equals(mTempRectF1) || !mBaseRectSecondary.equals(mTempRectF2)) {
+            mPageFling.cancel();
+            mSmoothScaler.cancel();
+            constrainPairPosition();
+            if (mPairUserScaled && baseScale > 0) {
+                mPairMatrix.getValues(mMatrixValues);
+                mScaleState.value = mMatrixValues[android.graphics.Matrix.MSCALE_X] * mPairBaseScale;
+            }
+        }
+        if (!mBaseRectPrimary.isEmpty()) {
+            mPairMatrix.mapRect(mDstRectPrimary, mBaseRectPrimary);
+            primaryView.setCustomPlace(mDstRectPrimary);
+        } else {
+            mDstRectPrimary.setEmpty();
+            primaryView.disableCustomPlace();
+        }
+        if (mCurrentSecondary != null) {
+            ImageView secondaryView = mCurrentSecondary.getImageView();
+            if (!mBaseRectSecondary.isEmpty()) {
+                mPairMatrix.mapRect(mDstRectSecondary, mBaseRectSecondary);
+                secondaryView.setCustomPlace(mDstRectSecondary);
+            } else {
+                mDstRectSecondary.setEmpty();
+                secondaryView.disableCustomPlace();
+            }
+        } else {
+            mDstRectSecondary.setEmpty();
+        }
+        updatePagePairLayouts(mCurrent, mCurrentSecondary);
+    }
+
+    /**
+     * Adjust double-page content position to stay within screen bounds.
+     * Equivalent to ImageView.adjustPosition() for single-page mode.
+     */
+    private boolean getMappedPairBounds(android.graphics.RectF union) {
+        union.setEmpty();
+        if (!mBaseRectPrimary.isEmpty()) {
+            mPairMatrix.mapRect(mDstRectPrimary, mBaseRectPrimary);
+            union.set(mDstRectPrimary);
+        }
+        if (!mBaseRectSecondary.isEmpty()) {
+            mPairMatrix.mapRect(mDstRectSecondary, mBaseRectSecondary);
+            if (union.isEmpty()) union.set(mDstRectSecondary);
+            else union.union(mDstRectSecondary);
+        }
+        return !union.isEmpty();
+    }
+
+    private boolean constrainPairPosition() {
+        android.graphics.RectF union = mTempRectF;
+        if (!getMappedPairBounds(union)) return false;
+        float fixX = DoublePageGeometry.correction(union.left, union.right, mGalleryView.getWidth());
+        float fixY = DoublePageGeometry.correction(union.top, union.bottom, mGalleryView.getHeight());
+        if (fixX == 0 && fixY == 0) return false;
+        mPairMatrix.postTranslate(fixX, fixY);
+        return true;
+    }
+
+    private void adjustDoublePagePosition() {
+        if (constrainPairPosition()) updateDoublePageLayout();
+    }
+
+    static final class PairLayoutState {
+        final int primaryVisibility;
+        final int primaryPagePosition;
+        final int secondaryVisibility;
+        final int secondaryPagePosition;
+        final boolean bringPrimaryToFront;
+        final boolean bringSecondaryToFront;
+
+        PairLayoutState(int primaryVisibility, int primaryPagePosition,
+                int secondaryVisibility, int secondaryPagePosition,
+                boolean bringPrimaryToFront, boolean bringSecondaryToFront) {
+            this.primaryVisibility = primaryVisibility;
+            this.primaryPagePosition = primaryPagePosition;
+            this.secondaryVisibility = secondaryVisibility;
+            this.secondaryPagePosition = secondaryPagePosition;
+            this.bringPrimaryToFront = bringPrimaryToFront;
+            this.bringSecondaryToFront = bringSecondaryToFront;
+        }
+    }
+
+    static PairLayoutState resolvePairLayoutState(
+            boolean pLoaded, boolean pError,
+            boolean sLoaded, boolean sError,
+            boolean hasSecondary, boolean secondarySpread,
+            boolean isRTL) {
+        if (pLoaded && !sLoaded && hasSecondary) {
+            int secVis = sError ? GLView.VISIBLE : GLView.GONE;
+            int secPos = sError ? (isRTL ? 3 : 4) : -1;
+            return new PairLayoutState(
+                    GLView.VISIBLE, 0,
+                    secVis, secPos,
+                    true, sError);
+        } else if (!pLoaded && sLoaded && hasSecondary) {
+            int priVis = pError ? GLView.VISIBLE : GLView.GONE;
+            int priPos = pError ? (isRTL ? 4 : 3) : -1;
+            return new PairLayoutState(
+                    priVis, priPos,
+                    GLView.VISIBLE, 0,
+                    pError, !pError);
+        } else {
+            int secVis = GLView.VISIBLE;
+            if (hasSecondary) {
+                secVis = secondarySpread ? GLView.GONE : GLView.VISIBLE;
+            }
+            return new PairLayoutState(
+                    GLView.VISIBLE, -1,
+                    secVis, -1,
+                    false, false);
+        }
+    }
+
+    private void applyPagePosition(GalleryPageView page, int position) {
+        if (position < 0) return;
+        page.setPagePosition(position);
+        int width = page.getWidth();
+        int height = page.getHeight();
+        if (width > 0 && height > 0) {
+            Rect bounds = page.bounds();
+            page.measure(
+                    GLView.MeasureSpec.makeMeasureSpec(width, GLView.MeasureSpec.EXACTLY),
+                    GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.EXACTLY));
+            page.layout(bounds.left, bounds.top, bounds.right, bounds.bottom);
+        }
+    }
+
+    private void updatePagePairLayouts(GalleryPageView primary, GalleryPageView secondary) {
+        if (primary == null)
+            return;
+        boolean pLoaded = primary.getImageView().isLoaded();
+        boolean sLoaded = secondary != null && secondary.getImageView().isLoaded();
+        int sIdx = secondary != null ? secondary.getIndex() : GalleryPageView.INVALID_INDEX;
+        boolean secondarySpread = sIdx != GalleryPageView.INVALID_INDEX && isSpread(sIdx);
+        PairLayoutState state = resolvePairLayoutState(
+                pLoaded, primary.isError(),
+                sLoaded, secondary != null && secondary.isError(),
+                secondary != null, secondarySpread,
+                mMode == MODE_RIGHT_TO_LEFT);
+
+        primary.setVisibility(state.primaryVisibility);
+        applyPagePosition(primary, state.primaryPagePosition);
+        if (secondary != null) {
+            secondary.setVisibility(state.secondaryVisibility);
+            applyPagePosition(secondary, state.secondaryPagePosition);
+        }
+        if (state.bringPrimaryToFront && !state.bringSecondaryToFront) {
+            mGalleryView.bringComponentToFront(primary);
+        }
+        if (state.bringSecondaryToFront && secondary != null) {
+            mGalleryView.bringComponentToFront(secondary);
+        }
+    }
+
+    // Helper method to apply unified seamless layout to any page pair (for
+    // neighbors)
+    private void applyUnifiedLayoutToPagePair(GalleryPageView primary, GalleryPageView secondary, boolean isRTL) {
+        if (primary == null)
+            return;
+
+        ImageView primaryView = primary.getImageView();
+        android.graphics.RectF rectPrimary = mTempRectF1;
+        android.graphics.RectF rectSecondary = mTempRectF2;
+
+        calculateDoublePageRects(primary, secondary,
+                isRTL, rectPrimary, rectSecondary, mScaleState.value);
+
+        // Apply to Views
+        updatePagePairLayouts(primary, secondary);
+        if (!rectPrimary.isEmpty()) primaryView.setCustomPlace(rectPrimary);
+        else primaryView.disableCustomPlace();
+        if (secondary != null) {
+            if (secondary.getImageView().isLoaded() && rectSecondary.width() > 0) {
+                secondary.getImageView().setCustomPlace(rectSecondary);
+            } else {
+                secondary.getImageView().disableCustomPlace();
+            }
         }
     }
 
@@ -270,51 +732,245 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         GalleryView galleryView = mGalleryView;
         AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter);
 
+        if (mPendingPairRebind) {
+            int size = adapter.size();
+            int requestedIndex = size > 0 ? getRequestedIndex(size) : GalleryPageView.INVALID_INDEX;
+            boolean resetCurrentPair = mPendingCurrentPairReset;
+            mPendingPairRebind = false;
+            mPendingCurrentPairReset = false;
+            if (resetCurrentPair) {
+                cancelAllAnimations();
+                removeAllPages();
+                resetParameters();
+            }
+            if (requestedIndex >= 0) {
+                mIndex = getPairStart(requestedIndex);
+            }
+        }
+
         int width = galleryView.getWidth();
         int height = galleryView.getHeight();
         int size = adapter.size();
 
         if (size == 0) { // Get empty, show error text
             String errorStr = galleryView.getEmptyStr();
-
-            // Remove progress and all pages
             removeProgress();
             removeAllPages();
-
-            // Ensure error view
             if (mErrorView == null) {
                 mErrorView = galleryView.obtainErrorView();
                 galleryView.addComponent(mErrorView);
             }
-
-            // Update error string
             if (!errorStr.equals(mErrorStr)) {
                 mErrorStr = errorStr;
                 galleryView.bindErrorView(mErrorView, errorStr);
             }
-
-            // Place error view center
             placeCenter(mErrorView);
-        } else {
-            // Remove progress and error view
-            removeProgress();
-            removeErrorView();
+            return;
+        }
 
-            // Ensure index in range
-            int index = mIndex;
-            if (index < 0) {
-                index = 0;
-                mIndex = index;
-                removeAllPages();
-                Log.e(TAG, "index < 0, index = " + index);
-            } else if (index >= size) {
-                index = size - 1;
-                mIndex = index;
-                removeAllPages();
-                Log.e(TAG, "index >= size, index = " + index + ", size = " + size);
+        removeProgress();
+        removeErrorView();
+
+        int index = mIndex;
+        if (index < 0) {
+            index = 0;
+        } else if (index >= size) {
+            index = size - 1;
+        }
+        if (mIndex != index) {
+            mIndex = index;
+            removeAllPages();
+        }
+
+        int widthSpec = GLView.MeasureSpec.makeMeasureSpec(width, GLView.MeasureSpec.EXACTLY);
+        int heightSpec = GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.EXACTLY);
+        boolean isRTL = mMode == MODE_RIGHT_TO_LEFT;
+
+        if (mDoublePageMode) {
+            index = getPairStart(index);
+            mIndex = index;
+
+            // Previous
+            if (index > 0) {
+                int previousIndex = getPairStart(index - 1);
+                if (mPrevious == null) {
+                    mPrevious = obtainPage();
+                    galleryView.addComponent(mPrevious);
+                    adapter.bind(mPrevious, previousIndex);
+                } else if (mPrevious.getIndex() != previousIndex) {
+                    removePage(mPrevious);
+                    mPrevious = obtainPage();
+                    galleryView.addComponent(mPrevious);
+                    adapter.bind(mPrevious, previousIndex);
+                }
+                if (getPairSize(previousIndex) > 1) {
+                    if (mPreviousSecondary == null) {
+                        mPreviousSecondary = obtainPage();
+                        galleryView.addComponent(mPreviousSecondary);
+                        adapter.bind(mPreviousSecondary, previousIndex + 1);
+                    } else if (mPreviousSecondary.getIndex() != previousIndex + 1) {
+                        removePage(mPreviousSecondary);
+                        mPreviousSecondary = obtainPage();
+                        galleryView.addComponent(mPreviousSecondary);
+                        adapter.bind(mPreviousSecondary, previousIndex + 1);
+                    }
+                } else if (mPreviousSecondary != null) {
+                    removePage(mPreviousSecondary);
+                    mPreviousSecondary = null;
+                }
+            } else {
+                if (mPrevious != null) {
+                    removePage(mPrevious);
+                    mPrevious = null;
+                }
+                if (mPreviousSecondary != null) {
+                    removePage(mPreviousSecondary);
+                    mPreviousSecondary = null;
+                }
             }
 
-            // Ensure pages
+            // Current
+            if (mCurrent == null) {
+                mCurrent = obtainPage();
+                galleryView.addComponent(mCurrent);
+                adapter.bind(mCurrent, index);
+            } else if (mCurrent.getIndex() != index) {
+                // Index mismatch due to spread status change - rebind
+                removePage(mCurrent);
+                mCurrent = obtainPage();
+                galleryView.addComponent(mCurrent);
+                adapter.bind(mCurrent, index);
+            }
+            if (getPairSize(index) > 1) {
+                if (mCurrentSecondary == null) {
+                    mCurrentSecondary = obtainPage();
+                    galleryView.addComponent(mCurrentSecondary);
+                    adapter.bind(mCurrentSecondary, index + 1);
+                } else if (mCurrentSecondary.getIndex() != index + 1) {
+                    removePage(mCurrentSecondary);
+                    mCurrentSecondary = obtainPage();
+                    galleryView.addComponent(mCurrentSecondary);
+                    adapter.bind(mCurrentSecondary, index + 1);
+                }
+            } else if (mCurrentSecondary != null) {
+                removePage(mCurrentSecondary);
+                mCurrentSecondary = null;
+            }
+
+            // Next
+            int nextIndex = index + getPairSize(index);
+            if (nextIndex < size) {
+                if (mNext == null) {
+                    mNext = obtainPage();
+                    galleryView.addComponent(mNext);
+                    adapter.bind(mNext, nextIndex);
+                } else if (mNext.getIndex() != nextIndex) {
+                    removePage(mNext);
+                    mNext = obtainPage();
+                    galleryView.addComponent(mNext);
+                    adapter.bind(mNext, nextIndex);
+                }
+                if (getPairSize(nextIndex) > 1) {
+                    if (mNextSecondary == null) {
+                        mNextSecondary = obtainPage();
+                        galleryView.addComponent(mNextSecondary);
+                        adapter.bind(mNextSecondary, nextIndex + 1);
+                    } else if (mNextSecondary.getIndex() != nextIndex + 1) {
+                        removePage(mNextSecondary);
+                        mNextSecondary = obtainPage();
+                        galleryView.addComponent(mNextSecondary);
+                        adapter.bind(mNextSecondary, nextIndex + 1);
+                    }
+                } else if (mNextSecondary != null) {
+                    removePage(mNextSecondary);
+                    mNextSecondary = null;
+                }
+            } else {
+                if (mNext != null) {
+                    removePage(mNext);
+                    mNext = null;
+                }
+                if (mNextSecondary != null) {
+                    removePage(mNextSecondary);
+                    mNextSecondary = null;
+                }
+            }
+
+            // Set page info positions to avoid overlap
+            if (mCurrent != null)
+                mCurrent.setPagePosition(getPairSize(index) > 1 ? (isRTL ? 2 : 1) : 0);
+            if (mCurrentSecondary != null)
+                mCurrentSecondary.setPagePosition(isRTL ? 1 : 2);
+
+            if (mPrevious != null) {
+                int prevIndex = getPairStart(index - 1);
+                mPrevious.setPagePosition(getPairSize(prevIndex) > 1 ? (isRTL ? 2 : 1) : 0);
+            }
+            if (mPreviousSecondary != null)
+                mPreviousSecondary.setPagePosition(isRTL ? 1 : 2);
+
+            if (mNext != null) {
+                mNext.setPagePosition(getPairSize(nextIndex) > 1 ? (isRTL ? 2 : 1) : 0);
+            }
+            if (mNextSecondary != null)
+                mNextSecondary.setPagePosition(isRTL ? 1 : 2);
+
+            // Layout!
+            GalleryPageView leftPage = getLeftPage();
+            GalleryPageView rightPage = getRightPage();
+            int min = rightPage == null ? 0 : -width - mInterval + 1;
+            int max = leftPage == null ? 0 : width + mInterval - 1;
+            mOffset = MathUtils.clamp(mOffset, min, max);
+            int offset = mOffset;
+
+            // Current (Double Page Unified)
+            if (mCurrent != null) {
+                // We layout both views to FULL SCREEN
+                layoutPage(mCurrent, widthSpec, heightSpec, offset, offset + width, height);
+                if (mCurrentSecondary != null) {
+                    layoutPage(mCurrentSecondary, widthSpec, heightSpec, offset, offset + width, height);
+                }
+                // Apply Unified Layout
+                updateDoublePageLayout();
+            }
+
+            // Neighbors - use unified seamless layout
+            int prevOffset = isRTL ? offset + width + mInterval : offset - width - mInterval;
+            int nextOffset = isRTL ? offset - width - mInterval : offset + width + mInterval;
+
+            // Previous
+            if (mPrevious != null) {
+                layoutPage(mPrevious, widthSpec, heightSpec, prevOffset, prevOffset + width, height);
+                if (mPreviousSecondary != null) {
+                    layoutPage(mPreviousSecondary, widthSpec, heightSpec, prevOffset, prevOffset + width, height);
+                }
+                applyUnifiedLayoutToPagePair(mPrevious, mPreviousSecondary, isRTL);
+            }
+
+            // Next
+            if (mNext != null) {
+                layoutPage(mNext, widthSpec, heightSpec, nextOffset, nextOffset + width, height);
+                if (mNextSecondary != null) {
+                    layoutPage(mNextSecondary, widthSpec, heightSpec, nextOffset, nextOffset + width, height);
+                }
+                applyUnifiedLayoutToPagePair(mNext, mNextSecondary, isRTL);
+            }
+
+        } else {
+            // Single Page Mode
+            if (mPreviousSecondary != null) {
+                removePage(mPreviousSecondary);
+                mPreviousSecondary = null;
+            }
+            if (mCurrentSecondary != null) {
+                removePage(mCurrentSecondary);
+                mCurrentSecondary = null;
+            }
+            if (mNextSecondary != null) {
+                removePage(mNextSecondary);
+                mNextSecondary = null;
+            }
+
             if (mCurrent == null) {
                 mCurrent = obtainPage();
                 galleryView.addComponent(mCurrent);
@@ -326,6 +982,7 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
                 adapter.bind(mPrevious, index - 1);
             } else if (mPrevious != null && index == 0) {
                 removePage(mPrevious);
+                mPrevious = null;
             }
             if (mNext == null && index < size - 1) {
                 mNext = obtainPage();
@@ -333,31 +990,29 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
                 adapter.bind(mNext, index + 1);
             } else if (mNext != null && index == size - 1) {
                 removePage(mNext);
+                mNext = null;
             }
 
             GalleryPageView leftPage = getLeftPage();
             GalleryPageView rightPage = getRightPage();
-
-            // Fix offset
-            final int min = rightPage == null ? 0 : -width - mInterval + 1;
-            final int max = leftPage == null ? 0 : width + mInterval - 1;
+            int min = rightPage == null ? 0 : -width - mInterval + 1;
+            int max = leftPage == null ? 0 : width + mInterval - 1;
             mOffset = MathUtils.clamp(mOffset, min, max);
+            int offset = mOffset;
 
-            // Measure and layout pages
-            final int offset = mOffset;
-            final int widthSpec = GLView.MeasureSpec.makeMeasureSpec(width, GLView.MeasureSpec.EXACTLY);
-            final int heightSpec = GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.EXACTLY);
             if (mCurrent != null) {
-                layoutPage(mCurrent, widthSpec, heightSpec,
-                        offset, width + offset, height);
+                mCurrent.setPagePosition(0);
+                layoutPage(mCurrent, widthSpec, heightSpec, offset, width + offset, height);
             }
             if (leftPage != null) {
-                layoutPage(leftPage, widthSpec, heightSpec,
-                        -mInterval - width + offset, -mInterval + offset, height);
+                leftPage.setPagePosition(0);
+                layoutPage(leftPage, widthSpec, heightSpec, -mInterval - width + offset, -mInterval + offset,
+                        height);
             }
             if (rightPage != null) {
-                layoutPage(rightPage, widthSpec, heightSpec,
-                        width + mInterval + offset, width + mInterval + width + offset, height);
+                rightPage.setPagePosition(0);
+                layoutPage(rightPage, widthSpec, heightSpec, width + mInterval + offset,
+                        width + mInterval + width + offset, height);
             }
         }
     }
@@ -390,82 +1045,154 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         }
     }
 
-    @Override
-    public void onDoubleTapConfirmed(float x, float y) {
-        if (mCurrent == null || !mCurrent.getImageView().isLoaded()) {
-            return;
-        }
-
-        float[] scales = mScaleDefault;
-        ImageView image = mCurrent.getImageView();
-        image.getScaleDefault(scales);
-        float scale = image.getScale();
-        float endScale = scales[0];
-        for (float value : scales) {
-            if (scale < value - 0.01f) {
-                endScale = value;
-                break;
-            }
-        }
-
-        mSmoothScaler.startSmoothScaler(x, y, scale, endScale, 300);
+    // Helper to find page under point since getIndexUnder returns index
+    private GalleryPageView findPageUnder(float x, float y) {
+        int index = getIndexUnder(x, y);
+        return findPageByIndex(index);
     }
 
-    private void pagePrevious() {
+    private void pagePrevious(boolean preserveRequestedIndex) {
         if (mIndex <= 0) {
             return;
         }
-        mIndex--;
 
-        if (mNext != null) {
-            removePage(mNext);
-        }
-        mNext = mCurrent;
-        mCurrent = mPrevious;
-        mPrevious = null;
+        if (mDoublePageMode) {
+            resetPairTransform();
+            int jump = getPairSize(getPairStart(mIndex - 1));
+            mIndex -= jump;
+            if (mIndex < 0) {
+                mIndex = 0;
+            }
+            mRequestedIndex = requestedIndexAfterTurn(mRequestedIndex, mIndex, preserveRequestedIndex);
 
-        if (mIndex > 0) {
-            mPrevious = obtainPage();
-            mGalleryView.addComponent(mPrevious);
-            mAdapter.bind(mPrevious, mIndex - 1);
+            if (mNextSecondary != null) {
+                removePage(mNextSecondary);
+            }
+            if (mNext != null) {
+                removePage(mNext);
+            }
+            mNext = mCurrent;
+            mNextSecondary = mCurrentSecondary;
+
+            mCurrent = mPrevious;
+            mCurrentSecondary = mPreviousSecondary;
+
+            mPrevious = null;
+            mPreviousSecondary = null;
+
+            if (mIndex > 0) {
+                // Determine previous pair
+                int prevIndex = getPairStart(mIndex - 1);
+                if (prevIndex >= 0) {
+                    mPrevious = obtainPage();
+                    mGalleryView.addComponent(mPrevious);
+                    mAdapter.bind(mPrevious, prevIndex);
+
+                    if (getPairSize(prevIndex) > 1) {
+                        mPreviousSecondary = obtainPage();
+                        mGalleryView.addComponent(mPreviousSecondary);
+                        mAdapter.bind(mPreviousSecondary, prevIndex + 1);
+                    }
+                }
+            }
+        } else {
+            mIndex--;
+            mRequestedIndex = requestedIndexAfterTurn(mRequestedIndex, mIndex, preserveRequestedIndex);
+
+            if (mNext != null) {
+                removePage(mNext);
+            }
+            mNext = mCurrent;
+            mCurrent = mPrevious;
+            mPrevious = null;
+
+            if (mIndex > 0) {
+                mPrevious = obtainPage();
+                mGalleryView.addComponent(mPrevious);
+                mAdapter.bind(mPrevious, mIndex - 1);
+            }
         }
     }
 
-    private void pageNext() {
+    private void pageNext(boolean preserveRequestedIndex) {
         GalleryView.Adapter adapter = mAdapter;
         int size = adapter.size();
         if (mIndex >= size - 1) {
             return;
         }
-        mIndex++;
 
-        if (mPrevious != null) {
-            removePage(mPrevious);
-        }
-        mPrevious = mCurrent;
-        mCurrent = mNext;
-        mNext = null;
+        if (mDoublePageMode) {
+            resetPairTransform();
+            int jump = getPairSize(mIndex);
+            mIndex += jump;
+            if (mIndex >= size) {
+                mIndex = getPairStart(size - 1);
+            }
+            mRequestedIndex = requestedIndexAfterTurn(mRequestedIndex, mIndex, preserveRequestedIndex);
 
-        if (mIndex < size - 1) {
-            mNext = obtainPage();
-            mGalleryView.addComponent(mNext);
-            adapter.bind(mNext, mIndex + 1);
+            // Check if we actually advanced?
+            // To simplify: Just Re-Fill if logic is complex.
+            // But let's support shifting for animation.
+
+            if (mPrevious != null) {
+                removePage(mPrevious);
+            }
+            if (mPreviousSecondary != null) {
+                removePage(mPreviousSecondary);
+            }
+
+            mPrevious = mCurrent;
+            mPreviousSecondary = mCurrentSecondary;
+
+            mCurrent = mNext;
+            mCurrentSecondary = mNextSecondary;
+            mNext = null;
+            mNextSecondary = null;
+
+            if (mIndex + getPairSize(mIndex) < size) {
+                int nextIndex = mIndex + getPairSize(mIndex);
+                mNext = obtainPage();
+                mGalleryView.addComponent(mNext);
+                adapter.bind(mNext, nextIndex);
+
+                if (nextIndex + 1 < size && getPairSize(nextIndex) > 1) {
+                    mNextSecondary = obtainPage();
+                    mGalleryView.addComponent(mNextSecondary);
+                    adapter.bind(mNextSecondary, nextIndex + 1);
+                }
+            }
+        } else {
+            mIndex++;
+            mRequestedIndex = requestedIndexAfterTurn(mRequestedIndex, mIndex, preserveRequestedIndex);
+
+            if (mPrevious != null) {
+                removePage(mPrevious);
+            }
+            mPrevious = mCurrent;
+            mCurrent = mNext;
+            mNext = null;
+
+            if (mIndex < size - 1) {
+                mNext = obtainPage();
+                mGalleryView.addComponent(mNext);
+                adapter.bind(mNext, mIndex + 1);
+            }
         }
     }
 
     private void pageLeft() {
         if (mMode == MODE_LEFT_TO_RIGHT) {
-            pagePrevious();
+            pagePrevious(false);
         } else {
-            pageNext();
+            pageNext(false);
         }
     }
 
     private void pageRight() {
         if (mMode == MODE_LEFT_TO_RIGHT) {
-            pageNext();
+            pageNext(false);
         } else {
-            pagePrevious();
+            pagePrevious(false);
         }
     }
 
@@ -534,10 +1261,34 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
 
         while (remainX != 0 || remainY != 0) {
             if (mOffset == 0 && canImageScroll) {
-                ImageView image = mCurrent.getImageView();
-                image.scroll(remainX, remainY, mScrollRemain);
-                remainX = mScrollRemain[0];
-                remainY = mScrollRemain[1];
+                if (mDoublePageMode) {
+                    android.graphics.RectF union = mTempRectF;
+                    if (getMappedPairBounds(union)) {
+                        mPairMatrix.postTranslate(-remainX, -remainY);
+                        getMappedPairBounds(union);
+                        int width = mGalleryView.getWidth();
+                        int height = mGalleryView.getHeight();
+                        float fixX = DoublePageGeometry.correction(union.left, union.right, width);
+                        float fixY = DoublePageGeometry.correction(union.top, union.bottom, height);
+                        boolean overflowsX = union.width() > width;
+                        boolean overflowsY = union.height() > height;
+                        mPairMatrix.postTranslate(fixX, fixY);
+                        updateDoublePageLayout();
+                        if (overflowsX) remainX = (int) fixX;
+                        remainY = overflowsY ? (int) fixY : 0;
+                    } else {
+                        remainY = 0;
+                    }
+                } else {
+                    ImageView image = mCurrent.getImageView();
+                    // Single page mode might still need remainX update?
+                    // Actually ImageView.scroll(int, int, int[]) updates mScrollRemain.
+                    // Let's use a local array instead of field to be safe if it's really needed.
+                    int[] remain = new int[2];
+                    image.scroll(remainX, remainY, remain);
+                    remainX = remain[0];
+                    remainY = remain[1];
+                }
                 canImageScroll = false;
             } else if (remainX == 0 ||
                     (getLeftPage() == null && mOffset == 0 && remainX < 0) ||
@@ -567,29 +1318,85 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
 
     @Override
     public void onFling(float velocityX, float velocityY) {
-        if (mCurrent == null || mOffset != 0 || !mCurrent.getImageView().isLoaded() ||
-                !mCurrent.getImageView().canFling()) {
+        if (mCurrent == null || mOffset != 0) {
+            return;
+        }
+
+        if (mDoublePageMode) {
+            android.graphics.RectF union = mTempRectF;
+            int width = mGalleryView.getWidth();
+            int height = mGalleryView.getHeight();
+            if (!getMappedPairBounds(union) || !DoublePageGeometry.hasScrollableBounds(
+                    union.left, union.top, union.right, union.bottom, width, height)) return;
+
+            // Limits for TRANSLATION change
+            // dx+ moves content right (swipe right), dx- moves content left (swipe left)
+            // scrollInternal(dx, dy) uses postTranslate(-dx, -dy)
+            // So to move content right, we pass negative dx to scrollInternal.
+            // PageFling.onCalculate uses -offsetX.
+
+            int minX = 0, maxX = 0, minY = 0, maxY = 0;
+            if (union.width() > width) {
+                minX = (int) (width - union.right);
+                maxX = (int) (-union.left);
+            }
+            if (union.height() > height) {
+                minY = (int) (height - union.bottom);
+                maxY = (int) (-union.top);
+            }
+
+            if (minX == 0 && maxX == 0 && minY == 0 && maxY == 0) {
+                return;
+            }
+
+            mPageFling.startFling((int) velocityX, minX, maxX, (int) velocityY, minY, maxY);
             return;
         }
 
         ImageView image = mCurrent.getImageView();
+        if (!image.isLoaded() || !image.canFling()) return;
         mPageFling.startFling((int) velocityX, image.getMinDx(), image.getMaxDx(),
                 (int) velocityY, image.getMinDy(), image.getMaxDy());
     }
 
     @Override
     public boolean canScale() {
-        return mCurrent != null && mOffset == 0 && mCurrent.getImageView().isLoaded();
+        return mCurrent != null && mOffset == 0 && canScaleLoadedPage(mDoublePageMode,
+                mCurrent.getImageView().isLoaded(),
+                mCurrentSecondary != null && mCurrentSecondary.getImageView().isLoaded());
     }
 
     @Override
     public void onScale(float focusX, float focusY, float scale) {
-        if (mCurrent == null || !mCurrent.getImageView().isLoaded()) {
+        if (mDoublePageMode) {
+            if (!canScale()) return;
+            if (mBaseRectPrimary.isEmpty() && mBaseRectSecondary.isEmpty()) updateDoublePageLayout();
+            if (mBaseRectPrimary.isEmpty() && mBaseRectSecondary.isEmpty()) return;
+            mPairMatrix.getValues(mMatrixValues);
+            float currentScale = mMatrixValues[android.graphics.Matrix.MSCALE_X];
+            float targetScale = MathUtils.clamp(currentScale * scale,
+                    SCALE_MIN / mPairBaseScale, SCALE_MAX / mPairBaseScale);
+            scale = targetScale / currentScale;
+            mPairUserScaled = true;
+            mPairMatrix.postScale(scale, scale, focusX, focusY);
+            updateDoublePageLayout();
+            adjustDoublePagePosition();
+            float[] values = mMatrixValues;
+            mPairMatrix.getValues(values);
+            mScaleState.value = values[android.graphics.Matrix.MSCALE_X] * mPairBaseScale;
             return;
         }
 
-        mCurrent.getImageView().scale(focusX, focusY, scale);
-        mScaleValue = mCurrent.getImageView().getScale();
+        GalleryPageView page = findPageUnder(focusX, focusY);
+        if (page == null || !page.getImageView().isLoaded()) {
+            // Fallback to mCurrent if focused page is invalid/null to avoid crash
+            if (mCurrent == null || !mCurrent.getImageView().isLoaded())
+                return;
+            page = mCurrent;
+        }
+
+        page.getImageView().scale(focusX, focusY, scale);
+        mScaleState.value = page.getImageView().getScale();
     }
 
     @Override
@@ -597,6 +1404,9 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         boolean invalidate = mSmoothScroller.calculate(time);
         invalidate |= mPageFling.calculate(time);
         invalidate |= mSmoothScaler.calculate(time);
+        if (invalidate) {
+            mGalleryView.requestFill();
+        }
         return invalidate;
     }
 
@@ -610,6 +1420,7 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         removeProgress();
         removeErrorView();
         removeAllPages();
+        mDetectedSpreads.clear();
         // Reset parameters
         resetParameters();
         mGalleryView.requestFill();
@@ -617,37 +1428,39 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
 
     @Override
     public void onPageLeft() {
-        int size = mAdapter.size();
-        if (size <= 0 || mCurrent == null) {
+        GalleryView.Adapter adapter = mAdapter;
+        if (adapter == null || adapter.size() <= 0 || mCurrent == null) {
             return;
         }
 
+        int index;
         if (mMode == MODE_LEFT_TO_RIGHT) {
-            if (mIndex != 0) {
-                setCurrentIndex(mIndex - 1);
-            }
+            index = mDoublePageMode ? getPairStart(mIndex - 1) : mIndex - 1;
         } else {
-            if (mIndex < size - 1) {
-                setCurrentIndex(mIndex + 1);
-            }
+            index = mDoublePageMode ? mIndex + getPairSize(mIndex) : mIndex + 1;
+        }
+
+        if (index >= 0 && index < mAdapter.size()) {
+            setCurrentIndex(index);
         }
     }
 
     @Override
     public void onPageRight() {
-        int size = mAdapter.size();
-        if (size <= 0 || mCurrent == null) {
+        GalleryView.Adapter adapter = mAdapter;
+        if (adapter == null || adapter.size() <= 0 || mCurrent == null) {
             return;
         }
 
+        int index;
         if (mMode == MODE_LEFT_TO_RIGHT) {
-            if (mIndex < size - 1) {
-                setCurrentIndex(mIndex + 1);
-            }
+            index = mDoublePageMode ? mIndex + getPairSize(mIndex) : mIndex + 1;
         } else {
-            if (mIndex != 0) {
-                setCurrentIndex(mIndex - 1);
-            }
+            index = mDoublePageMode ? getPairStart(mIndex - 1) : mIndex - 1;
+        }
+
+        if (index >= 0 && index < mAdapter.size()) {
+            setCurrentIndex(index);
         }
     }
 
@@ -667,6 +1480,15 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         if (mNext != null && mNext.getIndex() == index) {
             return mNext;
         }
+        if (mCurrentSecondary != null && mCurrentSecondary.getIndex() == index) {
+            return mCurrentSecondary;
+        }
+        if (mPreviousSecondary != null && mPreviousSecondary.getIndex() == index) {
+            return mPreviousSecondary;
+        }
+        if (mNextSecondary != null && mNextSecondary.getIndex() == index) {
+            return mNextSecondary;
+        }
         return null;
     }
 
@@ -681,71 +1503,172 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
 
     @Override
     public void setCurrentIndex(int index) {
+        GalleryView galleryView = mGalleryView;
         int size = mAdapter.size();
         if (size <= 0) {
-            // Can't get size now, assume size is MAX
-            size = Integer.MAX_VALUE;
-        }
-        if (index == mIndex || index < 0 || index >= size) {
             return;
         }
-        if (mCurrent == null) {
-            mIndex = index;
-        } else if (index == mIndex - 1) {
-            // Cancel all animations
-            cancelAllAnimations();
-            // Reset parameters
-            resetParameters();
-            // Go to previous
-            pagePrevious();
-            // Request fill
-            mGalleryView.requestFill();
-        } else if (index == mIndex + 1) {
-            // Cancel all animations
-            cancelAllAnimations();
-            // Reset parameters
-            resetParameters();
-            // Go to next
-            pageNext();
-            // Request fill
-            mGalleryView.requestFill();
+        if (index < 0 || index >= size) {
+            return;
+        }
+        mRequestedIndex = index;
+
+        if (!mDoublePageMode && index == mIndex) {
+            return;
+        }
+
+        if (mDoublePageMode) {
+            // Align to start of pair
+            index = getPairStart(index);
+        }
+
+        if (index == mIndex)
+            return;
+
+        boolean isConnectedJump;
+        if (mDoublePageMode) {
+            isConnectedJump = (index == mIndex + getPairSize(mIndex)
+                    || (mIndex > 0 && index == getPairStart(mIndex - 1)));
+        } else {
+            isConnectedJump = (index == mIndex - 1 || index == mIndex + 1);
+        }
+
+        cancelAllAnimations();
+        resetParameters();
+
+        if (isConnectedJump && mCurrent != null) {
+            if (index < mIndex) {
+                pagePrevious(true);
+            } else {
+                pageNext(true);
+            }
         } else {
             mIndex = index;
-            // It is attached, refill
-            // Cancel all animations
-            cancelAllAnimations();
-            // Remove all view
             removeProgress();
             removeErrorView();
             removeAllPages();
-            // Reset parameters
-            resetParameters();
-            // Request fill
-            mGalleryView.requestFill();
         }
+        galleryView.requestFill();
     }
 
     @Override
     public int getIndexUnder(float x, float y) {
-        if (mCurrent == null) {
+        if (mDoublePageMode) {
+            if (mCurrent != null) {
+                float localX = x - mCurrent.bounds().left;
+                float localY = y - mCurrent.bounds().top;
+                if (mDstRectPrimary.contains(localX, localY)) {
+                    return mCurrent.getIndex();
+                }
+                if (mCurrentSecondary != null && mDstRectSecondary.contains(localX, localY)) {
+                    return mCurrentSecondary.getIndex();
+                }
+            }
+            // In double page mode, we don't care about neighbors or raw bounds
             return GalleryPageView.INVALID_INDEX;
+        }
+
+        int intX = (int) x;
+        int intY = (int) y;
+        if (mCurrent != null && mCurrent.bounds().contains(intX, intY)) {
+            return mCurrent.getIndex();
+        } else if (mPrevious != null && mPrevious.bounds().contains(intX, intY)) {
+            return mPrevious.getIndex();
+        } else if (mNext != null && mNext.bounds().contains(intX, intY)) {
+            return mNext.getIndex();
         } else {
-            int intX = (int) x;
-            int intY = (int) y;
-            if (mCurrent.bounds().contains(intX, intY)) {
-                return mCurrent.getIndex();
-            } else if (mPrevious != null && mPrevious.bounds().contains(intX, intY)) {
-                return mPrevious.getIndex();
-            } else if (mNext != null && mNext.bounds().contains(intX, intY)) {
-                return mNext.getIndex();
-            } else {
-                return GalleryPageView.INVALID_INDEX;
+            return GalleryPageView.INVALID_INDEX;
+        }
+    }
+
+    public void onDoubleTapConfirmed(float x, float y) {
+        if (mDoublePageMode) {
+            float[] values = mMatrixValues;
+            mPairMatrix.getValues(values);
+            float currentScale = values[android.graphics.Matrix.MSCALE_X];
+
+            // Guard: base rects must be calculated
+            if (mBaseRectPrimary.isEmpty() && mBaseRectSecondary.isEmpty()) {
+                return;
+            }
+
+            // Build scale levels matching single-page behavior:
+            // [1.0, fitWidth, fitHeight, max(fitW,fitH)*2]
+            int width = mGalleryView.getWidth();
+            int height = mGalleryView.getHeight();
+            android.graphics.RectF baseUnion = mTempRectF;
+            baseUnion.set(mBaseRectPrimary);
+            if (baseUnion.isEmpty()) baseUnion.set(mBaseRectSecondary);
+            else if (!mBaseRectSecondary.isEmpty()) baseUnion.union(mBaseRectSecondary);
+            float totalW = baseUnion.width();
+            float totalH = baseUnion.height();
+            float fitW = totalW > 0 ? (float) width / totalW : 1.0f;
+            float fitH = totalH > 0 ? (float) height / totalH : 1.0f;
+            // Snap fit values near 1.0 to avoid near-duplicate scale levels.
+            if (Math.abs(fitW - 1.0f) < 0.05f) fitW = 1.0f;
+            if (Math.abs(fitH - 1.0f) < 0.05f) fitH = 1.0f;
+            float maxFit = Math.max(fitW, fitH);
+
+            float[] raw = new float[] {
+                    MathUtils.clamp(1.0f / mPairBaseScale, SCALE_MIN / mPairBaseScale, SCALE_MAX / mPairBaseScale),
+                    MathUtils.clamp(fitW, SCALE_MIN / mPairBaseScale, SCALE_MAX / mPairBaseScale),
+                    MathUtils.clamp(fitH, SCALE_MIN / mPairBaseScale, SCALE_MAX / mPairBaseScale),
+                    MathUtils.clamp(maxFit * 2, SCALE_MIN / mPairBaseScale, SCALE_MAX / mPairBaseScale)
+            };
+            Arrays.sort(raw);
+            // Deduplicate near-identical values
+            int count = 1;
+            for (int i = 1; i < 4; i++) {
+                if (raw[i] - raw[count - 1] > 0.01f) {
+                    raw[count++] = raw[i];
+                }
+            }
+            float[] scales = Arrays.copyOf(raw, count);
+
+            // Find next scale level (same logic as single-page)
+            float endScale = scales[0];
+            for (float value : scales) {
+                if (currentScale < value - 0.01f) {
+                    endScale = value;
+                    break;
+                }
+            }
+
+            if (Math.abs(endScale - currentScale) < 0.01f) {
+                return;
+            }
+
+            mSmoothScaler.startSmoothScaler(x, y, currentScale, endScale, 300, null);
+            return;
+        }
+
+        int index = getIndexUnder(x, y);
+        GalleryPageView page = findPageByIndex(index);
+
+        if (page == null || !page.getImageView().isLoaded()) {
+            return;
+        }
+
+        float[] scales = new float[4];
+        ImageView image = page.getImageView();
+        image.getScaleDefault(scales);
+        float scale = image.getScale();
+        float endScale = scales[0];
+        for (float value : scales) {
+            if (scale < value - 0.01f) {
+                endScale = value;
+                break;
             }
         }
+
+        mSmoothScaler.startSmoothScaler(x, y, scale, endScale, 300, page);
     }
 
     @Override
     int getInternalCurrentIndex() {
+        if (mAdapter != null && mAdapter.size() > 0) {
+            return getRequestedIndex(mAdapter.size());
+        }
         int currentIndex = getCurrentIndex();
         if (currentIndex == GalleryPageView.INVALID_INDEX) {
             currentIndex = mIndex;
@@ -753,7 +1676,7 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         return currentIndex;
     }
 
-    @IntDef({MODE_LEFT_TO_RIGHT, MODE_RIGHT_TO_LEFT})
+    @IntDef({ MODE_LEFT_TO_RIGHT, MODE_RIGHT_TO_LEFT })
     @Retention(RetentionPolicy.SOURCE)
     private @interface Mode {
     }
@@ -793,7 +1716,6 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
     }
 
     private class PageFling extends Fling {
-        private final int[] mTemp = new int[2];
         private int mDx;
         private int mDy;
         private int mLastX;
@@ -804,7 +1726,7 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         }
 
         public void startFling(int velocityX, int minX, int maxX,
-                               int velocityY, int minY, int maxY) {
+                int velocityY, int minY, int maxY) {
             mDx = (int) (getSplineFlingDistance(velocityX) * Math.signum(velocityX));
             mDy = (int) (getSplineFlingDistance(velocityY) * Math.signum(velocityY));
             mLastX = 0;
@@ -844,8 +1766,13 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
             int y = (int) (mDy * progress);
             int offsetX = x - mLastX;
             int offsetY = y - mLastY;
-            if (mCurrent != null && (offsetX != 0 || offsetY != 0)) {
-                mCurrent.getImageView().scroll(-offsetX, -offsetY, mTemp);
+            if (offsetX != 0 || offsetY != 0) {
+                if (mDoublePageMode) {
+                    scrollInternal(-offsetX, -offsetY);
+                } else if (mCurrent != null) {
+                    int[] remain = new int[2];
+                    mCurrent.getImageView().scroll(-offsetX, -offsetY, remain);
+                }
             }
             mLastX = x;
             mLastY = y;
@@ -858,18 +1785,21 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
         private float mStartScale;
         private float mEndScale;
         private float mLastScale;
+        private GalleryPageView mTarget;
 
         public SmoothScaler() {
             setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR);
         }
 
         public void startSmoothScaler(float focusX, float focusY,
-                                      float startScale, float endScale, int duration) {
+                float startScale, float endScale, int duration, GalleryPageView target) {
             mFocusX = focusX;
             mFocusY = focusY;
             mStartScale = startScale;
             mEndScale = endScale;
             mLastScale = startScale;
+            // Target is optional for Double Page Mode
+            mTarget = target;
             setDuration(duration);
             start();
             mGalleryView.invalidate();
@@ -877,14 +1807,26 @@ class PagerLayoutManager extends GalleryView.LayoutManager {
 
         @Override
         protected void onCalculate(float progress) {
-            if (mCurrent == null) {
+            float scale = MathUtils.lerp(mStartScale, mEndScale, progress);
+
+            if (mDoublePageMode) {
+                float dScale = scale / mLastScale;
+                mPairUserScaled = true;
+                mPairMatrix.postScale(dScale, dScale, mFocusX, mFocusY);
+                updateDoublePageLayout();
+                adjustDoublePagePosition();
+                mLastScale = scale;
+                mScaleState.value = scale * mPairBaseScale;
                 return;
             }
 
-            float scale = MathUtils.lerp(mStartScale, mEndScale, progress);
-            mCurrent.getImageView().scale(mFocusX, mFocusY, scale / mLastScale);
+            if (mTarget == null) {
+                return;
+            }
+
+            mTarget.getImageView().scale(mFocusX, mFocusY, scale / mLastScale);
             mLastScale = scale;
-            mScaleValue = scale;
+            mScaleState.value = scale;
         }
     }
 }

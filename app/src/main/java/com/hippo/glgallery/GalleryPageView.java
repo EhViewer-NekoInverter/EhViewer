@@ -42,10 +42,23 @@ public class GalleryPageView extends GLFrameLayout {
     private final int mMinHeight;
 
     private int mIndex = INVALID_INDEX;
+    private OnLoadedListener mOnLoadedListener;
+
+    interface OnLoadedListener {
+        void onLoaded(GalleryPageView page);
+    }
+
+    void addOnLoadedListener(OnLoadedListener listener) {
+        mOnLoadedListener = listener;
+    }
+
+    void removeOnLoadedListener(OnLoadedListener listener) {
+        if (mOnLoadedListener == listener) mOnLoadedListener = null;
+    }
 
     public GalleryPageView(ImageMovableTextTexture pageTextTexture,
-                           int progressColor, int progressBgColor, int progressSize,
-                           int minHeight, int infoInterval) {
+            int progressColor, int progressBgColor, int progressSize,
+            int minHeight, int infoInterval) {
         // Add image
         mImage = new ImageView();
         GravityLayoutParams glp = new GravityLayoutParams(LayoutParams.MATCH_PARENT,
@@ -133,6 +146,7 @@ public class GalleryPageView extends GLFrameLayout {
         unbindImage();
         if (imageTexture != null) {
             mImage.setImageTexture(imageTexture);
+            if (mOnLoadedListener != null) mOnLoadedListener.onLoaded(this);
         }
     }
 
@@ -184,6 +198,34 @@ public class GalleryPageView extends GLFrameLayout {
 
     boolean isError() {
         return mError.getVisibility() == VISIBLE;
+    }
+
+    private int mPagePosition = 0; // 0: Center, 1: Left 1/4, 2: Right 1/4
+
+    public void setPagePosition(int position) {
+        if (mPagePosition != position) {
+            mPagePosition = position;
+            requestLayout();
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (mPagePosition != 0) {
+            int width = right - left;
+            int centerX = switch (mPagePosition) {
+                case 1 -> width / 4;
+                case 2 -> width * 3 / 4;
+                case 3 -> width / 8;
+                default -> width * 7 / 8;
+            };
+            int infoWidth = mInfo.getWidth();
+            int infoHeight = mInfo.getHeight();
+            int centerY = (bottom - top) / 2;
+            mInfo.layout(centerX - infoWidth / 2, centerY - infoHeight / 2,
+                    centerX + infoWidth / 2, centerY + infoHeight / 2);
+        }
     }
 
     boolean isUnderInfo(float x, float y) {
