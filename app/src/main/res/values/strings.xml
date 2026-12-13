@@ -474,7 +474,7 @@
     <string name="settings_read_double_page_never">Never</string>
     <string name="settings_read_double_page_always">Always</string>
     <string name="settings_read_double_page_landscape">In landscape</string>
-    <string name="settings_read_double_page_offset">Double-page mode offset</string>
+    <string name="settings_read_double_page_offset">Double-page view offset</string>
     <string name="settings_read_page_scaling">Page scaling</string>
     <string name="settings_read_page_scaling_actual_size">Actual size</string>
     <string name="settings_read_page_scaling_fit_to_width">Fit to width</string>

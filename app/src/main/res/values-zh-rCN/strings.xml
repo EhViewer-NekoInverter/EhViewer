@@ -448,7 +448,7 @@
     <string name="settings_read_double_page_never">从不启用</string>
     <string name="settings_read_double_page_always">始终启用</string>
     <string name="settings_read_double_page_landscape">横屏启用</string>
-    <string name="settings_read_double_page_offset">双页模式偏移</string>
+    <string name="settings_read_double_page_offset">双页显示偏移</string>
     <string name="settings_read_page_scaling">页面缩放</string>
     <string name="settings_read_page_scaling_actual_size">原始尺寸</string>
     <string name="settings_read_page_scaling_fit_to_width">匹配宽度</string>
