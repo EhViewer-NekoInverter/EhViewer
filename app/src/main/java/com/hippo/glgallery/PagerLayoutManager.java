@@ -629,24 +629,19 @@ class PagerLayoutManager extends GalleryView.LayoutManager implements GalleryPag
     }
 
     static PairLayoutState resolvePairLayoutState(
-            boolean pLoaded, boolean pError,
-            boolean sLoaded, boolean sError,
+            boolean pLoaded, boolean sLoaded,
             boolean hasSecondary, boolean secondarySpread,
             boolean isRTL) {
         if (pLoaded && !sLoaded && hasSecondary) {
-            int secVis = sError ? GLView.VISIBLE : GLView.GONE;
-            int secPos = sError ? (isRTL ? 3 : 4) : -1;
             return new PairLayoutState(
                     GLView.VISIBLE, 0,
-                    secVis, secPos,
-                    true, sError);
+                    GLView.VISIBLE, isRTL ? 3 : 4,
+                    false, true);
         } else if (!pLoaded && sLoaded && hasSecondary) {
-            int priVis = pError ? GLView.VISIBLE : GLView.GONE;
-            int priPos = pError ? (isRTL ? 4 : 3) : -1;
             return new PairLayoutState(
-                    priVis, priPos,
+                    GLView.VISIBLE, isRTL ? 4 : 3,
                     GLView.VISIBLE, 0,
-                    pError, !pError);
+                    true, false);
         } else {
             int secVis = GLView.VISIBLE;
             if (hasSecondary) {
@@ -681,8 +676,7 @@ class PagerLayoutManager extends GalleryView.LayoutManager implements GalleryPag
         int sIdx = secondary != null ? secondary.getIndex() : GalleryPageView.INVALID_INDEX;
         boolean secondarySpread = sIdx != GalleryPageView.INVALID_INDEX && isSpread(sIdx);
         PairLayoutState state = resolvePairLayoutState(
-                pLoaded, primary.isError(),
-                sLoaded, secondary != null && secondary.isError(),
+                pLoaded, sLoaded,
                 secondary != null, secondarySpread,
                 mMode == MODE_RIGHT_TO_LEFT);
 
