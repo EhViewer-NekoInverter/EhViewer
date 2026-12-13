@@ -106,6 +106,8 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
         }
     }
 
+    fun containsExistingImage(index: Int, @SpiderQueen.Mode mode: Int): Boolean = (mode == SpiderQueen.MODE_READ && containInCache(index)) || containInDownloadDir(index)
+
     operator fun contains(index: Int): Boolean = when (mode) {
         SpiderQueen.MODE_READ -> {
             containInCache(index) || containInDownloadDir(index)

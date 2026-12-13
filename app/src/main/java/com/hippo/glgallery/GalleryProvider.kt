@@ -31,6 +31,7 @@ import com.hippo.yorozuya.OSUtils
 
 abstract class GalleryProvider {
     private val mNotifyTaskPool = ConcurrentPool<NotifyTask>(5)
+    private val mPendingProgress = mutableMapOf<Int, NotifyTask>()
     private val mImageCache = lruCache<Int, ImageWrapper>(
         maxSize = if (isAtLeastO) {
             (OSUtils.getTotalMemory() / 12).toInt().coerceIn(MIN_CACHE_SIZE, MAX_CACHE_SIZE)
@@ -146,9 +147,23 @@ abstract class GalleryProvider {
     ) {
         val listener = mListener ?: return
         val glRoot = mGLRoot ?: return
-        val task = mNotifyTaskPool.pop() ?: NotifyTask(listener, mNotifyTaskPool)
-        task.setData(type, index, percent, image, error)
-        glRoot.addOnGLIdleListener(task)
+        synchronized(mPendingProgress) {
+            if (type == NotifyTask.TYPE_PERCENT) {
+                mPendingProgress[index]?.let {
+                    it.updatePercent(percent)
+                    return
+                }
+            } else {
+                // Later progress must not be merged across a state change.
+                mPendingProgress.remove(index)
+            }
+            val task = mNotifyTaskPool.pop() ?: NotifyTask(listener, mNotifyTaskPool, mPendingProgress)
+            task.setData(type, index, percent, image, error)
+            if (type == NotifyTask.TYPE_PERCENT) {
+                mPendingProgress[index] = task
+            }
+            glRoot.addOnGLIdleListener(task)
+        }
     }
 
     interface Listener {
@@ -163,6 +178,7 @@ abstract class GalleryProvider {
     private class NotifyTask(
         private val mListener: Listener,
         private val mPool: ConcurrentPool<NotifyTask>,
+        private val mPendingProgress: MutableMap<Int, NotifyTask>,
     ) : OnGLIdleListener {
         @Type
         private var mType = 0
@@ -184,6 +200,10 @@ abstract class GalleryProvider {
             mError = error
         }
 
+        fun updatePercent(percent: Float) {
+            mPercent = percent
+        }
+
         override fun onGLIdle(canvas: GLCanvas, renderRequested: Boolean): Boolean {
             when (mType) {
                 TYPE_DATA_CHANGED -> if (mIndex < 0) {
@@ -192,7 +212,13 @@ abstract class GalleryProvider {
                     mListener.onDataChanged(mIndex)
                 }
                 TYPE_WAIT -> mListener.onPageWait(mIndex)
-                TYPE_PERCENT -> mListener.onPagePercent(mIndex, mPercent)
+                TYPE_PERCENT -> {
+                    val percent = synchronized(mPendingProgress) {
+                        if (mPendingProgress[mIndex] === this) mPendingProgress.remove(mIndex)
+                        mPercent
+                    }
+                    mListener.onPagePercent(mIndex, percent)
+                }
                 TYPE_SUCCEED -> mListener.onPageSucceed(mIndex, mImage)
                 TYPE_FAILED -> mListener.onPageFailed(mIndex, mError)
             }

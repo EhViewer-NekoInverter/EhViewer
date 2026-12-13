@@ -575,6 +575,18 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 val job = launch(start = CoroutineStart.LAZY) {
                     currentJob?.join()
                     runCatching {
+                        // Local images must not wait for unrelated downloads or the pToken lock.
+                        val mode = mSpiderDen.mode
+                        if (!force && mSpiderDen.containsExistingImage(index, mode)) {
+                            val context = currentCoroutineContext()
+                            synchronized(this@SpiderQueen) {
+                                context.ensureActive()
+                                if (mSpiderDen.mode == mode) {
+                                    updatePageState(index, STATE_FINISHED)
+                                    return@launch
+                                }
+                            }
+                        }
                         mSemaphore.withPermit {
                             doInJob(index, force, skipHath)
                         }
