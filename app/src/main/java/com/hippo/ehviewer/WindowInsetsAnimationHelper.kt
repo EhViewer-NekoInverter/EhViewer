@@ -16,97 +16,63 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.hippo.ehviewer;
+package com.hippo.ehviewer
 
-import android.view.View;
+import android.view.View
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
+import com.hippo.yorozuya.MathUtils
 
-import androidx.annotation.NonNull;
-import androidx.core.view.WindowInsetsAnimationCompat;
-import androidx.core.view.WindowInsetsCompat;
+class WindowInsetsAnimationHelper(dispatchMode: Int, private vararg val views: View?) :
+    WindowInsetsAnimationCompat.Callback(dispatchMode) {
+    private val startPaddings = HashMap<View, Int>()
+    private val endPaddings = HashMap<View, Int>()
+    private var animation: WindowInsetsAnimationCompat? = null
 
-import com.hippo.yorozuya.MathUtils;
-
-import java.util.HashMap;
-import java.util.List;
-
-public class WindowInsetsAnimationHelper extends WindowInsetsAnimationCompat.Callback {
-    private final View[] views;
-    private final HashMap<View, Integer> startPaddings = new HashMap<>();
-    private final HashMap<View, Integer> endPaddings = new HashMap<>();
-    WindowInsetsAnimationCompat animation;
-
-    public WindowInsetsAnimationHelper(int dispatchMode, View... views) {
-        super(dispatchMode);
-        this.views = views;
-    }
-
-    @Override
-    public void onPrepare(@NonNull WindowInsetsAnimationCompat animation) {
-        super.onPrepare(animation);
-        this.animation = animation;
-        for (View view : views) {
-            if (view == null) {
-                continue;
-            }
-            startPaddings.put(view, view.getPaddingBottom());
+    override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+        super.onPrepare(animation)
+        this.animation = animation
+        for (view in views) {
+            if (view != null) startPaddings[view] = view.paddingBottom
         }
     }
 
-    @NonNull
-    @Override
-    public WindowInsetsAnimationCompat.BoundsCompat onStart(@NonNull WindowInsetsAnimationCompat animation, @NonNull WindowInsetsAnimationCompat.BoundsCompat bounds) {
-        this.animation = animation;
-        for (View view : views) {
-            if (view == null) {
-                continue;
-            }
-            endPaddings.put(view, view.getPaddingBottom());
-            Integer padding = startPaddings.get(view);
-            int startPadding = (padding != null) ? padding : 0;
-            view.setTranslationY(-(startPadding - view.getPaddingBottom()));
+    override fun onStart(
+        animation: WindowInsetsAnimationCompat,
+        bounds: WindowInsetsAnimationCompat.BoundsCompat,
+    ): WindowInsetsAnimationCompat.BoundsCompat {
+        this.animation = animation
+        for (view in views) {
+            if (view == null) continue
+            endPaddings[view] = view.paddingBottom
+            val startPadding = startPaddings[view] ?: 0
+            view.translationY = (-(startPadding - view.paddingBottom)).toFloat()
         }
-        return bounds;
+        return bounds
     }
 
-    @NonNull
-    @Override
-    public WindowInsetsCompat onProgress(@NonNull WindowInsetsCompat insets, @NonNull List<WindowInsetsAnimationCompat> runningAnimations) {
-        if (animation == null) {
-            return insets;
+    override fun onProgress(
+        insets: WindowInsetsCompat,
+        runningAnimations: List<WindowInsetsAnimationCompat>,
+    ): WindowInsetsCompat {
+        val currentAnimation = animation ?: return insets
+        if (runningAnimations.none { it.typeMask and WindowInsetsCompat.Type.ime() != 0 }) return insets
+        for (view in views) {
+            if (view == null) continue
+            val startPadding = startPaddings[view] ?: 0
+            val endPadding = endPaddings[view] ?: 0
+            view.translationY = MathUtils.lerp(endPadding - startPadding, 0, currentAnimation.interpolatedFraction).toFloat()
         }
-        WindowInsetsAnimationCompat imeAnimation = null;
-        for (WindowInsetsAnimationCompat animation : runningAnimations) {
-            if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
-                imeAnimation = animation;
-                break;
-            }
-        }
-        if (imeAnimation != null) {
-            for (View view : views) {
-                if (view == null) {
-                    continue;
-                }
-                Integer padding1 = startPaddings.get(view);
-                int startPadding = (padding1 != null) ? padding1 : 0;
-                Integer padding2 = endPaddings.get(view);
-                int endPadding = (padding2 != null) ? padding2 : 0;
-                view.setTranslationY(MathUtils.lerp(endPadding - startPadding, 0, animation.getInterpolatedFraction()));
-            }
-        }
-        return insets;
+        return insets
     }
 
-    @Override
-    public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
-        super.onEnd(animation);
-        startPaddings.clear();
-        endPaddings.clear();
-        this.animation = null;
-        for (View view : views) {
-            if (view == null) {
-                continue;
-            }
-            view.setTranslationY(0);
+    override fun onEnd(animation: WindowInsetsAnimationCompat) {
+        super.onEnd(animation)
+        startPaddings.clear()
+        endPaddings.clear()
+        this.animation = null
+        for (view in views) {
+            if (view != null) view.translationY = 0f
         }
     }
 }

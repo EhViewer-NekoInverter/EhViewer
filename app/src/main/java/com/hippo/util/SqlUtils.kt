@@ -14,108 +14,65 @@
  * limitations under the License.
  */
 
-package com.hippo.util;
+package com.hippo.util
 
-import android.database.Cursor;
-import android.database.SQLException;
-import android.database.sqlite.SQLiteDatabase;
+import android.database.Cursor
+import android.database.SQLException
+import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 
-import java.util.ArrayList;
-import java.util.List;
-
-public class SqlUtils {
-    public static void exeSQLSafely(SQLiteDatabase db, String sql) {
+object SqlUtils {
+    @JvmStatic
+    fun exeSQLSafely(db: SQLiteDatabase, sql: String) {
         try {
-            db.execSQL(sql);
-        } catch (SQLException e) {
-            // Ignore
+            db.execSQL(sql)
+        } catch (e: SQLException) {
+            Log.e("SqlUtils", "Unable to execute SQL", e)
         }
     }
 
-    public static void dropTable(SQLiteDatabase db, String tableName) {
-        exeSQLSafely(db, "DROP TABLE IF EXISTS " + tableName);
+    @JvmStatic
+    fun dropTable(db: SQLiteDatabase, tableName: String) {
+        exeSQLSafely(db, "DROP TABLE IF EXISTS $tableName")
     }
 
-    public static void dropAllTable(SQLiteDatabase db) {
-        List<String> tables = new ArrayList<>();
-        Cursor cursor = db.rawQuery("SELECT * FROM sqlite_master WHERE type='table';", null);
-        cursor.moveToFirst();
-        while (!cursor.isAfterLast()) {
-            String tableName = cursor.getString(1);
-            if (!tableName.equals("android_metadata") &&
-                    !tableName.equals("sqlite_sequence"))
-                tables.add(tableName);
-            cursor.moveToNext();
+    @JvmStatic
+    fun dropAllTable(db: SQLiteDatabase) {
+        val tables = mutableListOf<String>()
+        db.rawQuery("SELECT * FROM sqlite_master WHERE type='table';", null).use { cursor ->
+            cursor.moveToFirst()
+            while (!cursor.isAfterLast) {
+                val table = cursor.getString(1)
+                if (table != "android_metadata" && table != "sqlite_sequence") tables.add(table)
+                cursor.moveToNext()
+            }
         }
-        cursor.close();
-
-        for (String tableName : tables) {
-            dropTable(db, tableName);
-        }
+        tables.forEach { dropTable(db, it) }
     }
 
-    public static String sqlEscapeString(String value) {
-        StringBuilder sb = new StringBuilder();
+    @JvmStatic
+    fun sqlEscapeString(value: String): String = value.replace("'", "''")
 
-        int length = value.length();
-        for (int i = 0; i < length; i++) {
-            char c = value.charAt(i);
-            if (c == '\'') {
-                sb.append('\'');
-            }
-            sb.append(c);
-        }
-
-        return sb.toString();
+    private inline fun <T> readColumn(cursor: Cursor, column: String, default: T, read: (Int) -> T): T = try {
+        val index = cursor.getColumnIndex(column)
+        if (index != -1) read(index) else default
+    } catch (e: RuntimeException) {
+        Log.e("SqlUtils", "Unable to read column $column", e)
+        default
     }
 
-    public static boolean getBoolean(Cursor cursor, String column, boolean defValue) {
-        try {
-            int index = cursor.getColumnIndex(column);
-            if (index != -1) {
-                return cursor.getInt(index) != 0;
-            }
-        } catch (Throwable e) { /* Ignore */ }
-        return defValue;
-    }
+    @JvmStatic
+    fun getBoolean(cursor: Cursor, column: String, defValue: Boolean): Boolean = readColumn(cursor, column, defValue) { cursor.getInt(it) != 0 }
 
-    public static int getInt(Cursor cursor, String column, int defValue) {
-        try {
-            int index = cursor.getColumnIndex(column);
-            if (index != -1) {
-                return cursor.getInt(index);
-            }
-        } catch (Throwable e) { /* Ignore */ }
-        return defValue;
-    }
+    @JvmStatic
+    fun getInt(cursor: Cursor, column: String, defValue: Int): Int = readColumn(cursor, column, defValue, cursor::getInt)
 
-    public static long getLong(Cursor cursor, String column, long defValue) {
-        try {
-            int index = cursor.getColumnIndex(column);
-            if (index != -1) {
-                return cursor.getLong(index);
-            }
-        } catch (Throwable e) { /* Ignore */ }
-        return defValue;
-    }
+    @JvmStatic
+    fun getLong(cursor: Cursor, column: String, defValue: Long): Long = readColumn(cursor, column, defValue, cursor::getLong)
 
-    public static float getFloat(Cursor cursor, String column, float defValue) {
-        try {
-            int index = cursor.getColumnIndex(column);
-            if (index != -1) {
-                return cursor.getFloat(index);
-            }
-        } catch (Throwable e) { /* Ignore */ }
-        return defValue;
-    }
+    @JvmStatic
+    fun getFloat(cursor: Cursor, column: String, defValue: Float): Float = readColumn(cursor, column, defValue, cursor::getFloat)
 
-    public static String getString(Cursor cursor, String column, String defValue) {
-        try {
-            int index = cursor.getColumnIndex(column);
-            if (index != -1) {
-                return cursor.getString(index);
-            }
-        } catch (Throwable e) { /* Ignore */ }
-        return defValue;
-    }
+    @JvmStatic
+    fun getString(cursor: Cursor, column: String, defValue: String?): String? = readColumn(cursor, column, defValue, cursor::getString)
 }

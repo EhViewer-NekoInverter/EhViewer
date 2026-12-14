@@ -14,163 +14,95 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer;
+package com.hippo.ehviewer
 
-import android.annotation.SuppressLint;
-import android.content.Context;
-import android.os.Environment;
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Environment
+import android.util.Log
+import com.hippo.ehviewer.client.exception.ParseException
+import com.hippo.util.ReadableTime
+import com.hippo.yorozuya.FileUtils
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
-import androidx.annotation.Nullable;
-
-import com.hippo.ehviewer.client.exception.ParseException;
-import com.hippo.util.ReadableTime;
-import com.hippo.yorozuya.FileUtils;
-import com.hippo.yorozuya.IOUtils;
-
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-
-public class AppConfig {
-    public static final String APP_DIRNAME = "EhViewer";
-
-    private static final String DOWNLOAD = "download";
-    private static final String TEMP = "temp";
-    private static final String PARSE_ERROR = "parse_error";
-    private static final String CRASH = "crash";
+object AppConfig {
+    const val APP_DIRNAME = "EhViewer"
 
     @SuppressLint("StaticFieldLeak")
-    private static Context sContext;
+    private lateinit var context: Context
 
-    public static void initialize(Context context) {
-        sContext = context.getApplicationContext();
+    @JvmStatic
+    fun initialize(context: Context) {
+        this.context = context.applicationContext
     }
 
-    @Nullable
-    public static File getExternalAppDir() {
-        if (Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
-            File dir = sContext.getExternalFilesDir(null);
-            return FileUtils.ensureDirectory(dir) ? dir : null;
-        }
-        return null;
+    @JvmStatic
+    fun getExternalAppDir(): File? {
+        if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) return null
+        val dir = context.getExternalFilesDir(null)
+        return dir?.takeIf(FileUtils::ensureDirectory)
     }
 
-    /**
-     * mkdirs and get
-     */
-    @Nullable
-    public static File getDirInExternalAppDir(String filename) {
-        File appFolder = getExternalAppDir();
-        if (appFolder != null) {
-            File dir = new File(appFolder, filename);
-            return FileUtils.ensureDirectory(dir) ? dir : null;
-        }
-        return null;
+    @JvmStatic
+    fun getDirInExternalAppDir(filename: String): File? {
+        val parent = getExternalAppDir() ?: return null
+        return File(parent, filename).takeIf(FileUtils::ensureDirectory)
     }
 
-    @Nullable
-    public static File getFileInExternalAppDir(String filename) {
-        File appFolder = getExternalAppDir();
-        if (appFolder != null) {
-            File file = new File(appFolder, filename);
-            return FileUtils.ensureFile(file) ? file : null;
-        }
-        return null;
+    @JvmStatic
+    fun getFileInExternalAppDir(filename: String): File? {
+        val parent = getExternalAppDir() ?: return null
+        return File(parent, filename).takeIf(FileUtils::ensureFile)
     }
 
-    @Nullable
-    public static File getDefaultDownloadDir() {
-        return getDirInExternalAppDir(DOWNLOAD);
-    }
+    @JvmStatic
+    fun getDefaultDownloadDir(): File? = getDirInExternalAppDir("download")
 
-    @Nullable
-    public static File getExternalTempDir() {
-        File dir = sContext.getExternalCacheDir();
-        File file;
-        if (null != dir && FileUtils.ensureDirectory(file = new File(dir, TEMP))) {
-            return file;
-        } else {
-            return null;
-        }
-    }
+    @JvmStatic
+    fun getExternalTempDir(): File? = context.externalCacheDir?.let { File(it, "temp") }
+        ?.takeIf(FileUtils::ensureDirectory)
 
-    @Nullable
-    public static File getExternalCopyTempDir() {
-        File dir = sContext.getExternalCacheDir();
-        File file;
-        if (null != dir && FileUtils.ensureDirectory(file = new File(dir, "copy"))) {
-            return file;
-        } else {
-            return null;
-        }
-    }
+    @JvmStatic
+    fun getExternalCopyTempDir(): File? = context.externalCacheDir?.let { File(it, "copy") }
+        ?.takeIf(FileUtils::ensureDirectory)
 
-    @Nullable
-    public static File getExternalParseErrorDir() {
-        return getDirInExternalAppDir(PARSE_ERROR);
-    }
+    @JvmStatic
+    fun getExternalParseErrorDir(): File? = getDirInExternalAppDir("parse_error")
 
-    @Nullable
-    public static File getExternalCrashDir() {
-        return getDirInExternalAppDir(CRASH);
-    }
+    @JvmStatic
+    fun getExternalCrashDir(): File? = getDirInExternalAppDir("crash")
 
-    @Nullable
-    public static File getTempDir() {
-        File dir = sContext.getCacheDir();
-        File file;
-        if (null != dir && FileUtils.ensureDirectory(file = new File(dir, TEMP))) {
-            return file;
-        } else {
-            return null;
-        }
-    }
+    @JvmStatic
+    fun getTempDir(): File? = context.cacheDir?.let { File(it, "temp") }
+        ?.takeIf(FileUtils::ensureDirectory)
 
-    @Nullable
-    public static File createTempFile() {
-        return FileUtils.createTempFile(getTempDir(), null);
-    }
+    @JvmStatic
+    fun createTempFile(): File? = FileUtils.createTempFile(getTempDir(), null)
 
-    public static void saveParseErrorBody(ParseException e, String body) {
-        File dir = getExternalParseErrorDir();
-        if (null == dir) {
-            return;
-        }
-
-        File file = new File(dir, ReadableTime.INSTANCE.getFilenamableTime() + ".txt");
-        OutputStream os = null;
+    @JvmStatic
+    fun saveParseErrorBody(error: ParseException, body: String?) {
+        val dir = getExternalParseErrorDir() ?: return
+        val file = File(dir, "${ReadableTime.getFilenamableTime()}.txt")
         try {
-            os = new FileOutputStream(file);
-            String message = e.getMessage();
-            if (null != message) {
-                os.write(message.getBytes(StandardCharsets.UTF_8));
-                os.write('\n');
+            FileOutputStream(file).use { output ->
+                error.message?.let {
+                    output.write(it.toByteArray(Charsets.UTF_8))
+                    output.write('\n'.code)
+                }
+                if (body != null) output.write(body.toByteArray(Charsets.UTF_8))
+                output.flush()
             }
-            if (null != body) {
-                os.write(body.getBytes(StandardCharsets.UTF_8));
-            }
-            os.flush();
-        } catch (IOException e1) {
-            // Ignore
-        } finally {
-            IOUtils.closeQuietly(os);
+        } catch (e: IOException) {
+            Log.e("AppConfig", "Unable to save parse error", e)
         }
     }
 
-    @Nullable
-    public static File getFilesDir(String name) {
-        File dir = sContext.getFilesDir();
-        if (dir == null) {
-            return null;
-        }
-
-        dir = new File(dir, name);
-        if (dir.isDirectory() || dir.mkdirs()) {
-            return dir;
-        } else {
-            return null;
-        }
+    @JvmStatic
+    fun getFilesDir(name: String): File? {
+        val parent = context.filesDir ?: return null
+        val dir = File(parent, name)
+        return dir.takeIf { it.isDirectory || it.mkdirs() }
     }
 }

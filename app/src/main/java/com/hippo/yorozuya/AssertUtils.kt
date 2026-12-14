@@ -14,109 +14,100 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-public final class AssertUtils {
-    private AssertUtils() {
+open class AssertError(message: String?) : Error(message)
+
+open class AssertException(message: String?) : Exception(message)
+
+object AssertUtils {
+    @JvmStatic
+    fun assertTrue(cond: Boolean) = assertTrue("Condition has to be true.", cond)
+
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertTrueEx(cond: Boolean) = assertTrueEx("Condition has to be true.", cond)
+
+    @JvmStatic
+    fun assertTrue(message: String?, cond: Boolean) {
+        if (!cond) throw AssertError(message)
     }
 
-    public static void assertTrue(boolean cond) {
-        assertTrue("Condition has to be true.", cond);
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertTrueEx(message: String?, cond: Boolean) {
+        if (!cond) throw AssertException(message)
     }
 
-    public static void assertTrueEx(boolean cond) throws AssertException {
-        assertTrueEx("Condition has to be true.", cond);
+    @JvmStatic
+    fun assertNull(obj: Any?) = assertNull("Should be null", obj)
+
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertNullEx(obj: Any?) = assertNullEx("Should be null", obj)
+
+    @JvmStatic
+    fun assertNull(message: String?, obj: Any?) {
+        if (obj != null) throw AssertError(message)
     }
 
-    public static void assertTrue(String message, boolean cond) {
-        if (!cond) {
-            throw new AssertError(message);
-        }
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertNullEx(message: String?, obj: Any?) {
+        if (obj != null) throw AssertException(message)
     }
 
-    public static void assertTrueEx(String message, boolean cond) throws AssertException {
-        if (!cond) {
-            throw new AssertException(message);
-        }
+    @JvmStatic
+    fun assertNotNull(obj: Any?) = assertNotNull("Should not be null", obj)
+
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertNotNullEx(obj: Any?) = assertNotNullEx("Should not be null", obj)
+
+    @JvmStatic
+    fun assertNotNull(message: String?, obj: Any?) {
+        if (obj == null) throw AssertError(message)
     }
 
-    public static void assertNull(Object object) {
-        assertNull("Should be null", object);
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertNotNullEx(message: String?, obj: Any?) {
+        if (obj == null) throw AssertException(message)
     }
 
-    public static void assertNullEx(Object object) throws AssertException {
-        assertNullEx("Should be null", object);
+    @JvmStatic
+    fun assertEquals(expected: Int, actual: Int) = assertEquals("Should be $expected, but it is $actual", expected, actual)
+
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertEqualsEx(expected: Int, actual: Int) = assertEqualsEx("Should be $expected, but it is $actual", expected, actual)
+
+    @JvmStatic
+    fun assertEquals(message: String?, expected: Int, actual: Int) {
+        if (expected != actual) throw AssertError(message)
     }
 
-    public static void assertNull(String message, Object object) {
-        if (object != null) {
-            throw new AssertError(message);
-        }
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertEqualsEx(message: String?, expected: Int, actual: Int) {
+        if (expected != actual) throw AssertException(message)
     }
 
-    public static void assertNullEx(String message, Object object) throws AssertException {
-        if (object != null) {
-            throw new AssertException(message);
-        }
+    @JvmStatic
+    fun assertInstanceOf(obj: Any?, clazz: Class<*>) = assertInstanceOf("The object should be instance of ${clazz.name}", obj, clazz)
+
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertInstanceOfEx(obj: Any?, clazz: Class<*>) = assertInstanceOfEx("The object should be instance of ${clazz.name}", obj, clazz)
+
+    @JvmStatic
+    fun assertInstanceOf(message: String?, obj: Any?, clazz: Class<*>) {
+        if (!clazz.isInstance(obj)) throw AssertError(message)
     }
 
-    public static void assertNotNull(Object object) {
-        assertNotNull("Should not be null", object);
-    }
-
-    public static void assertNotNullEx(Object object) throws AssertException {
-        assertNotNullEx("Should not be null", object);
-    }
-
-    public static void assertNotNull(String message, Object object) {
-        if (object == null) {
-            throw new AssertError(message);
-        }
-    }
-
-    public static void assertNotNullEx(String message, Object object) throws AssertException {
-        if (object == null) {
-            throw new AssertException(message);
-        }
-    }
-
-    public static void assertEquals(int expected, int actual) {
-        assertEquals("Should be " + expected + ", but it is " + actual, expected, actual);
-    }
-
-    public static void assertEqualsEx(int expected, int actual) throws AssertException {
-        assertEqualsEx("Should be " + expected + ", but it is " + actual, expected, actual);
-    }
-
-    public static void assertEquals(String message, int expected, int actual) {
-        if (expected != actual) {
-            throw new AssertError(message);
-        }
-    }
-
-    public static void assertEqualsEx(String message, int expected, int actual) throws AssertException {
-        if (expected != actual) {
-            throw new AssertException(message);
-        }
-    }
-
-    public static void assertInstanceOf(Object obj, Class<?> clazz) {
-        assertInstanceOf("The object should be instance of " + clazz.getName(), obj, clazz);
-    }
-
-    public static void assertInstanceOfEx(Object obj, Class<?> clazz) throws AssertException {
-        assertInstanceOfEx("The object should be instance of " + clazz.getName(), obj, clazz);
-    }
-
-    public static void assertInstanceOf(String message, Object obj, Class<?> clazz) {
-        if (!clazz.isInstance(obj)) {
-            throw new AssertError(message);
-        }
-    }
-
-    public static void assertInstanceOfEx(String message, Object obj, Class<?> clazz) throws AssertException {
-        if (!clazz.isInstance(obj)) {
-            throw new AssertException(message);
-        }
+    @JvmStatic
+    @Throws(AssertException::class)
+    fun assertInstanceOfEx(message: String?, obj: Any?, clazz: Class<*>) {
+        if (!clazz.isInstance(obj)) throw AssertException(message)
     }
 }

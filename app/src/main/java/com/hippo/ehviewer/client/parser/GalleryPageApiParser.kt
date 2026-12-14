@@ -37,14 +37,14 @@ object GalleryPageApiParser {
         val i3 = jo.getString("i3")
         m = PATTERN_IMAGE_URL.matcher(i3)
         val imageUrl = if (m.find()) {
-            StringUtils.unescapeXml(StringUtils.trim(m.group(1)))
+            StringUtils.unescapeXml(m.group(1)?.let { StringUtils.trim(it) })
         } else {
             null
         }
         val i6 = jo.getString("i6")
         m = PATTERN_SKIP_HATH_KEY.matcher(i6)
         val skipHathKey = if (m.find()) {
-            StringUtils.unescapeXml(StringUtils.trim(m.group(1)))
+            StringUtils.unescapeXml(m.group(1)?.let { StringUtils.trim(it) })
         } else {
             null
         }

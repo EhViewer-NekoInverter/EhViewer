@@ -14,225 +14,152 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.widget;
+package com.hippo.glview.widget
 
-import android.graphics.Color;
-import android.graphics.Path;
-import android.view.animation.Interpolator;
-import android.view.animation.LinearInterpolator;
+import android.graphics.Color
+import android.graphics.Path
+import android.view.animation.Interpolator
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import com.hippo.glview.anim.Animation
+import com.hippo.glview.anim.FloatAnimation
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.glrenderer.GLPaint
+import com.hippo.glview.view.AnimationTime
+import com.hippo.glview.view.GLView
+import kotlin.math.max
+import kotlin.math.min
 
-import androidx.core.view.animation.PathInterpolatorCompat;
+open class GLProgressView : GLView() {
+    private val paint = GLPaint().apply {
+        setColor(Color.WHITE)
+        setBackgroundColor(Color.BLACK)
+    }
+    private val animations = ArrayList<Animation>()
+    private var cx = 0f
+    private var cy = 0f
+    private var radiusX = 0f
+    private var radiusY = 0f
+    private var trimStart = 0f
+    private var trimEnd = 0f
+    private var trimOffset = 0f
+    private var trimRotation = 0f
+    private var indeterminate = false
 
-import com.hippo.glview.anim.Animation;
-import com.hippo.glview.anim.FloatAnimation;
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.glrenderer.GLPaint;
-import com.hippo.glview.view.AnimationTime;
-import com.hippo.glview.view.GLView;
-
-import java.util.ArrayList;
-import java.util.List;
-
-public class GLProgressView extends GLView {
-    private static final Interpolator TRIM_START_INTERPOLATOR;
-    private static final Interpolator TRIM_END_INTERPOLATOR;
-    private static final Interpolator LINEAR_INTERPOLATOR = new LinearInterpolator();
-
-    static {
-        Path trimStartPath = new Path();
-        trimStartPath.moveTo(0.0f, 0.0f);
-        trimStartPath.lineTo(0.5f, 0.0f);
-        trimStartPath.cubicTo(0.7f, 0.0f, 0.6f, 1f, 1f, 1f);
-        TRIM_START_INTERPOLATOR = PathInterpolatorCompat.create(trimStartPath);
-
-        Path trimEndPath = new Path();
-        trimEndPath.moveTo(0.0f, 0.0f);
-        trimEndPath.cubicTo(0.2f, 0.0f, 0.1f, 1f, 0.5f, 1f);
-        trimEndPath.lineTo(1f, 1f);
-        TRIM_END_INTERPOLATOR = PathInterpolatorCompat.create(trimEndPath);
+    init {
+        setupAnimations()
     }
 
-    private final GLPaint mGLPaint;
-    private final List<Animation> mAnimations;
-    private float mCx;
-    private float mCy;
-    private float mRadiusX;
-    private float mRadiusY;
-    private float mTrimStart = 0.0f;
-    private float mTrimEnd = 0.0f;
-    private float mTrimOffset = 0.0f;
-    private float mTrimRotation = 0.0f;
-    private boolean mIndeterminate = false;
-
-    public GLProgressView() {
-        mGLPaint = new GLPaint();
-        mGLPaint.setColor(Color.WHITE);
-        mGLPaint.setBackgroundColor(Color.BLACK);
-        mAnimations = new ArrayList<>();
-
-        setupAnimations();
+    open fun setupAnimations() {
+        animations.add(animation(0.75f, 1333L, trimStartInterpolator) { trimStart = it })
+        animations.add(animation(0.75f, 1333L, trimEndInterpolator) { trimEnd = it })
+        animations.add(animation(0.25f, 1333L, linearInterpolator) { trimOffset = it })
+        animations.add(animation(720f, 6665L, linearInterpolator) { trimRotation = it })
     }
 
-    public void setupAnimations() {
-        FloatAnimation trimStart = new FloatAnimation() {
-            @Override
-            protected void onCalculate(float progress) {
-                super.onCalculate(progress);
-                mTrimStart = get();
-            }
-        };
-        trimStart.setRange(0.0f, 0.75f);
-        trimStart.setDuration(1333L);
-        trimStart.setInterpolator(TRIM_START_INTERPOLATOR);
-        trimStart.setRepeatCount(Animation.INFINITE);
-
-        FloatAnimation trimEnd = new FloatAnimation() {
-            @Override
-            protected void onCalculate(float progress) {
-                super.onCalculate(progress);
-                mTrimEnd = get();
-            }
-        };
-        trimEnd.setRange(0.0f, 0.75f);
-        trimEnd.setDuration(1333L);
-        trimEnd.setInterpolator(TRIM_END_INTERPOLATOR);
-        trimEnd.setRepeatCount(Animation.INFINITE);
-
-        FloatAnimation trimOffset = new FloatAnimation() {
-            @Override
-            protected void onCalculate(float progress) {
-                super.onCalculate(progress);
-                mTrimOffset = get();
-            }
-        };
-        trimOffset.setRange(0.0f, 0.25f);
-        trimOffset.setDuration(1333L);
-        trimOffset.setInterpolator(LINEAR_INTERPOLATOR);
-        trimOffset.setRepeatCount(Animation.INFINITE);
-
-        FloatAnimation trimRotation = new FloatAnimation() {
-            @Override
-            protected void onCalculate(float progress) {
-                super.onCalculate(progress);
-                mTrimRotation = get();
-            }
-        };
-        trimRotation.setRange(0.0f, 720.0f);
-        trimRotation.setDuration(6665L);
-        trimRotation.setInterpolator(LINEAR_INTERPOLATOR);
-        trimRotation.setRepeatCount(Animation.INFINITE);
-
-        mAnimations.add(trimStart);
-        mAnimations.add(trimEnd);
-        mAnimations.add(trimOffset);
-        mAnimations.add(trimRotation);
-    }
-
-    private void startAnimations() {
-        List<Animation> animations = mAnimations;
-        for (int i = 0, n = animations.size(); i < n; i++) {
-            animations.get(i).reset();
+    private fun animation(end: Float, duration: Long, interpolator: Interpolator, update: (Float) -> Unit): FloatAnimation = object : FloatAnimation() {
+        override fun onCalculate(progress: Float) {
+            super.onCalculate(progress)
+            update(get())
         }
+    }.apply {
+        setRange(0f, end)
+        setDuration(duration)
+        setInterpolator(interpolator)
+        setRepeatCount(Animation.INFINITE)
     }
 
-    private void stopAnimations() {
-        List<Animation> animations = mAnimations;
-        for (int i = 0, n = animations.size(); i < n; i++) {
-            animations.get(i).cancel();
-        }
+    override fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changeSize, left, top, right, bottom)
+        val width = right - left
+        val height = bottom - top
+        paint.setLineWidth(min(width, height) / 12f)
+        cx = width.toFloat() / 2
+        cy = height.toFloat() / 2
+        radiusX = width / 48f * 19f
+        radiusY = height / 48f * 19f
     }
 
-    @Override
-    protected void onLayout(boolean changeSize, int left, int top, int right,
-                            int bottom) {
-        super.onLayout(changeSize, left, top, right, bottom);
-
-        int width = right - left;
-        int height = bottom - top;
-        mGLPaint.setLineWidth(Math.min(width, height) / 12.0f);
-        mCx = (float) width / 2;
-        mCy = (float) height / 2;
-        mRadiusX = width / 48.0f * 19.0f;
-        mRadiusY = height / 48.0f * 19.0f;
+    open fun setColor(color: Int) {
+        paint.setColor(color)
+        invalidate()
     }
 
-    public void setColor(int color) {
-        mGLPaint.setColor(color);
-        invalidate();
+    open fun setBgColor(color: Int) {
+        paint.setBackgroundColor(color)
+        invalidate()
     }
 
-    public void setBgColor(int color) {
-        mGLPaint.setBackgroundColor(color);
-        invalidate();
-    }
+    open fun isIndeterminate(): Boolean = indeterminate
 
-    public boolean isIndeterminate() {
-        return mIndeterminate;
-    }
-
-    public void setIndeterminate(boolean indeterminate) {
-        if (mIndeterminate != indeterminate) {
-            mIndeterminate = indeterminate;
+    open fun setIndeterminate(indeterminate: Boolean) {
+        if (this.indeterminate != indeterminate) {
+            this.indeterminate = indeterminate
             if (indeterminate) {
-                startAnimations();
+                animations.forEach { it.reset() }
             } else {
-                stopAnimations();
+                animations.forEach { it.cancel() }
             }
-            invalidate();
+            invalidate()
         }
     }
 
-    public void setProgress(float progress) {
-        if (!mIndeterminate) {
-            mTrimStart = 0.0f;
-            mTrimEnd = progress;
-            mTrimOffset = 0.0f;
-            mTrimRotation = 0.0f;
-            invalidate();
+    open fun setProgress(progress: Float) {
+        if (!indeterminate) {
+            trimStart = 0f
+            trimEnd = progress
+            trimOffset = 0f
+            trimRotation = 0f
+            invalidate()
         }
     }
 
-    @Override
-    public void onRender(GLCanvas canvas) {
-        update();
+    override fun onRender(canvas: GLCanvas) {
+        update()
+        val centerX = getWidth() / 2
+        val centerY = getHeight() / 2
+        val startAngle = (trimStart + trimOffset) * 360f - 90
+        val sweepAngle = max(12f, (trimEnd - trimStart) * 360f)
+        val rotation = trimRotation + startAngle
 
-        int width = getWidth();
-        int height = getHeight();
-        int cx = width / 2;
-        int cy = height / 2;
-
-        float startAngle = (mTrimStart + mTrimOffset) * 360.0f - 90;
-        float sweepAngle = Math.max(12.0f, (mTrimEnd - mTrimStart) * 360.0f);
-        float rotation = mTrimRotation + startAngle;
-
-        canvas.save();
-
-        canvas.translate(cx, cy);
-        canvas.rotate(rotation, 0, 0, 1);
-        if (rotation % 180 != 0) {
-            canvas.translate(-cy, -cx);
+        canvas.save()
+        canvas.translate(centerX.toFloat(), centerY.toFloat())
+        canvas.rotate(rotation, 0f, 0f, 1f)
+        if (rotation % 180 != 0f) {
+            canvas.translate((-centerY).toFloat(), (-centerX).toFloat())
         } else {
-            canvas.translate(-cx, -cy);
+            canvas.translate((-centerX).toFloat(), (-centerY).toFloat())
         }
-
-        canvas.drawArc(mCx, mCy, mRadiusX, mRadiusY, sweepAngle, mGLPaint);
-
-        canvas.restore();
+        canvas.drawArc(cx, cy, radiusX, radiusY, sweepAngle, paint)
+        canvas.restore()
     }
 
-    private void update() {
-        boolean invalidate = false;
-
-        if (mIndeterminate) {
-            long currentTime = AnimationTime.get();
-            List<Animation> animations = mAnimations;
-            for (int i = 0, n = animations.size(); i < n; i++) {
-                invalidate |= animations.get(i).calculate(currentTime);
+    private fun update() {
+        var needsInvalidate = false
+        if (indeterminate) {
+            val currentTime = AnimationTime.get()
+            for (animation in animations) {
+                needsInvalidate = animation.calculate(currentTime) or needsInvalidate
             }
         }
+        if (needsInvalidate) invalidate()
+    }
 
-        if (invalidate) {
-            invalidate();
-        }
+    companion object {
+        private val linearInterpolator = LinearInterpolator()
+        private val trimStartInterpolator = PathInterpolator(
+            Path().apply {
+                moveTo(0f, 0f)
+                lineTo(0.5f, 0f)
+                cubicTo(0.7f, 0f, 0.6f, 1f, 1f, 1f)
+            },
+        )
+        private val trimEndInterpolator = PathInterpolator(
+            Path().apply {
+                moveTo(0f, 0f)
+                cubicTo(0.2f, 0f, 0.1f, 1f, 0.5f, 1f)
+                lineTo(1f, 1f)
+            },
+        )
     }
 }

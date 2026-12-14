@@ -14,35 +14,21 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.anim;
+package com.hippo.glview.anim
 
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.yorozuya.MathUtils;
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.yorozuya.MathUtils
 
-public class AlphaAnimation extends CanvasAnimation {
-    private final float mStartAlpha;
-    private final float mEndAlpha;
-    private float mCurrentAlpha;
+open class AlphaAnimation(private val from: Float, private val to: Float) : CanvasAnimation() {
+    private var currentAlpha = from
 
-    public AlphaAnimation(float from, float to) {
-        mStartAlpha = from;
-        mEndAlpha = to;
-        mCurrentAlpha = from;
+    override fun apply(canvas: GLCanvas) {
+        canvas.multiplyAlpha(currentAlpha)
     }
 
-    @Override
-    public void apply(GLCanvas canvas) {
-        canvas.multiplyAlpha(mCurrentAlpha);
-    }
+    override fun getCanvasSaveFlags(): Int = GLCanvas.SAVE_FLAG_ALPHA
 
-    @Override
-    public int getCanvasSaveFlags() {
-        return GLCanvas.SAVE_FLAG_ALPHA;
-    }
-
-    @Override
-    protected void onCalculate(float progress) {
-        mCurrentAlpha = MathUtils.clamp(mStartAlpha +
-                (mEndAlpha - mStartAlpha) * progress, 0f, 1f);
+    override fun onCalculate(progress: Float) {
+        currentAlpha = MathUtils.clamp(from + (to - from) * progress, 0f, 1f)
     }
 }

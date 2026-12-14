@@ -14,146 +14,109 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.anim;
+package com.hippo.glview.anim
 
-import android.os.SystemClock;
-import android.view.animation.Interpolator;
+import android.os.SystemClock
+import android.view.animation.Interpolator
+import com.hippo.yorozuya.MathUtils
 
-import com.hippo.yorozuya.MathUtils;
+/**
+ * Calculates animation progress from timestamps supplied to [calculate].
+ * After [start] or [reset], the first timestamp establishes the start time.
+ * [onCalculate] may cancel the animation; an interpolator may produce values outside 0..1.
+ */
+abstract class Animation {
+    private var startTime = NO_ANIMATION
+    private var duration = 0L
+    private var interpolator: Interpolator? = null
+    private var repeatCount = 0
+    private var runnedCount = 0
+    private var lastFrameTime = 0L
 
-// Animation calculates a value according to the current input time.
-//
-// 1. First we need to use setDuration(int) to set the duration of the
-//    animation. The duration is in milliseconds.
-// 2. Then we should call start(). The actual start time is the first value
-//    passed to calculate(long).
-// 3. Each time we want to get an animation value, we call
-//    calculate(long currentTimeMillis) to ask the Animation to calculate it.
-//    The parameter passed to calculate(long) should be nonnegative.
-// 4. Use get() to get that value.
-//
-// In step 3, onCalculate(float progress) is called so subclasses can calculate
-// the value according to progress (progress is a value in [0,1]).
-//
-// Before onCalculate(float) is called, There is an optional interpolator which
-// can change the progress value. The interpolator can be set by
-// setInterpolator(Interpolator). If the interpolator is used, the value passed
-// to onCalculate may be (for example, the overshoot effect).
-//
-// The isActive() method returns true after the animation start() is called and
-// before calculate is passed a value which reaches the duration of the
-// animation.
-//
-// The start() method can be called again to restart the Animation.
-//
-abstract public class Animation {
-    /**
-     * When the animation reaches the end and <code>repeatCount</code> is INFINITE
-     * or a positive value, the animation restarts from the beginning.
-     */
-    public static final int RESTART = 1;
-    /**
-     * When the animation reaches the end and <code>repeatCount</code> is INFINITE
-     * or a positive value, the animation reverses direction on every iteration.
-     */
-    public static final int REVERSE = 2;
-    /**
-     * This value used used with the {@link #setRepeatCount(int)} property to repeat
-     * the animation indefinitely.
-     */
-    public static final int INFINITE = -1;
-    private static final long ANIMATION_START = -1;
-    private static final long NO_ANIMATION = -2;
-    private long mStartTime = NO_ANIMATION;
-    private long mDuration;
-    private Interpolator mInterpolator;
-    private int mRepeatCount;
-
-    private int mRunnedCount;
-    private long mLastFrameTime;
-
-    public void setInterpolator(Interpolator interpolator) {
-        mInterpolator = interpolator;
+    open fun setInterpolator(interpolator: Interpolator?) {
+        this.interpolator = interpolator
     }
 
-    public void setDuration(long duration) {
-        mDuration = duration;
+    open fun setDuration(duration: Long) {
+        this.duration = duration
     }
 
-    public void setRepeatCount(int repeatCount) {
-        mRepeatCount = repeatCount;
+    open fun setRepeatCount(repeatCount: Int) {
+        this.repeatCount = repeatCount
     }
 
-    public boolean isRunning() {
-        return mStartTime > 0 || mStartTime == ANIMATION_START;
-    }
+    open fun isRunning(): Boolean = startTime > 0 || startTime == ANIMATION_START
 
-    public long getLastFrameTime() {
-        return mLastFrameTime;
-    }
+    open fun getLastFrameTime(): Long = lastFrameTime
 
-    public void start() {
-        if (mStartTime == NO_ANIMATION) {
-            mStartTime = ANIMATION_START;
-            mRunnedCount = 0;
-            mLastFrameTime = 0;
+    open fun start() {
+        if (startTime == NO_ANIMATION) {
+            startTime = ANIMATION_START
+            runnedCount = 0
+            lastFrameTime = 0
         }
     }
 
-    public void startAt(long time) {
-        start();
-        setStartTime(time);
+    open fun startAt(time: Long) {
+        start()
+        setStartTime(time)
     }
 
-    public void startNow() {
-        start();
-        setStartTime(SystemClock.uptimeMillis());
+    open fun startNow() {
+        start()
+        setStartTime(SystemClock.uptimeMillis())
     }
 
-    public void setStartTime(long time) {
-        mStartTime = time;
+    open fun setStartTime(time: Long) {
+        startTime = time
     }
 
-    public void cancel() {
-        mStartTime = NO_ANIMATION;
+    open fun cancel() {
+        startTime = NO_ANIMATION
     }
 
-    public void reset() {
-        mStartTime = ANIMATION_START;
-        mRunnedCount = 0;
-        mLastFrameTime = 0;
+    open fun reset() {
+        startTime = ANIMATION_START
+        runnedCount = 0
+        lastFrameTime = 0
     }
 
-    public boolean calculate(long currentTimeMillis) {
-        if (mStartTime == NO_ANIMATION) {
-            return false;
-        }
-        if (mStartTime == ANIMATION_START) {
-            mStartTime = currentTimeMillis;
-        }
-        mLastFrameTime = currentTimeMillis;
+    open fun calculate(currentTimeMillis: Long): Boolean {
+        if (startTime == NO_ANIMATION) return false
+        if (startTime == ANIMATION_START) startTime = currentTimeMillis
+        lastFrameTime = currentTimeMillis
 
-        long elapse = currentTimeMillis - mStartTime;
-        float x = MathUtils.clamp(mDuration == 0.0f ? 1.0f : (float) elapse / mDuration, 0.0f, 1.0f); // Avoid NaN
-        Interpolator i = mInterpolator;
-        onCalculate(i != null ? i.getInterpolation(x) : x);
+        val elapsed = currentTimeMillis - startTime
+        val progress = MathUtils.clamp(
+            if (duration == 0L) 1f else elapsed.toFloat() / duration,
+            0f,
+            1f,
+        )
+        val currentInterpolator = interpolator
+        onCalculate(currentInterpolator?.getInterpolation(progress) ?: progress)
 
-        // It is ok to call cancel() in onCalculate()
-        if (mStartTime != NO_ANIMATION && elapse >= mDuration) {
-            mRunnedCount++;
-            if (mRunnedCount >= mRepeatCount && mRepeatCount != INFINITE) {
-                onFinish();
-                mStartTime = NO_ANIMATION;
+        // onCalculate may cancel the animation.
+        if (startTime != NO_ANIMATION && elapsed >= duration) {
+            runnedCount++
+            if (runnedCount >= repeatCount && repeatCount != INFINITE) {
+                onFinish()
+                startTime = NO_ANIMATION
             } else {
-                mStartTime += elapse;
+                startTime += elapsed
             }
         }
-
-        return mStartTime != NO_ANIMATION;
+        return startTime != NO_ANIMATION
     }
 
-    abstract protected void onCalculate(float progress);
+    protected abstract fun onCalculate(progress: Float)
 
-    protected void onFinish() {
+    protected open fun onFinish() {}
+
+    companion object {
+        const val RESTART = 1
+        const val REVERSE = 2
+        const val INFINITE = -1
+        private const val ANIMATION_START = -1L
+        private const val NO_ANIMATION = -2L
     }
 }

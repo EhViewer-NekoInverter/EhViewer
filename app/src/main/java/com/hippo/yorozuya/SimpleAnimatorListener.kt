@@ -14,26 +14,13 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.animation.Animator;
+import android.animation.Animator
 
-import androidx.annotation.NonNull;
-
-public abstract class SimpleAnimatorListener implements Animator.AnimatorListener {
-    @Override
-    public void onAnimationStart(@NonNull Animator animation) {
-    }
-
-    @Override
-    public void onAnimationEnd(@NonNull Animator animation) {
-    }
-
-    @Override
-    public void onAnimationCancel(@NonNull Animator animation) {
-    }
-
-    @Override
-    public void onAnimationRepeat(@NonNull Animator animation) {
-    }
+abstract class SimpleAnimatorListener : Animator.AnimatorListener {
+    override fun onAnimationStart(animation: Animator) {}
+    override fun onAnimationEnd(animation: Animator) {}
+    override fun onAnimationCancel(animation: Animator) {}
+    override fun onAnimationRepeat(animation: Animator) {}
 }

@@ -514,7 +514,7 @@ class DownloadsScene :
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(context, 1f),
+            LayoutUtils.dp2pix(requireContext(), 1f),
         )
         decoration.setShowLastDivider(true)
         mLabelAdapter!!.setHasStableIds(true)

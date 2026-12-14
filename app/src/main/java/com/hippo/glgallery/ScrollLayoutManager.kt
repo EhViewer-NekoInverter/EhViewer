@@ -14,1057 +14,711 @@
  * limitations under the License.
  */
 
-package com.hippo.glgallery;
+package com.hippo.glgallery
 
-import android.content.Context;
-import android.graphics.Rect;
-import android.util.Log;
+import android.content.Context
+import android.util.Log
+import com.hippo.glview.anim.Animation
+import com.hippo.glview.view.GLView
+import com.hippo.glview.widget.GLProgressView
+import com.hippo.glview.widget.GLTextureView
+import com.hippo.yorozuya.AnimationUtils
+import com.hippo.yorozuya.AssertUtils
+import com.hippo.yorozuya.MathUtils
+import java.util.LinkedList
 
-import androidx.annotation.NonNull;
+internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, private var interval: Int) :
+    GalleryView.LayoutManager(galleryView) {
+    private val pages = LinkedList<GalleryPageView>()
+    private val tempPages = LinkedList<GalleryPageView>()
+    private val pageFling = PageFling(context)
+    private val smoothScaler = SmoothScaler()
+    private var adapter: GalleryView.Adapter? = null
+    private var progress: GLProgressView? = null
+    private var errorStr: String? = null
+    private var errorView: GLTextureView? = null
+    private var scale = DEFAULT_SCALE
+    private var offsetX = 0
+    private var offsetY = 0
+    private var keepTopPageIndex = GalleryPageView.INVALID_INDEX
+    private var keepTop = INVALID_TOP
+    private var firstShownPageIndex = GalleryPageView.INVALID_INDEX
+    private var scrollUp = false
+    private var flingUp = false
+    private var stopAnimationFinger = false
+    private var index = 0
+    private var bottomStateBottom = 0
+    private var bottomStateHasNext = false
 
-import com.hippo.glview.anim.Animation;
-import com.hippo.glview.view.GLView;
-import com.hippo.glview.widget.GLProgressView;
-import com.hippo.glview.widget.GLTextureView;
-import com.hippo.yorozuya.AnimationUtils;
-import com.hippo.yorozuya.AssertUtils;
-import com.hippo.yorozuya.MathUtils;
-
-import java.util.Iterator;
-import java.util.LinkedList;
-import java.util.List;
-
-class ScrollLayoutManager extends GalleryView.LayoutManager {
-    private static final String TAG = ScrollLayoutManager.class.getSimpleName();
-
-    private static final float RESERVATION = 0.5f;
-    private static final float DEFAULT_SCALE = 1.0f;
-    private static final float MAX_SCALE = 2.0f;
-    private static final float MIN_SCALE = 0.3f;
-    private static final float SCALE_ERROR = 0.01f;
-
-    private static final int INVALID_TOP = Integer.MAX_VALUE;
-    private final LinkedList<GalleryPageView> mPages = new LinkedList<>();
-    private final LinkedList<GalleryPageView> mTempPages = new LinkedList<>();
-    private final PageFling mPageFling;
-    private final SmoothScaler mSmoothScaler;
-    private GalleryView.Adapter mAdapter;
-    private GLProgressView mProgress;
-    private String mErrorStr;
-    private GLTextureView mErrorView;
-    private float mScale = DEFAULT_SCALE;
-    private int mOffsetX;
-    private int mOffsetY;
-    private int mKeepTopPageIndex = GalleryPageView.INVALID_INDEX;
-    private int mKeepTop = INVALID_TOP;
-    private int mFirstShownPageIndex = GalleryPageView.INVALID_INDEX;
-    private boolean mScrollUp;
-    private boolean mFlingUp;
-    private boolean mStopAnimationFinger;
-    private int mInterval;
-    // Current index
-    private int mIndex;
-
-    private int mBottomStateBottom;
-    private boolean mBottomStateHasNext;
-
-    public ScrollLayoutManager(Context context, @NonNull GalleryView galleryView, int interval) {
-        super(galleryView);
-
-        mInterval = interval;
-        mPageFling = new PageFling(context);
-        mSmoothScaler = new SmoothScaler();
-    }
-
-    public void setInterval(int interval) {
-        if (mInterval == interval) {
-            return;
-        }
-
-        if (mAdapter != null) {
-            int index = getInternalCurrentIndex();
-            GalleryView.Adapter adapter = onDetach();
-            mInterval = interval;
-            onAttach(adapter);
-            setCurrentIndex(index);
-            mGalleryView.requestFill();
+    fun setInterval(interval: Int) {
+        if (this.interval == interval) return
+        if (adapter != null) {
+            val index = getInternalCurrentIndex()
+            val adapter = onDetach()
+            this.interval = interval
+            onAttach(adapter)
+            setCurrentIndex(index)
+            mGalleryView.requestFill()
         } else {
-            mInterval = interval;
+            this.interval = interval
         }
     }
 
-    private void resetParameters() {
-        mScale = DEFAULT_SCALE;
-        mOffsetX = 0;
-        mOffsetY = 0;
-        mKeepTopPageIndex = GalleryPageView.INVALID_INDEX;
-        mKeepTop = INVALID_TOP;
-        mFirstShownPageIndex = GalleryPageView.INVALID_INDEX;
-        mScrollUp = false;
-        mFlingUp = false;
-        mStopAnimationFinger = false;
+    private fun resetParameters() {
+        scale = DEFAULT_SCALE
+        offsetX = 0
+        offsetY = 0
+        keepTopPageIndex = GalleryPageView.INVALID_INDEX
+        keepTop = INVALID_TOP
+        firstShownPageIndex = GalleryPageView.INVALID_INDEX
+        scrollUp = false
+        flingUp = false
+        stopAnimationFinger = false
     }
 
-    // Return true for animations are running
-    private boolean cancelAllAnimations() {
-        boolean running = mPageFling.isRunning() ||
-                mSmoothScaler.isRunning();
-        mPageFling.cancel();
-        mSmoothScaler.cancel();
-        return running;
+    private fun cancelAllAnimations(): Boolean {
+        val running = pageFling.isRunning() || smoothScaler.isRunning()
+        pageFling.cancel()
+        smoothScaler.cancel()
+        return running
     }
 
-    @Override
-    public void onAttach(GalleryView.Adapter adapter) {
-        AssertUtils.assertNull("The ScrollLayoutManager is attached", mAdapter);
-        AssertUtils.assertNotNull("The iterator is null", adapter);
-        mAdapter = adapter;
-        // Reset parameters
-        resetParameters();
+    override fun onAttach(iterator: GalleryView.Adapter) {
+        AssertUtils.assertNull("The ScrollLayoutManager is attached", adapter)
+        adapter = iterator
+        resetParameters()
     }
 
-    private void removeProgress() {
-        if (mProgress != null) {
-            mGalleryView.removeComponent(mProgress);
-            mProgress = null;
+    private fun removeProgress() {
+        progress?.let { mGalleryView.removeComponent(it) }
+        progress = null
+    }
+
+    private fun removeErrorView() {
+        errorView?.let {
+            mGalleryView.removeComponent(it)
+            mGalleryView.releaseErrorView(it)
+            errorView = null
+            errorStr = null
         }
     }
 
-    private void removeErrorView() {
-        if (mErrorView != null) {
-            mGalleryView.removeComponent(mErrorView);
-            mGalleryView.releaseErrorView(mErrorView);
-            mErrorView = null;
-            mErrorStr = null;
-        }
+    private fun removePage(page: GalleryPageView) {
+        mGalleryView.removeComponent(page)
+        adapter!!.unbind(page)
+        mGalleryView.releasePage(page)
     }
 
-    private void removePage(@NonNull GalleryPageView page) {
-        mGalleryView.removeComponent(page);
-        mAdapter.unbind(page);
-        mGalleryView.releasePage(page);
+    private fun removeAllPages() {
+        for (page in pages) removePage(page)
+        pages.clear()
     }
 
-    private void removeAllPages() {
-        for (GalleryPageView page : mPages) {
-            removePage(page);
-        }
-        mPages.clear();
+    override fun onDetach(): GalleryView.Adapter {
+        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        cancelAllAnimations()
+        removeProgress()
+        removeErrorView()
+        removeAllPages()
+        val result = adapter!!
+        adapter = null
+        return result
     }
 
-    @Override
-    public GalleryView.Adapter onDetach() {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", mAdapter);
-
-        // Cancel all animations
-        cancelAllAnimations();
-
-        // Remove all view
-        removeProgress();
-        removeErrorView();
-        removeAllPages();
-
-        // Clear iterator
-        GalleryView.Adapter iterator = mAdapter;
-        mAdapter = null;
-
-        return iterator;
+    private fun obtainPage(): GalleryPageView = mGalleryView.obtainPage().also {
+        it.getImageView().setScaleOffset(ImageView.SCALE_FIT, ImageView.START_POSITION_TOP_RIGHT, 1f)
     }
 
-    private GalleryPageView obtainPage() {
-        GalleryPageView page = mGalleryView.obtainPage();
-        page.getImageView().setScaleOffset(ImageView.SCALE_FIT, ImageView.START_POSITION_TOP_RIGHT, 1.0f);
-        return page;
-    }
-
-    private GalleryPageView getPageForIndex(List<GalleryPageView> pages, int index, boolean remove) {
-        for (Iterator<GalleryPageView> iterator = pages.iterator(); iterator.hasNext(); ) {
-            GalleryPageView page = iterator.next();
+    private fun getPageForIndex(pages: MutableList<GalleryPageView>, index: Int, remove: Boolean): GalleryPageView? {
+        val iterator = pages.iterator()
+        while (iterator.hasNext()) {
+            val page = iterator.next()
             if (index == page.getIndex()) {
-                if (remove) {
-                    iterator.remove();
-                }
-                return page;
+                if (remove) iterator.remove()
+                return page
             }
         }
-        return null;
+        return null
     }
 
-    private boolean isInScreen(GalleryPageView page, boolean includeFirst) {
-        int height = mGalleryView.getHeight();
-        Rect bound = page.bounds();
-        int pageTop = bound.top;
-        int pageBottom = bound.bottom;
-        return (includeFirst && pageTop >= 0 && pageTop < height) ||
-                (pageBottom > 0 && pageBottom <= height) ||
-                (pageTop < 0 && pageBottom > height);
+    private fun isInScreen(page: GalleryPageView, includeFirst: Boolean): Boolean {
+        val height = mGalleryView.getHeight()
+        val bounds = page.bounds()
+        return (includeFirst && bounds.top >= 0 && bounds.top < height) ||
+            (bounds.bottom > 0 && bounds.bottom <= height) || (bounds.top < 0 && bounds.bottom > height)
     }
 
-    private float getReservation() {
-        return Math.max(RESERVATION, (((1 + 2 * RESERVATION) * mScale) - 1) / 2);
-    }
+    private fun getReservation(): Float = Math.max(RESERVATION, ((1 + 2 * RESERVATION) * scale - 1) / 2)
 
-    private void fillPages(int startIndex, int startOffset) {
-        final GalleryView.Adapter adapter = mAdapter;
-        final GalleryView galleryView = mGalleryView;
-        final LinkedList<GalleryPageView> pages = mPages;
-        final LinkedList<GalleryPageView> tempPages = mTempPages;
-        final int width = galleryView.getWidth();
-        final int height = galleryView.getHeight();
-        final int pageWidth = (int) (width * mScale);
-        final int size = adapter.size();
-        final int interval = mInterval;
-        final float reservation = getReservation();
-        final int minY = (int) (-height * reservation);
-        final int maxY = (int) (height * (1 + reservation));
-        final int widthSpec = GLView.MeasureSpec.makeMeasureSpec(pageWidth, GLView.MeasureSpec.EXACTLY);
-        final int heightSpec = GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.UNSPECIFIED);
-
-        // Fix start index and start offset
+    private fun fillPages(initialIndex: Int, initialOffset: Int) {
+        var startIndex = initialIndex
+        var startOffset = initialOffset
+        val adapter = adapter!!
+        val gallery = mGalleryView
+        val width = gallery.getWidth()
+        val height = gallery.getHeight()
+        val pageWidth = (width * scale).toInt()
+        val size = adapter.size()
+        val reservation = getReservation()
+        val minY = (-height * reservation).toInt()
+        val maxY = (height * (1 + reservation)).toInt()
+        val widthSpec = GLView.MeasureSpec.makeMeasureSpec(pageWidth, GLView.MeasureSpec.EXACTLY)
+        val heightSpec = GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.UNSPECIFIED)
         if (startIndex < 0) {
-            startIndex = 0;
-            startOffset = 0;
+            startIndex = 0
+            startOffset = 0
         } else if (startIndex >= size) {
-            startIndex = size - 1;
-            startOffset = 0;
+            startIndex = size - 1
+            startOffset = 0
         } else if (startOffset < minY) {
             while (true) {
-                GalleryPageView page = getPageForIndex(pages, startIndex, false);
-                if (null == page) {
-                    startOffset = minY;
-                    break;
-                } else {
-                    page.measure(widthSpec, heightSpec);
-                    if (startOffset + page.getHeight() > minY) {
-                        break;
-                    } else if (size - 1 == startIndex) {
-                        startOffset = 0;
-                        break;
-                    } else {
-                        ++startIndex;
-                        startOffset += page.getHeight() + interval;
-                        if (startOffset >= minY) {
-                            break;
-                        }
-                    }
+                val page = getPageForIndex(pages, startIndex, false)
+                if (page == null) {
+                    startOffset = minY
+                    break
                 }
+                page.measure(widthSpec, heightSpec)
+                if (startOffset + page.getHeight() > minY) break
+                if (size - 1 == startIndex) {
+                    startOffset = 0
+                    break
+                }
+                ++startIndex
+                startOffset += page.getHeight() + interval
+                if (startOffset >= minY) break
             }
         } else if (startOffset >= maxY) {
-            if (0 == startIndex) {
-                startOffset = 0;
+            if (startIndex == 0) {
+                startOffset = 0
             } else {
-                --startIndex;
-                int startBottomOffset = startOffset - interval;
+                --startIndex
+                var startBottom = startOffset - interval
                 while (true) {
-                    GalleryPageView page = getPageForIndex(pages, startIndex, false);
-                    if (null == page) {
-                        startOffset = maxY - 1;
-                        break;
-                    } else {
-                        page.measure(widthSpec, heightSpec);
-                        startOffset = startBottomOffset - page.getHeight();
-                        if (startOffset < maxY) {
-                            break;
-                        } else if (0 == startIndex) {
-                            startOffset = 0;
-                            break;
-                        } else {
-                            --startIndex;
-                            startBottomOffset = startOffset - interval;
-                        }
+                    val page = getPageForIndex(pages, startIndex, false)
+                    if (page == null) {
+                        startOffset = maxY - 1
+                        break
                     }
+                    page.measure(widthSpec, heightSpec)
+                    startOffset = startBottom - page.getHeight()
+                    if (startOffset < maxY) break
+                    if (startIndex == 0) {
+                        startOffset = 0
+                        break
+                    }
+                    --startIndex
+                    startBottom = startOffset - interval
                 }
             }
         }
 
-        // Put page to temp list
-        tempPages.addAll(pages);
-        pages.clear();
-
-        // Sanitize offsetX
-        int margin = pageWidth - width;
-        if (margin >= 0) {
-            mOffsetX = MathUtils.clamp(mOffsetX, -margin, 0);
-        } else {
-            mOffsetX = -margin / 2;
+        tempPages.addAll(pages)
+        pages.clear()
+        val margin = pageWidth - width
+        offsetX = if (margin >= 0) MathUtils.clamp(offsetX, -margin, 0) else -margin / 2
+        fun getOrCreate(pageIndex: Int): GalleryPageView {
+            val existing = getPageForIndex(tempPages, pageIndex, true)
+            if (existing != null) return existing
+            val page = obtainPage()
+            gallery.addComponent(page)
+            adapter.bind(page, pageIndex)
+            return page
         }
 
-        // Layout start page
-        GalleryPageView page = getPageForIndex(tempPages, startIndex, true);
-        if (null == page) {
-            page = obtainPage();
-            galleryView.addComponent(page);
-            adapter.bind(page, startIndex);
+        var page = getOrCreate(startIndex)
+        pages.add(page)
+        page.measure(widthSpec, heightSpec)
+        page.layout(offsetX, startOffset, offsetX + pageWidth, startOffset + page.getMeasuredHeight())
+        var bottomOffset = startOffset - interval
+        var topOffset = startOffset + page.getMeasuredHeight() + interval
+        var pageIndex = startIndex - 1
+        while (bottomOffset > minY && pageIndex >= 0) {
+            page = getOrCreate(pageIndex)
+            pages.addFirst(page)
+            page.measure(widthSpec, heightSpec)
+            page.layout(offsetX, bottomOffset - page.getMeasuredHeight(), offsetX + pageWidth, bottomOffset)
+            bottomOffset -= page.getMeasuredHeight() + interval
+            pageIndex--
         }
-        pages.add(page);
-        page.measure(widthSpec, heightSpec);
-        page.layout(mOffsetX, startOffset, mOffsetX + pageWidth, startOffset + page.getMeasuredHeight());
-
-        // Prepare for check up and down
-        int bottomOffset = startOffset - interval;
-        int topOffset = startOffset + page.getMeasuredHeight() + interval;
-
-        // Check up
-        int index = startIndex - 1;
-        while (bottomOffset > minY && index >= 0) {
-            page = getPageForIndex(tempPages, index, true);
-            if (null == page) {
-                page = obtainPage();
-                galleryView.addComponent(page);
-                adapter.bind(page, index);
-            }
-            pages.addFirst(page);
-            page.measure(widthSpec, heightSpec);
-            page.layout(mOffsetX, bottomOffset - page.getMeasuredHeight(), mOffsetX + pageWidth, bottomOffset);
-            // Update
-            bottomOffset -= page.getMeasuredHeight() + interval;
-            index--;
+        page = pages.first()
+        if (page.getIndex() == 0 && page.bounds().top > 0) {
+            val offset = -page.bounds().top
+            for (p in pages) p.offsetTopAndBottom(offset)
+            topOffset += offset
         }
-
-        // Avoid space in top
-        page = pages.getFirst();
-        if (0 == page.getIndex() && page.bounds().top > 0) {
-            int offset = -page.bounds().top;
-            for (GalleryPageView p : pages) {
-                p.offsetTopAndBottom(offset);
-            }
-            topOffset += offset;
+        pageIndex = startIndex + 1
+        while (topOffset < maxY && pageIndex < size) {
+            page = getOrCreate(pageIndex)
+            pages.addLast(page)
+            page.measure(widthSpec, heightSpec)
+            page.layout(offsetX, topOffset, offsetX + pageWidth, topOffset + page.getMeasuredHeight())
+            topOffset += page.getMeasuredHeight() + interval
+            pageIndex++
         }
-
-        // Check down
-        index = startIndex + 1;
-        while (topOffset < maxY && index < size) {
-            page = getPageForIndex(tempPages, index, true);
-            if (null == page) {
-                page = obtainPage();
-                galleryView.addComponent(page);
-                adapter.bind(page, index);
-            }
-            pages.addLast(page);
-            page.measure(widthSpec, heightSpec);
-            page.layout(mOffsetX, topOffset, mOffsetX + pageWidth, topOffset + page.getMeasuredHeight());
-            // Update
-            topOffset += page.getMeasuredHeight() + interval;
-            index++;
-        }
-
-        // Avoid space in bottom
-        if (size - 1 == pages.getLast().getIndex()) {
+        if (size - 1 == pages.last().getIndex()) {
             while (true) {
-                page = pages.getLast();
-                int pagesBottom = page.bounds().bottom;
-                if (pagesBottom >= height) {
-                    break;
-                }
-                page = pages.getFirst();
-                index = page.getIndex();
-                if (0 == index) {
-                    break;
-                }
-                --index;
-                int pagesTop = page.bounds().top;
-
-                page = getPageForIndex(tempPages, index, true);
-                if (null == page) {
-                    page = obtainPage();
-                    galleryView.addComponent(page);
-                    adapter.bind(page, index);
-                }
-                pages.addFirst(page);
-                page.measure(widthSpec, heightSpec);
-
-                int offset = Math.min(height - pagesBottom, page.getMeasuredHeight());
-                for (GalleryPageView p : pages) {
-                    p.offsetTopAndBottom(offset);
-                }
-                int bottom = pagesTop - interval + offset;
-                page.layout(mOffsetX, bottom - page.getMeasuredHeight(), mOffsetX + pageWidth, bottom);
+                val pagesBottom = pages.last().bounds().bottom
+                if (pagesBottom >= height) break
+                page = pages.first()
+                pageIndex = page.getIndex()
+                if (pageIndex == 0) break
+                --pageIndex
+                val pagesTop = page.bounds().top
+                page = getOrCreate(pageIndex)
+                pages.addFirst(page)
+                page.measure(widthSpec, heightSpec)
+                val offset = Math.min(height - pagesBottom, page.getMeasuredHeight())
+                for (p in pages) p.offsetTopAndBottom(offset)
+                val bottom = pagesTop - interval + offset
+                page.layout(offsetX, bottom - page.getMeasuredHeight(), offsetX + pageWidth, bottom)
             }
         }
-
-        // Remove remain page
-        for (GalleryPageView p : tempPages) {
-            removePage(p);
-        }
-        tempPages.clear();
-
-        // Update state
-        if (!pages.isEmpty()) {
-            page = pages.getFirst();
-            mIndex = page.getIndex();
-            mOffsetY = page.bounds().top;
+        for (p in tempPages) removePage(p)
+        tempPages.clear()
+        if (pages.isNotEmpty()) {
+            page = pages.first()
+            index = page.getIndex()
+            offsetY = page.bounds().top
         }
     }
 
-    @Override
-    public void onFill() {
-        GalleryView.Adapter adapter = mAdapter;
-        GalleryView galleryView = mGalleryView;
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter);
-
-        int size = adapter.size();
-
-        if (size == 0) { // Get empty, show error text
-            String errorStr = galleryView.getEmptyStr();
-
-            // Remove progress and all pages
-            removeProgress();
-            removeAllPages();
-
-            // Ensure error view
-            if (mErrorView == null) {
-                mErrorView = galleryView.obtainErrorView();
-                galleryView.addComponent(mErrorView);
+    override fun onFill() {
+        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        val adapter = adapter!!
+        val size = adapter.size()
+        if (size == 0) {
+            val error = mGalleryView.getEmptyStr()
+            removeProgress()
+            removeAllPages()
+            if (errorView == null) {
+                errorView = mGalleryView.obtainErrorView()
+                mGalleryView.addComponent(errorView)
             }
-
-            // Update error string
-            if (!errorStr.equals(mErrorStr)) {
-                mErrorStr = errorStr;
-                galleryView.bindErrorView(mErrorView, errorStr);
+            if (error != errorStr) {
+                errorStr = error
+                mGalleryView.bindErrorView(errorView!!, error)
             }
-
-            // Place error view center
-            placeCenter(mErrorView);
+            placeCenter(errorView!!)
         } else {
-            // Remove progress and error view
-            removeProgress();
-            removeErrorView();
-
-            // Ensure index in range
-            int index = mIndex;
-            if (index < 0) {
-                Log.e(TAG, "index < 0, index = " + index);
-                index = 0;
-                mIndex = index;
-                removeAllPages();
-            } else if (index >= size) {
-                Log.e(TAG, "index >= size, index = " + index + ", size = " + size);
-                index = size - 1;
-                mIndex = index;
-                removeAllPages();
+            removeProgress()
+            removeErrorView()
+            var current = index
+            if (current < 0) {
+                Log.e(TAG, "index < 0, index = $current")
+                current = 0
+                index = current
+                removeAllPages()
+            } else if (current >= size) {
+                Log.e(TAG, "index >= size, index = $current, size = $size")
+                current = size - 1
+                index = current
+                removeAllPages()
             }
-
-            // Find keep index and keep top
-            int keepTop = INVALID_TOP;
-            int keepTopIndex;
-            if (GalleryPageView.INVALID_INDEX != mKeepTopPageIndex) {
-                keepTopIndex = mKeepTopPageIndex;
-                keepTop = mKeepTop;
-                mKeepTopPageIndex = GalleryPageView.INVALID_INDEX;
-            } else if (GalleryPageView.INVALID_INDEX != mFirstShownPageIndex) {
-                keepTopIndex = mFirstShownPageIndex;
+            var top = INVALID_TOP
+            val topIndex = if (keepTopPageIndex != GalleryPageView.INVALID_INDEX) {
+                val value = keepTopPageIndex
+                top = keepTop
+                keepTopPageIndex = GalleryPageView.INVALID_INDEX
+                value
             } else {
-                keepTopIndex = GalleryPageView.INVALID_INDEX;
+                firstShownPageIndex
             }
-            if (GalleryPageView.INVALID_INDEX != keepTopIndex && INVALID_TOP == keepTop) {
-                keepTop = mOffsetY;
-                for (GalleryPageView page : mPages) {
-                    // Check keep page
-                    if (keepTopIndex == page.getIndex()) {
-                        break;
-                    }
-                    keepTop += page.getHeight() + mInterval;
+            if (topIndex != GalleryPageView.INVALID_INDEX && top == INVALID_TOP) {
+                top = offsetY
+                for (page in pages) {
+                    if (topIndex == page.getIndex()) break
+                    top += page.getHeight() + interval
                 }
             }
-
-            int startIndex;
-            int startOffset;
-            if (GalleryPageView.INVALID_INDEX != keepTopIndex) {
-                startIndex = keepTopIndex;
-                startOffset = keepTop;
-            } else {
-                startIndex = mIndex;
-                startOffset = mOffsetY;
-            }
-            fillPages(startIndex, startOffset);
-
-            // Get first shown image
-            mFirstShownPageIndex = GalleryPageView.INVALID_INDEX;
-            for (GalleryPageView page : mPages) {
-                // Check first shown loaded page
-                if ((mScrollUp || mFlingUp) && !page.isLoaded()) {
-                    continue;
-                }
-
+            fillPages(if (topIndex != GalleryPageView.INVALID_INDEX) topIndex else index, if (topIndex != GalleryPageView.INVALID_INDEX) top else offsetY)
+            firstShownPageIndex = GalleryPageView.INVALID_INDEX
+            for (page in pages) {
+                if ((scrollUp || flingUp) && !page.isLoaded()) continue
                 if (isInScreen(page, true)) {
-                    mFirstShownPageIndex = page.getIndex();
-                    break;
+                    firstShownPageIndex = page.getIndex()
+                    break
                 }
             }
         }
     }
 
-    @Override
-    public void onDown() {
-        mScrollUp = false;
-        mStopAnimationFinger = cancelAllAnimations();
+    override fun onDown() {
+        scrollUp = false
+        stopAnimationFinger = cancelAllAnimations()
     }
 
-    @Override
-    public void onUp() {
-        mScrollUp = false;
+    override fun onUp() {
+        scrollUp = false
     }
 
-    @Override
-    public void onDoubleTapConfirmed(float x, float y) {
-        if (mPages.isEmpty()) {
-            return;
-        }
-
-        float startScale = mScale;
-        float endScale;
-        if (startScale < DEFAULT_SCALE - SCALE_ERROR) {
-            endScale = DEFAULT_SCALE;
-        } else if (startScale < MAX_SCALE - SCALE_ERROR) {
-            endScale = MAX_SCALE;
+    override fun onDoubleTapConfirmed(x: Float, y: Float) {
+        if (pages.isEmpty()) return
+        val end = if (scale < DEFAULT_SCALE - SCALE_ERROR) {
+            DEFAULT_SCALE
+        } else if (scale < MAX_SCALE - SCALE_ERROR) {
+            MAX_SCALE
         } else {
-            endScale = DEFAULT_SCALE;
+            DEFAULT_SCALE
         }
-
-        mSmoothScaler.startSmoothScaler(x, y, startScale, endScale, 300);
+        smoothScaler.startSmoothScaler(x, y, scale, end, 300)
     }
 
-    private void getBottomState() {
-        List<GalleryPageView> pages = mPages;
-        int bottom = mOffsetY;
-        int i = 0;
-        for (GalleryPageView page : pages) {
-            if (i != 0) {
-                bottom += mInterval;
-            }
-            bottom += page.getHeight();
-            i++;
+    private fun getBottomState() {
+        var bottom = offsetY
+        var i = 0
+        for (page in pages) {
+            if (i != 0) bottom += interval
+            bottom += page.getHeight()
+            i++
         }
-        boolean hasNext = mIndex + pages.size() < mAdapter.size();
-
-        mBottomStateBottom = bottom;
-        mBottomStateHasNext = hasNext;
+        bottomStateBottom = bottom
+        bottomStateHasNext = index + pages.size < adapter!!.size()
     }
 
-    // True for get top or bottom
-    private boolean scrollInternal(float dx, float dy) {
-        if (mPages.isEmpty()) {
-            return false;
+    private fun scrollInternal(dx: Float, dy: Float): Boolean {
+        if (pages.isEmpty()) return false
+        val width = mGalleryView.getWidth()
+        val height = mGalleryView.getHeight()
+        val pageWidth = (width * scale).toInt()
+        val reservation = getReservation()
+        var needsFill = false
+        var result = false
+        val margin = pageWidth - width
+        val dxInt = dx.toInt()
+        if (margin > 0 && dxInt != 0) {
+            val old = offsetX
+            offsetX = MathUtils.clamp(old - dxInt, -margin, 0)
+            if (offsetX != old) needsFill = true
         }
-
-        GalleryView galleryView = mGalleryView;
-        int width = galleryView.getWidth();
-        int height = galleryView.getHeight();
-        int pageWidth = (int) (width * mScale);
-        final float reservation = getReservation();
-        boolean requestFill = false;
-        boolean result = false;
-
-        int margin = pageWidth - width;
-        int dxInt = (int) dx;
-        if (margin > 0 && 0 != dxInt) {
-            int oldOffsetX = mOffsetX;
-            int exceptOffsetX = oldOffsetX - dxInt;
-            mOffsetX = MathUtils.clamp(exceptOffsetX, -margin, 0);
-            if (mOffsetX != oldOffsetX) {
-                requestFill = true;
-            }
-        }
-
-        int remainY = (int) dy;
+        var remainY = dy.toInt()
         while (remainY != 0) {
-            if (remainY < 0) { // Try to show top
-                int limit;
-                if (mIndex > 0) {
-                    limit = (int) (-height * reservation) + mInterval;
+            if (remainY < 0) {
+                val limit = if (index > 0) (-height * reservation).toInt() + interval else 0
+                if (offsetY - remainY <= limit) {
+                    offsetY -= remainY
+                    remainY = 0
+                    needsFill = true
+                } else if (index > 0) {
+                    offsetY = limit
+                    ++offsetY
+                    ++remainY
+                    mGalleryView.forceFill()
+                    needsFill = false
                 } else {
-                    limit = 0;
-                }
-
-                if (mOffsetY - remainY <= limit) {
-                    mOffsetY -= remainY;
-                    remainY = 0;
-                    requestFill = true;
-                } else {
-                    if (mIndex > 0) {
-                        mOffsetY = limit;
-                        // Offset one pixel to avoid infinite loop
-                        ++mOffsetY;
-                        ++remainY;
-                        galleryView.forceFill();
-                        requestFill = false;
-                    } else {
-                        if (mOffsetY != limit) {
-                            mOffsetY = limit;
-                            requestFill = true;
-                        }
-                        remainY = 0;
-                        result = true;
+                    if (offsetY != limit) {
+                        offsetY = limit
+                        needsFill = true
                     }
+                    remainY = 0
+                    result = true
                 }
-            } else { // Try to show bottom
-                getBottomState();
-                int bottom = mBottomStateBottom;
-                boolean hasNext = mBottomStateHasNext;
-
-                int limit;
-                if (hasNext) {
-                    limit = (int) (height * (1 + reservation)) - mInterval;
-                } else {
-                    limit = height;
-                }
-                // Fix limit for page not fill screen
-                limit = Math.min(bottom, limit);
-
+            } else {
+                getBottomState()
+                val bottom = bottomStateBottom
+                val hasNext = bottomStateHasNext
+                var limit = if (hasNext) (height * (1 + reservation)).toInt() - interval else height
+                limit = Math.min(bottom, limit)
                 if (bottom - remainY >= limit) {
-                    mOffsetY -= remainY;
-                    remainY = 0;
-                    requestFill = true;
+                    offsetY -= remainY
+                    remainY = 0
+                    needsFill = true
+                } else if (hasNext) {
+                    offsetY -= bottom - limit
+                    remainY += limit - bottom
+                    --offsetY
+                    --remainY
+                    mGalleryView.forceFill()
+                    needsFill = false
                 } else {
-                    if (hasNext) {
-                        mOffsetY -= bottom - limit;
-                        remainY = remainY + limit - bottom;
-                        // Offset one pixel to avoid infinite loop
-                        --mOffsetY;
-                        --remainY;
-                        galleryView.forceFill();
-                        requestFill = false;
-                    } else {
-                        if (mOffsetY != limit) {
-                            mOffsetY -= bottom - limit;
-                            requestFill = true;
-                        }
-                        remainY = 0;
-                        result = true;
+                    if (offsetY != limit) {
+                        offsetY -= bottom - limit
+                        needsFill = true
                     }
+                    remainY = 0
+                    result = true
                 }
             }
         }
-
-        if (requestFill) {
-            mGalleryView.requestFill();
-        }
-
-        return result;
+        if (needsFill) mGalleryView.requestFill()
+        return result
     }
 
-    @Override
-    public void onScroll(float dx, float dy, float totalX, float totalY, float x, float y) {
-        mKeepTopPageIndex = GalleryPageView.INVALID_INDEX;
-        mKeepTop = INVALID_TOP;
-        mScrollUp = dy < 0;
-        scrollInternal(dx, dy);
+    override fun onScroll(dx: Float, dy: Float, totalX: Float, totalY: Float, x: Float, y: Float) {
+        keepTopPageIndex = GalleryPageView.INVALID_INDEX
+        keepTop = INVALID_TOP
+        scrollUp = dy < 0
+        scrollInternal(dx, dy)
     }
 
-    @Override
-    public void onFling(float velocityX, float velocityY) {
-        if (mPages.isEmpty()) {
-            return;
-        }
-
-        mKeepTopPageIndex = GalleryPageView.INVALID_INDEX;
-        mKeepTop = INVALID_TOP;
-        mFlingUp = velocityY > 0;
-
-        int maxX;
-        int minX;
-        int width = mGalleryView.getWidth();
-        int pageWidth = (int) (width * mScale);
-        int margin = pageWidth - width;
-        if (margin > 0) {
-            maxX = -mOffsetX;
-            minX = -margin + mOffsetX;
-        } else {
-            maxX = 0;
-            minX = 0;
-        }
-
-        int maxY;
-        if (mIndex > 0) {
-            maxY = Integer.MAX_VALUE;
-        } else {
-            maxY = -mOffsetY;
-        }
-
-        getBottomState();
-        int bottom = mBottomStateBottom;
-        boolean hasNext = mBottomStateHasNext;
-        int minY;
-        if (hasNext) {
-            minY = Integer.MIN_VALUE;
-        } else {
-            minY = mGalleryView.getHeight() - bottom;
-        }
-
-        mPageFling.startFling((int) velocityX, minX, maxX,
-                (int) velocityY, minY, maxY);
+    override fun onFling(velocityX: Float, velocityY: Float) {
+        if (pages.isEmpty()) return
+        keepTopPageIndex = GalleryPageView.INVALID_INDEX
+        keepTop = INVALID_TOP
+        flingUp = velocityY > 0
+        val margin = (mGalleryView.getWidth() * scale).toInt() - mGalleryView.getWidth()
+        val maxX = if (margin > 0) -offsetX else 0
+        val minX = if (margin > 0) -margin + offsetX else 0
+        val maxY = if (index > 0) Int.MAX_VALUE else -offsetY
+        getBottomState()
+        val minY = if (bottomStateHasNext) Int.MIN_VALUE else mGalleryView.getHeight() - bottomStateBottom
+        pageFling.startFling(velocityX.toInt(), minX, maxX, velocityY.toInt(), minY, maxY)
     }
 
-    @Override
-    public boolean canScale() {
-        return !mPages.isEmpty();
-    }
+    override fun canScale(): Boolean = pages.isNotEmpty()
 
-    @Override
-    public void onScale(float focusX, float focusY, float scale) {
-        if (mPages.isEmpty()) {
-            return;
-        }
-
-        float oldScale = mScale;
-        mScale = MathUtils.clamp(oldScale * scale, MIN_SCALE, MAX_SCALE);
-        scale = mScale / oldScale;
-
-        if (oldScale != mScale) {
-            GalleryPageView page = null;
-            // Keep scale page origin position
-            for (GalleryPageView p : mPages) {
-                if (p.bounds().top < focusY) {
-                    page = p;
-                } else {
-                    break;
-                }
+    override fun onScale(focusX: Float, focusY: Float, scale: Float) {
+        if (pages.isEmpty()) return
+        val oldScale = this.scale
+        this.scale = MathUtils.clamp(oldScale * scale, MIN_SCALE, MAX_SCALE)
+        val factor = this.scale / oldScale
+        if (oldScale != this.scale) {
+            var page: GalleryPageView? = null
+            for (p in pages) {
+                if (p.bounds().top < focusY) page = p else break
             }
-
-            if (null != page) {
-                mKeepTopPageIndex = page.getIndex();
-                mKeepTop = page.bounds().top;
-
-                mGalleryView.forceFill();
-                int oldKeepTop = mKeepTop;
-                mKeepTop = INVALID_TOP;
-
-                // Apply scroll
-                int newOffsetX = (int) (focusX - ((focusX - mOffsetX) * scale));
-                int newKeepTop;
-                if (page.isLoaded()) {
-                    newKeepTop = (int) (focusY - ((focusY - oldKeepTop) * scale));
-                } else {
-                    newKeepTop = oldKeepTop;
-                }
-                scrollInternal(mOffsetX - newOffsetX, oldKeepTop - newKeepTop);
+            if (page != null) {
+                keepTopPageIndex = page.getIndex()
+                keepTop = page.bounds().top
+                mGalleryView.forceFill()
+                val oldTop = keepTop
+                keepTop = INVALID_TOP
+                val newOffsetX = (focusX - (focusX - offsetX) * factor).toInt()
+                val newTop = if (page.isLoaded()) (focusY - (focusY - oldTop) * factor).toInt() else oldTop
+                scrollInternal((offsetX - newOffsetX).toFloat(), (oldTop - newTop).toFloat())
             } else {
-                Log.e(TAG, "Can't find target page");
-                mKeepTopPageIndex = GalleryPageView.INVALID_INDEX;
-                mKeepTop = INVALID_TOP;
-                mGalleryView.forceFill();
+                Log.e(TAG, "Can't find target page")
+                keepTopPageIndex = GalleryPageView.INVALID_INDEX
+                keepTop = INVALID_TOP
+                mGalleryView.forceFill()
             }
         }
     }
 
-    @Override
-    public boolean onUpdateAnimation(long time) {
-        boolean invalidate = mPageFling.calculate(time);
-        invalidate |= mSmoothScaler.calculate(time);
-        return invalidate;
+    override fun onUpdateAnimation(time: Long): Boolean {
+        var invalidate = pageFling.calculate(time)
+        invalidate = smoothScaler.calculate(time) or invalidate
+        return invalidate
     }
 
-    @Override
-    public void onDataChanged() {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", mAdapter);
-
-        // Cancel all animations
-        cancelAllAnimations();
-        // Remove all views
-        removeProgress();
-        removeErrorView();
-        removeAllPages();
-        // Reset parameters
-        resetParameters();
-        mGalleryView.requestFill();
+    override fun onDataChanged() {
+        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        cancelAllAnimations()
+        removeProgress()
+        removeErrorView()
+        removeAllPages()
+        resetParameters()
+        mGalleryView.requestFill()
     }
 
-    @Override
-    public void onPageLeft() {
-        if (mAdapter.size() <= 0 || mPages.isEmpty()) {
-            return;
-        }
-
-        ///////
-        // UP
-        ///////
-        GalleryView galleryView = mGalleryView;
-        if (mIndex > 0 || mOffsetY < 0) {
-            // Cancel all animations
-            cancelAllAnimations();
-
-            // Get first shown page
-            GalleryPageView previousPage = null;
-            GalleryPageView firstShownPage = null;
-            for (GalleryPageView p : mPages) {
-                if (isInScreen(p, true)) {
-                    firstShownPage = p;
-                    break;
+    override fun onPageLeft() {
+        if (adapter!!.size() <= 0 || pages.isEmpty()) return
+        if (index > 0 || offsetY < 0) {
+            cancelAllAnimations()
+            var previous: GalleryPageView? = null
+            var first: GalleryPageView? = null
+            for (page in pages) {
+                if (isInScreen(page, true)) {
+                    first = page
+                    break
                 }
-                previousPage = p;
+                previous = page
             }
-
-            int height = galleryView.getHeight();
-            int maxOffset = height - mInterval;
-            if (null == firstShownPage) {
-                Log.e(TAG, "Can't find first shown page when paging left");
-                mOffsetY += height / 2;
+            val height = mGalleryView.getHeight()
+            val maxOffset = height - interval
+            if (first == null) {
+                Log.e(TAG, "Can't find first shown page when paging left")
+                offsetY += height / 2
             } else {
-                int firstShownTop = firstShownPage.bounds().top;
-                if (firstShownTop >= 0) {
-                    if (null == previousPage) {
-                        Log.e(TAG, "Can't find previous page when paging left and offsetY == 0");
-                        mOffsetY += height / 2;
+                val top = first.bounds().top
+                if (top >= 0) {
+                    if (previous == null) {
+                        Log.e(TAG, "Can't find previous page when paging left and offsetY == 0")
+                        offsetY += height / 2
                     } else {
-                        mOffsetY += Math.min(maxOffset, -previousPage.bounds().top);
+                        offsetY += Math.min(maxOffset, -previous.bounds().top)
                     }
                 } else {
-                    mOffsetY += Math.min(maxOffset, -firstShownTop);
+                    offsetY += Math.min(maxOffset, -top)
                 }
             }
-
-            // Request fill
-            mGalleryView.requestFill();
+            mGalleryView.requestFill()
         }
     }
 
-    @Override
-    public void onPageRight() {
-        if (mAdapter.size() <= 0 || mPages.isEmpty()) {
-            return;
-        }
-
-        /////////
-        // DOWN
-        /////////
-        GalleryView galleryView = mGalleryView;
-        getBottomState();
-        int bottom = mBottomStateBottom;
-        boolean hasNext = mBottomStateHasNext;
-        if (hasNext || bottom > galleryView.getHeight()) {
-            // Cancel all animations
-            cancelAllAnimations();
-
-            // Get first shown page
-            GalleryPageView lastShownPage = null;
-            GalleryPageView nextPage = null;
-            for (GalleryPageView p : mPages) {
-                if (isInScreen(p, true)) {
-                    lastShownPage = p;
-                } else if (null != lastShownPage) {
-                    nextPage = p;
-                    break;
+    override fun onPageRight() {
+        if (adapter!!.size() <= 0 || pages.isEmpty()) return
+        getBottomState()
+        if (bottomStateHasNext || bottomStateBottom > mGalleryView.getHeight()) {
+            cancelAllAnimations()
+            var last: GalleryPageView? = null
+            var next: GalleryPageView? = null
+            for (page in pages) {
+                if (isInScreen(page, true)) {
+                    last = page
+                } else if (last != null) {
+                    next = page
+                    break
                 }
             }
-
-            int height = galleryView.getHeight();
-            int maxOffset = height - mInterval;
-            if (null == lastShownPage) {
-                Log.e(TAG, "Can't find last shown page when paging left");
-                mOffsetY -= height / 2;
+            val height = mGalleryView.getHeight()
+            val maxOffset = height - interval
+            if (last == null) {
+                Log.e(TAG, "Can't find last shown page when paging left")
+                offsetY -= height / 2
             } else {
-                int lastShownBottom = lastShownPage.bounds().bottom;
-                if (lastShownBottom <= height) {
-                    if (null == nextPage) {
-                        Log.e(TAG, "Can't find previous page when paging left and offsetY == 0");
-                        mOffsetY -= height / 2;
+                val bottom = last.bounds().bottom
+                if (bottom <= height) {
+                    if (next == null) {
+                        Log.e(TAG, "Can't find previous page when paging left and offsetY == 0")
+                        offsetY -= height / 2
                     } else {
-                        mOffsetY -= Math.min(maxOffset, nextPage.bounds().bottom - height);
+                        offsetY -= Math.min(maxOffset, next.bounds().bottom - height)
                     }
                 } else {
-                    mOffsetY -= Math.min(maxOffset, lastShownBottom - height);
+                    offsetY -= Math.min(maxOffset, bottom - height)
                 }
             }
-
-            // Request fill
-            mGalleryView.requestFill();
+            mGalleryView.requestFill()
         }
     }
 
-    @Override
-    public boolean isTapOrPressDisable() {
-        return mStopAnimationFinger;
+    override fun isTapOrPressDisable(): Boolean = stopAnimationFinger
+
+    override fun findPageByIndex(index: Int): GalleryPageView? = pages.firstOrNull { it.getIndex() == index }
+
+    override fun getCurrentIndex(): Int {
+        var index = GalleryPageView.INVALID_INDEX
+        for (page in pages) if (isInScreen(page, false)) index = page.getIndex()
+        return index
     }
 
-    @Override
-    public GalleryPageView findPageByIndex(int index) {
-        for (GalleryPageView page : mPages) {
-            if (page.getIndex() == index) {
-                return page;
-            }
-        }
-        return null;
-    }
-
-    @Override
-    public int getCurrentIndex() {
-        int index = GalleryPageView.INVALID_INDEX;
-        for (GalleryPageView page : mPages) {
-            if (isInScreen(page, false)) {
-                index = page.getIndex();
-            }
-        }
-        return index;
-    }
-
-    @Override
-    public void setCurrentIndex(int index) {
-        int size = mAdapter.size();
-        if (size <= 0) {
-            // Can't get size now, assume size is MAX
-            size = Integer.MAX_VALUE;
-        }
-        if (index < 0 || index >= size) {
-            return;
-        }
-
-        mKeepTopPageIndex = index;
-        mKeepTop = INVALID_TOP;
-
-        if (mPages.isEmpty()) {
-            mIndex = index;
+    override fun setCurrentIndex(index: Int) {
+        var size = adapter!!.size()
+        if (size <= 0) size = Int.MAX_VALUE
+        if (index < 0 || index >= size) return
+        keepTopPageIndex = index
+        keepTop = INVALID_TOP
+        if (pages.isEmpty()) {
+            this.index = index
         } else {
-            // Fix the index page
-            GalleryPageView targetPage = null;
-            for (GalleryPageView page : mPages) {
-                if (page.getIndex() == index) {
-                    targetPage = page;
-                    break;
-                }
-            }
-
-            if (targetPage != null) {
-                // Cancel all animations
-                cancelAllAnimations();
-                mOffsetY -= targetPage.bounds().top;
-                // Request fill
-                mGalleryView.requestFill();
+            val target = pages.firstOrNull { it.getIndex() == index }
+            if (target != null) {
+                cancelAllAnimations()
+                offsetY -= target.bounds().top
+                mGalleryView.requestFill()
             } else {
-                mIndex = index;
-                mOffsetY = 0;
-                // Cancel all animations
-                cancelAllAnimations();
-                // Remove all view
-                removeProgress();
-                removeErrorView();
-                removeAllPages();
-                // Request fill
-                mGalleryView.requestFill();
+                this.index = index
+                offsetY = 0
+                cancelAllAnimations()
+                removeProgress()
+                removeErrorView()
+                removeAllPages()
+                mGalleryView.requestFill()
             }
         }
     }
 
-    @Override
-    public int getIndexUnder(float x, float y) {
-        if (!mPages.isEmpty()) {
-            int intX = (int) x;
-            int intY = (int) y;
-            for (GalleryPageView page : mPages) {
-                if (page.bounds().contains(intX, intY)) {
-                    return page.getIndex();
-                }
-            }
-        }
-        return GalleryPageView.INVALID_INDEX;
+    override fun getIndexUnder(x: Float, y: Float): Int {
+        for (page in pages) if (page.bounds().contains(x.toInt(), y.toInt())) return page.getIndex()
+        return GalleryPageView.INVALID_INDEX
     }
 
-    @Override
-    int getInternalCurrentIndex() {
-        int currentIndex = getCurrentIndex();
-        if (currentIndex == GalleryPageView.INVALID_INDEX) {
-            currentIndex = mIndex;
-        }
-        return currentIndex;
+    override fun getInternalCurrentIndex(): Int {
+        val current = getCurrentIndex()
+        return if (current == GalleryPageView.INVALID_INDEX) index else current
     }
 
-    private class PageFling extends Fling {
-        private int mDx;
-        private int mDy;
-        private int mLastX;
-        private int mLastY;
+    private inner class PageFling(context: Context) : Fling(context) {
+        private var dx = 0
+        private var dy = 0
+        private var lastX = 0
+        private var lastY = 0
 
-        public PageFling(Context context) {
-            super(context);
+        fun startFling(velocityX: Int, minX: Int, maxX: Int, velocityY: Int, minY: Int, maxY: Int) {
+            dx = (getSplineFlingDistance(velocityX) * Math.signum(velocityX.toFloat())).toInt()
+            dy = (getSplineFlingDistance(velocityY) * Math.signum(velocityY.toFloat())).toInt()
+            lastX = 0
+            lastY = 0
+            var durationX = getSplineFlingDuration(velocityX)
+            var durationY = getSplineFlingDuration(velocityY)
+            if (dx < minX) {
+                durationX = adjustDuration(dx, minX, durationX)
+                dx = minX
+            }
+            if (dx > maxX) {
+                durationX = adjustDuration(dx, maxX, durationX)
+                dx = maxX
+            }
+            if (dy < minY) {
+                durationY = adjustDuration(dy, minY, durationY)
+                dy = minY
+            }
+            if (dy > maxY) {
+                durationY = adjustDuration(dy, maxY, durationY)
+                dy = maxY
+            }
+            if (dx == 0 && dy == 0) return
+            setDuration(Math.max(durationX, durationY).toLong())
+            start()
+            mGalleryView.invalidate()
         }
 
-        public void startFling(int velocityX, int minX, int maxX,
-                               int velocityY, int minY, int maxY) {
-            mDx = (int) (getSplineFlingDistance(velocityX) * Math.signum(velocityX));
-            mDy = (int) (getSplineFlingDistance(velocityY) * Math.signum(velocityY));
-            mLastX = 0;
-            mLastY = 0;
-            int durationX = getSplineFlingDuration(velocityX);
-            int durationY = getSplineFlingDuration(velocityY);
-
-            if (mDx < minX) {
-                durationX = adjustDuration(mDx, minX, durationX);
-                mDx = minX;
+        override fun onCalculate(progress: Float) {
+            val x = (dx * progress).toInt()
+            val y = (dy * progress).toInt()
+            val offsetX = x - lastX
+            val offsetY = y - lastY
+            if (scrollInternal((-offsetX).toFloat(), (-offsetY).toFloat())) {
+                cancel()
+                onFinish()
             }
-            if (mDx > maxX) {
-                durationX = adjustDuration(mDx, maxX, durationX);
-                mDx = maxX;
-            }
-            if (mDy < minY) {
-                durationY = adjustDuration(mDy, minY, durationY);
-                mDy = minY;
-            }
-            if (mDy > maxY) {
-                durationY = adjustDuration(mDy, maxY, durationY);
-                mDy = maxY;
-            }
-
-            if (mDx == 0 && mDy == 0) {
-                return;
-            }
-
-            setDuration(Math.max(durationX, durationY));
-            start();
-            mGalleryView.invalidate();
+            lastX = x
+            lastY = y
         }
 
-        @Override
-        protected void onCalculate(float progress) {
-            int x = (int) (mDx * progress);
-            int y = (int) (mDy * progress);
-            int offsetX = x - mLastX;
-            int offsetY = y - mLastY;
-            if (scrollInternal(-offsetX, -offsetY)) {
-                cancel();
-                onFinish();
-            }
-            mLastX = x;
-            mLastY = y;
-        }
-
-        @Override
-        protected void onFinish() {
-            mFlingUp = false;
-            getBottomState();
+        override fun onFinish() {
+            flingUp = false
+            getBottomState()
         }
     }
 
-    private class SmoothScaler extends Animation {
-        private float mFocusX;
-        private float mFocusY;
-        private float mStartScale;
-        private float mEndScale;
-        private float mLastScale;
+    private inner class SmoothScaler : Animation() {
+        private var focusX = 0f
+        private var focusY = 0f
+        private var startScale = 0f
+        private var endScale = 0f
+        private var lastScale = 0f
 
-        public SmoothScaler() {
-            setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR);
+        init {
+            setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR)
         }
 
-        public void startSmoothScaler(float focusX, float focusY,
-                                      float startScale, float endScale, int duration) {
-            mFocusX = focusX;
-            mFocusY = focusY;
-            mStartScale = startScale;
-            mEndScale = endScale;
-            mLastScale = startScale;
-            setDuration(duration);
-            start();
-            mGalleryView.invalidate();
+        fun startSmoothScaler(focusX: Float, focusY: Float, startScale: Float, endScale: Float, duration: Int) {
+            this.focusX = focusX
+            this.focusY = focusY
+            this.startScale = startScale
+            this.endScale = endScale
+            lastScale = startScale
+            setDuration(duration.toLong())
+            start()
+            mGalleryView.invalidate()
         }
 
-        @Override
-        protected void onCalculate(float progress) {
-            if (mPages.isEmpty()) {
-                return;
-            }
-
-            float scale = MathUtils.lerp(mStartScale, mEndScale, progress);
-            onScale(mFocusX, mFocusY, scale / mLastScale);
-            mLastScale = scale;
+        override fun onCalculate(progress: Float) {
+            if (pages.isEmpty()) return
+            val scale = MathUtils.lerp(startScale, endScale, progress)
+            onScale(focusX, focusY, scale / lastScale)
+            lastScale = scale
         }
+    }
+
+    companion object {
+        private const val TAG = "ScrollLayoutManager"
+        private const val RESERVATION = 0.5f
+        private const val DEFAULT_SCALE = 1f
+        private const val MAX_SCALE = 2f
+        private const val MIN_SCALE = 0.3f
+        private const val SCALE_ERROR = 0.01f
+        private const val INVALID_TOP = Int.MAX_VALUE
     }
 }

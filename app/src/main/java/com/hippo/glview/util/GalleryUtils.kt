@@ -14,45 +14,43 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.util;
+package com.hippo.glview.util
 
-import android.graphics.Color;
+import android.graphics.Color
+import com.hippo.yorozuya.AssertError
+import java.util.concurrent.CopyOnWriteArrayList
 
-import com.hippo.yorozuya.AssertError;
+object GalleryUtils {
+    private val renderThreads = CopyOnWriteArrayList<Int>()
 
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+    @JvmStatic
+    fun intColorToFloatARGBArray(from: Int): FloatArray = floatArrayOf(
+        Color.alpha(from) / 255f,
+        Color.red(from) / 255f,
+        Color.green(from) / 255f,
+        Color.blue(from) / 255f,
+    )
 
-public class GalleryUtils {
-    private static final List<Integer> sRenderThreads = new CopyOnWriteArrayList<>();
+    @JvmStatic
+    fun floatARGBArrayTointColor(from: FloatArray): Int = Color.argb(
+        (from[0] * 255).toInt(),
+        (from[1] * 255).toInt(),
+        (from[2] * 255).toInt(),
+        (from[3] * 255).toInt(),
+    )
 
-    public static float[] intColorToFloatARGBArray(int from) {
-        return new float[]{
-                Color.alpha(from) / 255f,
-                Color.red(from) / 255f,
-                Color.green(from) / 255f,
-                Color.blue(from) / 255f
-        };
+    @JvmStatic
+    fun setRenderThread() {
+        renderThreads.add(Thread.currentThread().hashCode())
     }
 
-    // Below are used the detect using database in the render thread. It only
-    // works most of the time, but that's ok because it's for debugging only.
+    @JvmStatic
+    fun isRenderThread(): Boolean = renderThreads.contains(Thread.currentThread().hashCode())
 
-    public static int floatARGBArrayTointColor(float[] from) {
-        return Color.argb((int) (from[0] * 255), (int) (from[1] * 255), (int) (from[2] * 255), (int) (from[3] * 255));
-    }
-
-    public static void setRenderThread() {
-        sRenderThreads.add(Thread.currentThread().hashCode());
-    }
-
-    public static boolean isRenderThread() {
-        return sRenderThreads.contains(Thread.currentThread().hashCode());
-    }
-
-    public static void assertInRenderThread() {
+    @JvmStatic
+    fun assertInRenderThread() {
         if (!isRenderThread()) {
-            throw new AssertError("Should not do this in non-render thread");
+            throw AssertError("Should not do this in non-render thread")
         }
     }
 }

@@ -1,37 +1,88 @@
 /*
- * Copyright 2023 Tarsin Norbin
+ * Copyright 2015 Hippo Seven
  *
- * This file is part of EhViewer
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
  *
- * EhViewer is free software: you can redistribute it and/or
- * modify it under the terms of the GNU General Public License as
- * published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
+ *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * EhViewer is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
- * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along with EhViewer.
- * If not, see <https://www.gnu.org/licenses/>.
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
+
 package com.hippo.yorozuya
 
-import com.hippo.util.isAtLeastN
-import java.io.File
-import okhttp3.ResponseBody
-import okio.buffer
-import okio.sink
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.EOFException
+import java.io.IOException
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
 
-fun ResponseBody.copyToFile(file: File) {
-    file.outputStream().use { os ->
-        source().use {
-            // Prior to the adoption of OpenJDK, transferFrom will call ByteBuffer.allocate((int) count)
-            if (isAtLeastN) {
-                os.channel.transferFrom(it, 0, Long.MAX_VALUE)
-            } else {
-                os.sink().buffer().use { buffer -> buffer.writeAll(source()) }
-            }
+object IOUtils {
+    private const val DEFAULT_BUFFER_SIZE = 4 * 1024
+
+    @JvmStatic
+    fun closeQuietly(closeable: Closeable?) {
+        try {
+            closeable?.close()
+        } catch (_: IOException) {
+            // This method is explicitly intended to ignore close failures.
         }
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun copy(input: InputStream, output: OutputStream?): Long {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var count = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n == -1) return count
+            output!!.write(buffer, 0, n)
+            count += n
+        }
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun readAsciiLine(input: InputStream): String {
+        val result = StringBuilder(80)
+        while (true) {
+            val c = input.read()
+            if (c == -1) throw EOFException()
+            if (c == '\n'.code) break
+            result.append(c.toChar())
+        }
+        if (result.isNotEmpty() && result.last() == '\r') {
+            result.setLength(result.length - 1)
+        }
+        return result.toString()
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun readString(input: InputStream, encoding: String): String {
+        val reader = InputStreamReader(input, encoding)
+        val result = StringBuilder()
+        val buffer = CharArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val n = reader.read(buffer)
+            if (n == -1) return result.toString()
+            result.append(buffer, 0, n)
+        }
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun getAllByte(input: InputStream): ByteArray {
+        val output = ByteArrayOutputStream()
+        copy(input, output)
+        return output.toByteArray()
     }
 }

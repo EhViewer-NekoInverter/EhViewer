@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-public interface OrientationSource {
-    int getDisplayRotation();
+interface OrientationSource {
+    fun getDisplayRotation(): Int
 
-    int getCompensation();
+    fun getCompensation(): Int
 }

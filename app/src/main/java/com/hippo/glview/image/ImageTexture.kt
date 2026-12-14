@@ -14,671 +14,499 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.image;
+package com.hippo.glview.image
 
-import android.graphics.RectF;
-import android.graphics.drawable.Animatable;
-import android.os.Process;
-import android.os.SystemClock;
+import android.graphics.RectF
+import android.graphics.drawable.Animatable
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.glrenderer.NativeTexture
+import com.hippo.glview.glrenderer.Texture
+import com.hippo.glview.view.GLRoot
+import com.hippo.yorozuya.thread.InfiniteThreadExecutor
+import com.hippo.yorozuya.thread.PriorityThreadFactory
+import java.lang.ref.WeakReference
+import java.util.ArrayDeque
+import java.util.LinkedList
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
+import kotlin.math.min
 
-import androidx.annotation.IntDef;
-import androidx.annotation.NonNull;
+/** Call [ImageWrapper.obtain] before constructing this texture. */
+open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
+    private val tiles: Array<Tile>
+    private val imageWidth = image.width
+    private val imageHeight = image.height
+    private val opaque = image.isOpaque()
+    private val srcRect = RectF()
+    private val destRect = RectF()
+    private val running = AtomicBoolean()
+    private val requestAnimation = AtomicBoolean()
+    private val frameDirty = AtomicBoolean()
+    private val needRelease = AtomicBoolean()
+    private val released = AtomicBoolean()
+    private var uploadIndex = 0
+    private var imageBusy = false
+    private var animateRunnable: Runnable? = null
+    private var callback: WeakReference<Callback?>? = null
 
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.glrenderer.NativeTexture;
-import com.hippo.glview.glrenderer.Texture;
-import com.hippo.glview.view.GLRoot;
-import com.hippo.yorozuya.thread.InfiniteThreadExecutor;
-import com.hippo.yorozuya.thread.PriorityThreadFactory;
-
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.ref.WeakReference;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
-
-public class ImageTexture implements Texture, Animatable {
-    private static final int TILE_SMALL = 0;
-    private static final int TILE_LARGE = 1;
-    private static final int SMALL_CONTENT_SIZE = 254;
-    private static final int SMALL_BORDER_SIZE = 1;
-    private static final int SMALL_TILE_SIZE = SMALL_CONTENT_SIZE + 2 * SMALL_BORDER_SIZE;
-    private static final int LARGE_CONTENT_SIZE = SMALL_CONTENT_SIZE * 2;
-    private static final int LARGE_BORDER_SIZE = SMALL_BORDER_SIZE * 2;
-    private static final int LARGE_TILE_SIZE = LARGE_CONTENT_SIZE + 2 * LARGE_BORDER_SIZE;
-    private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60;
-    private static final int INIT_CAPACITY = 8;
-    // We are targeting at 60fps, so we have 16ms for each frame.
-    // In this 16ms, we use about 4~8 ms to upload tiles.
-    private static final long UPLOAD_TILE_LIMIT = 4; // ms
-    private static final Executor sThreadExecutor;
-    private static final Object sFreeTileLock = new Object();
-    private static Tile sSmallFreeTileHead = null;
-    private static Tile sLargeFreeTileHead = null;
-
-    static {
-        sThreadExecutor = new InfiniteThreadExecutor(10 * 1000, new LinkedList<>(),
-                new PriorityThreadFactory("ImageTexture$AnimateTask", Process.THREAD_PRIORITY_BACKGROUND));
-    }
-
-    private final ImageWrapper mImage;
-    private final Tile[] mTiles;  // Can be modified in different threads.
-    private final int mWidth;
-    // Should be protected by "synchronized."
-    private final int mHeight;
-    private final boolean mOpaque;
-    private final RectF mSrcRect = new RectF();
-    private final RectF mDestRect = new RectF();
-    private final AtomicBoolean mRunning = new AtomicBoolean();
-    private final AtomicBoolean mRequestAnimation = new AtomicBoolean();
-    private final AtomicBoolean mFrameDirty = new AtomicBoolean();
-    private final AtomicBoolean mNeedRelease = new AtomicBoolean();
-    private final AtomicBoolean mReleased = new AtomicBoolean();
-    private int mUploadIndex = 0;
-    private boolean mImageBusy = false;
-    private Runnable mAnimateRunnable = null;
-
-    private WeakReference<Callback> mCallback;
-
-    /**
-     * Call {@link ImageWrapper#obtain()} first
-     */
-    public ImageTexture(@NonNull ImageWrapper image) {
-        mImage = image;
-        int width = mWidth = image.getWidth();
-        int height = mHeight = image.getHeight();
-        boolean opaque = mOpaque = image.isOpaque();
-        ArrayList<Tile> list = new ArrayList<>();
-
-        for (int x = 0; x < width; x += LARGE_CONTENT_SIZE) {
-            for (int y = 0; y < height; y += LARGE_CONTENT_SIZE) {
-                int w = Math.min(LARGE_CONTENT_SIZE, width - x);
-                int h = Math.min(LARGE_CONTENT_SIZE, height - y);
-
-                if (w <= SMALL_CONTENT_SIZE) {
-                    Tile tile = obtainSmallTile();
-                    tile.offsetX = x;
-                    tile.offsetY = y;
-                    tile.image = image;
-                    tile.setSize(TILE_SMALL, w, Math.min(SMALL_CONTENT_SIZE, h));
-                    tile.setOpaque(opaque);
-                    list.add(tile);
-
-                    int nextHeight = h - SMALL_CONTENT_SIZE;
+    init {
+        val list = ArrayList<Tile>()
+        var x = 0
+        while (x < imageWidth) {
+            var y = 0
+            while (y < imageHeight) {
+                val width = min(LARGE_CONTENT_SIZE, imageWidth - x)
+                val height = min(LARGE_CONTENT_SIZE, imageHeight - y)
+                if (width <= SMALL_CONTENT_SIZE) {
+                    val tile = obtainSmallTile()
+                    tile.offsetX = x
+                    tile.offsetY = y
+                    tile.image = image
+                    tile.setSize(TILE_SMALL, width, min(SMALL_CONTENT_SIZE, height))
+                    tile.setOpaque(opaque)
+                    list.add(tile)
+                    val nextHeight = height - SMALL_CONTENT_SIZE
                     if (nextHeight > 0) {
-                        Tile nextTile = obtainSmallTile();
-                        nextTile.offsetX = x;
-                        nextTile.offsetY = y + SMALL_CONTENT_SIZE;
-                        nextTile.image = image;
-                        nextTile.setSize(TILE_SMALL, w, nextHeight);
-                        nextTile.setOpaque(opaque);
-                        list.add(nextTile);
+                        val next = obtainSmallTile()
+                        next.offsetX = x
+                        next.offsetY = y + SMALL_CONTENT_SIZE
+                        next.image = image
+                        next.setSize(TILE_SMALL, width, nextHeight)
+                        next.setOpaque(opaque)
+                        list.add(next)
                     }
-                } else if (h <= SMALL_CONTENT_SIZE) {
-                    Tile tile = obtainSmallTile();
-                    tile.offsetX = x;
-                    tile.offsetY = y;
-                    tile.image = image;
-                    tile.setSize(TILE_SMALL, SMALL_CONTENT_SIZE, h);
-                    tile.setOpaque(opaque);
-                    list.add(tile);
-
-                    int nextWidth = w - SMALL_CONTENT_SIZE;
-                    Tile nextTile = obtainSmallTile();
-                    nextTile.offsetX = x + SMALL_CONTENT_SIZE;
-                    nextTile.offsetY = y;
-                    nextTile.image = image;
-                    nextTile.setSize(TILE_SMALL, nextWidth, h);
-                    nextTile.setOpaque(opaque);
-                    list.add(nextTile);
+                } else if (height <= SMALL_CONTENT_SIZE) {
+                    val tile = obtainSmallTile()
+                    tile.offsetX = x
+                    tile.offsetY = y
+                    tile.image = image
+                    tile.setSize(TILE_SMALL, SMALL_CONTENT_SIZE, height)
+                    tile.setOpaque(opaque)
+                    list.add(tile)
+                    val next = obtainSmallTile()
+                    next.offsetX = x + SMALL_CONTENT_SIZE
+                    next.offsetY = y
+                    next.image = image
+                    next.setSize(TILE_SMALL, width - SMALL_CONTENT_SIZE, height)
+                    next.setOpaque(opaque)
+                    list.add(next)
                 } else {
-                    Tile tile = obtainLargeTile();
-                    tile.offsetX = x;
-                    tile.offsetY = y;
-                    tile.image = image;
-                    tile.setSize(TILE_LARGE, w, h);
-                    tile.setOpaque(opaque);
-                    list.add(tile);
+                    val tile = obtainLargeTile()
+                    tile.offsetX = x
+                    tile.offsetY = y
+                    tile.image = image
+                    tile.setSize(TILE_LARGE, width, height)
+                    tile.setOpaque(opaque)
+                    list.add(tile)
                 }
+                y += LARGE_CONTENT_SIZE
             }
+            x += LARGE_CONTENT_SIZE
         }
-
-        mTiles = list.toArray(new Tile[0]);
+        tiles = list.toTypedArray()
     }
 
-    private static Tile obtainSmallTile() {
-        synchronized (sFreeTileLock) {
-            Tile result = sSmallFreeTileHead;
-            if (result == null) {
-                return new Tile();
+    open fun getCallback(): Callback? = callback?.get()
+
+    fun setCallback(callback: Callback?) {
+        this.callback = WeakReference(callback)
+    }
+
+    open fun invalidateSelf() {
+        getCallback()?.invalidateImageTexture(this)
+    }
+
+    override fun start() {
+        synchronized(image) {
+            if (!imageBusy) {
+                imageBusy = true
             } else {
-                sSmallFreeTileHead = result.nextFreeTile;
-                result.nextFreeTile = null;
-            }
-            return result;
-        }
-    }
-
-    private static Tile obtainLargeTile() {
-        synchronized (sFreeTileLock) {
-            Tile result = sLargeFreeTileHead;
-            if (result == null) {
-                return new Tile();
-            } else {
-                sLargeFreeTileHead = result.nextFreeTile;
-                result.nextFreeTile = null;
-            }
-            return result;
-        }
-    }
-
-    // We want to draw the "source" on the "target".
-    // This method is to find the "output" rectangle which is
-    // the corresponding area of the "src".
-    //                                   (x,y)  target
-    // (x0,y0)  source                     +---------------+
-    //    +----------+                     |               |
-    //    | src      |                     | output        |
-    //    | +--+     |    linear map       | +----+        |
-    //    | +--+     |    ---------->      | |    |        |
-    //    |          | by (scaleX, scaleY) | +----+        |
-    //    +----------+                     |               |
-    //      Texture                        +---------------+
-    //                                          Canvas
-    private static void mapRect(RectF output,
-                                RectF src, float x0, float y0, float x, float y, float scaleX,
-                                float scaleY) {
-        output.set(x + (src.left - x0) * scaleX,
-                y + (src.top - y0) * scaleY,
-                x + (src.right - x0) * scaleX,
-                y + (src.bottom - y0) * scaleY);
-    }
-
-    public Callback getCallback() {
-        if (mCallback != null) {
-            return mCallback.get();
-        }
-        return null;
-    }
-
-    public final void setCallback(Callback cb) {
-        mCallback = new WeakReference<>(cb);
-    }
-
-    public void invalidateSelf() {
-        final Callback callback = getCallback();
-        if (callback != null) {
-            callback.invalidateImageTexture(this);
-        }
-    }
-
-    @Override
-    public void start() {
-        synchronized (mImage) {
-            if (!mImageBusy) {
-                mImageBusy = true;
-            } else {
-                mRequestAnimation.lazySet(true);
-                return;
+                requestAnimation.lazySet(true)
+                return
             }
         }
-
-        boolean end = mReleased.get() || mImage.isImageRecycled() || mNeedRelease.get() ||
-                (!mImage.getAnimated()) || mRunning.get();
-
-        synchronized (mImage) {
-            mImageBusy = false;
+        val end = released.get() || image.isImageRecycled() || needRelease.get() ||
+            !image.animated!! || running.get()
+        synchronized(image) {
+            imageBusy = false
         }
+        if (end) return
 
-        if (end) {
-            return;
-        }
-
-        mRunning.lazySet(true);
-
-        synchronized (mImage) {
-            if (mAnimateRunnable == null) {
-                Runnable runnable = new AnimateRunnable();
-                mAnimateRunnable = runnable;
-                sThreadExecutor.execute(runnable);
+        running.lazySet(true)
+        synchronized(image) {
+            if (animateRunnable == null) {
+                val runnable = AnimateRunnable()
+                animateRunnable = runnable
+                threadExecutor.execute(runnable)
             }
         }
     }
 
-    @Override
-    public void stop() {
-        mRunning.lazySet(false);
-        mRequestAnimation.lazySet(false);
+    override fun stop() {
+        running.lazySet(false)
+        requestAnimation.lazySet(false)
     }
 
-    @Override
-    public boolean isRunning() {
-        return mRunning.get();
-    }
+    override fun isRunning(): Boolean = running.get()
 
-    private boolean uploadNextTile(GLCanvas canvas) {
-        if (mUploadIndex == mTiles.length) return true;
-
-        synchronized (mTiles) {
-            Tile next = mTiles[mUploadIndex++];
-
-            // Make sure tile has not already been recycled by the time
-            // this is called (race condition in onGLIdle)
+    private fun uploadNextTile(canvas: GLCanvas): Boolean {
+        if (uploadIndex == tiles.size) return true
+        synchronized(tiles) {
+            val next = tiles[uploadIndex++]
             if (next.image != null) {
-                boolean hasBeenLoad = next.isLoaded();
-                next.updateContent(canvas);
-
-                // It will take some time for a texture to be drawn for the first
-                // time. When scrolling, we need to draw several tiles on the screen
-                // at the same time. It may cause a UI jank even these textures has
-                // been uploaded.
-                if (!hasBeenLoad) next.draw(canvas, 0, 0);
+                val wasLoaded = next.isLoaded()
+                next.updateContent(canvas)
+                if (!wasLoaded) next.draw(canvas, 0, 0)
             }
         }
-        return mUploadIndex == mTiles.length;
+        return uploadIndex == tiles.size
     }
 
-    @Override
-    public int getWidth() {
-        return mWidth;
-    }
+    override fun getWidth(): Int = imageWidth
 
-    @Override
-    public int getHeight() {
-        return mHeight;
-    }
+    override fun getHeight(): Int = imageHeight
 
-    private void syncFrame() {
-        if (mFrameDirty.getAndSet(false)) {
-            // invalid tiles
-            for (Tile tile : mTiles) {
-                tile.invalidateContent();
-            }
+    private fun syncFrame() {
+        if (frameDirty.getAndSet(false)) {
+            for (tile in tiles) tile.invalidateContent()
         }
     }
 
-    @Override
-    public void draw(GLCanvas canvas, int x, int y) {
-        draw(canvas, x, y, mWidth, mHeight);
+    override fun draw(canvas: GLCanvas, x: Int, y: Int) {
+        draw(canvas, x, y, imageWidth, imageHeight)
     }
 
-    // Draws the texture on to the specified rectangle.
-    @Override
-    public void draw(GLCanvas canvas, int x, int y, int w, int h) {
-        RectF src = mSrcRect;
-        RectF dest = mDestRect;
-        float scaleX = (float) w / mWidth;
-        float scaleY = (float) h / mHeight;
-
-        syncFrame();
-        for (Tile t : mTiles) {
-            src.set(0, 0, t.contentWidth, t.contentHeight);
-            src.offset(t.offsetX, t.offsetY);
-            mapRect(dest, src, 0, 0, x, y, scaleX, scaleY);
-            src.offset(t.borderSize - t.offsetX, t.borderSize - t.offsetY);
-            canvas.drawTexture(t, src, dest);
+    override fun draw(canvas: GLCanvas, x: Int, y: Int, w: Int, h: Int) {
+        val scaleX = w.toFloat() / imageWidth
+        val scaleY = h.toFloat() / imageHeight
+        syncFrame()
+        for (tile in tiles) {
+            srcRect.set(0f, 0f, tile.contentWidth.toFloat(), tile.contentHeight.toFloat())
+            srcRect.offset(tile.offsetX.toFloat(), tile.offsetY.toFloat())
+            mapRect(destRect, srcRect, 0f, 0f, x.toFloat(), y.toFloat(), scaleX, scaleY)
+            srcRect.offset((tile.borderSize - tile.offsetX).toFloat(), (tile.borderSize - tile.offsetY).toFloat())
+            canvas.drawTexture(tile, srcRect, destRect)
         }
     }
 
-    // Draws a sub region of this texture on to the specified rectangle.
-    @Override
-    public void draw(GLCanvas canvas, RectF source, RectF target) {
-        RectF src = mSrcRect;
-        RectF dest = mDestRect;
-        float x0 = source.left;
-        float y0 = source.top;
-        float x = target.left;
-        float y = target.top;
-        float scaleX = target.width() / source.width();
-        float scaleY = target.height() / source.height();
-
-        syncFrame();
-        for (Tile t : mTiles) {
-            src.set(0, 0, t.contentWidth, t.contentHeight);
-            src.offset(t.offsetX, t.offsetY);
-            if (!src.intersect(source)) {
-                continue;
-            }
-            mapRect(dest, src, x0, y0, x, y, scaleX, scaleY);
-            src.offset(t.borderSize - t.offsetX, t.borderSize - t.offsetY);
-            canvas.drawTexture(t, src, dest);
+    override fun draw(canvas: GLCanvas, source: RectF, target: RectF) {
+        val x0 = source.left
+        val y0 = source.top
+        val x = target.left
+        val y = target.top
+        val scaleX = target.width() / source.width()
+        val scaleY = target.height() / source.height()
+        syncFrame()
+        for (tile in tiles) {
+            srcRect.set(0f, 0f, tile.contentWidth.toFloat(), tile.contentHeight.toFloat())
+            srcRect.offset(tile.offsetX.toFloat(), tile.offsetY.toFloat())
+            if (!srcRect.intersect(source)) continue
+            mapRect(destRect, srcRect, x0, y0, x, y, scaleX, scaleY)
+            srcRect.offset((tile.borderSize - tile.offsetX).toFloat(), (tile.borderSize - tile.offsetY).toFloat())
+            canvas.drawTexture(tile, srcRect, destRect)
         }
     }
 
-    // Draws a mixed color of this texture and a specified color onto the
-    // a rectangle. The used color is: from * (1 - ratio) + to * ratio.
-    public void drawMixed(GLCanvas canvas, int color, float ratio,
-                          int x, int y, int width, int height) {
-        RectF src = mSrcRect;
-        RectF dest = mDestRect;
-        float scaleX = (float) width / mWidth;
-        float scaleY = (float) height / mHeight;
-
-        syncFrame();
-        for (Tile t : mTiles) {
-            src.set(0, 0, t.contentWidth, t.contentHeight);
-            src.offset(t.offsetX, t.offsetY);
-            mapRect(dest, src, 0, 0, x, y, scaleX, scaleY);
-            src.offset(t.borderSize - t.offsetX, t.borderSize - t.offsetY);
-            canvas.drawMixed(t, color, ratio, src, dest);
+    open fun drawMixed(canvas: GLCanvas, color: Int, ratio: Float, x: Int, y: Int, width: Int, height: Int) {
+        val scaleX = width.toFloat() / imageWidth
+        val scaleY = height.toFloat() / imageHeight
+        syncFrame()
+        for (tile in tiles) {
+            srcRect.set(0f, 0f, tile.contentWidth.toFloat(), tile.contentHeight.toFloat())
+            srcRect.offset(tile.offsetX.toFloat(), tile.offsetY.toFloat())
+            mapRect(destRect, srcRect, 0f, 0f, x.toFloat(), y.toFloat(), scaleX, scaleY)
+            srcRect.offset((tile.borderSize - tile.offsetX).toFloat(), (tile.borderSize - tile.offsetY).toFloat())
+            canvas.drawMixed(tile, color, ratio, srcRect, destRect)
         }
     }
 
-    public void drawMixed(GLCanvas canvas, int color, float ratio,
-                          RectF source, RectF target) {
-        RectF src = mSrcRect;
-        RectF dest = mDestRect;
-        float x0 = source.left;
-        float y0 = source.top;
-        float x = target.left;
-        float y = target.top;
-        float scaleX = target.width() / source.width();
-        float scaleY = target.height() / source.height();
-
-        syncFrame();
-        for (Tile t : mTiles) {
-            src.set(0, 0, t.contentWidth, t.contentHeight);
-            src.offset(t.offsetX, t.offsetY);
-            if (!src.intersect(source)) {
-                continue;
-            }
-            mapRect(dest, src, x0, y0, x, y, scaleX, scaleY);
-            src.offset(t.borderSize - t.offsetX, t.borderSize - t.offsetY);
-            canvas.drawMixed(t, color, ratio, src, dest);
+    open fun drawMixed(canvas: GLCanvas, color: Int, ratio: Float, source: RectF, target: RectF) {
+        val x0 = source.left
+        val y0 = source.top
+        val x = target.left
+        val y = target.top
+        val scaleX = target.width() / source.width()
+        val scaleY = target.height() / source.height()
+        syncFrame()
+        for (tile in tiles) {
+            srcRect.set(0f, 0f, tile.contentWidth.toFloat(), tile.contentHeight.toFloat())
+            srcRect.offset(tile.offsetX.toFloat(), tile.offsetY.toFloat())
+            if (!srcRect.intersect(source)) continue
+            mapRect(destRect, srcRect, x0, y0, x, y, scaleX, scaleY)
+            srcRect.offset((tile.borderSize - tile.offsetX).toFloat(), (tile.borderSize - tile.offsetY).toFloat())
+            canvas.drawMixed(tile, color, ratio, srcRect, destRect)
         }
     }
 
-    @Override
-    public boolean isOpaque() {
-        return mOpaque;
-    }
+    override fun isOpaque(): Boolean = opaque
 
-    public boolean isReady() {
-        return mUploadIndex == mTiles.length;
-    }
+    open fun isReady(): Boolean = uploadIndex == tiles.size
 
-    public void recycle() {
-        mRunning.lazySet(false);
-
-        for (Tile mTile : mTiles) {
-            mTile.free();
-        }
-
-        boolean releaseNow;
-
-        synchronized (mImage) {
-            if (!mImageBusy) {
-                releaseNow = true;
-                mImageBusy = true;
+    open fun recycle() {
+        running.lazySet(false)
+        for (tile in tiles) tile.free()
+        val releaseNow: Boolean
+        synchronized(image) {
+            if (!imageBusy) {
+                releaseNow = true
+                imageBusy = true
             } else {
-                releaseNow = false;
-                mNeedRelease.lazySet(true);
+                releaseNow = false
+                needRelease.lazySet(true)
             }
         }
-
         if (releaseNow) {
-            if (!mReleased.get()) {
-                mImage.release();
-                mReleased.lazySet(true);
+            if (!released.get()) {
+                image.release()
+                released.lazySet(true)
             }
-            synchronized (mImage) {
-                mImageBusy = false;
+            synchronized(image) {
+                imageBusy = false
             }
         }
     }
 
-    @IntDef({TILE_SMALL, TILE_LARGE})
-    @Retention(RetentionPolicy.SOURCE)
-    private @interface TileType {
+    fun interface Callback {
+        fun invalidateImageTexture(who: ImageTexture)
     }
 
-    public interface Callback {
-        void invalidateImageTexture(ImageTexture who);
+    open class Uploader(private val glRoot: GLRoot) : GLRoot.OnGLIdleListener {
+        private val textures = ArrayDeque<ImageTexture>(INIT_CAPACITY)
+        private var isQueued = false
+
+        @Synchronized
+        open fun clear() {
+            textures.clear()
+        }
+
+        @Synchronized
+        open fun addTexture(texture: ImageTexture) {
+            if (texture.isReady()) return
+            textures.addLast(texture)
+            if (isQueued) return
+            isQueued = true
+            glRoot.addOnGLIdleListener(this)
+        }
+
+        override fun onGLIdle(canvas: GLCanvas, renderRequested: Boolean): Boolean = synchronized(this) {
+            var now = SystemClock.uptimeMillis()
+            val dueTime = now + UPLOAD_TILE_LIMIT
+            while (now < dueTime && !textures.isEmpty()) {
+                val texture = textures.peekFirst()
+                if (texture != null && texture.uploadNextTile(canvas)) {
+                    textures.removeFirst()
+                    glRoot.requestRender()
+                }
+                now = SystemClock.uptimeMillis()
+            }
+            isQueued = !textures.isEmpty()
+            isQueued
+        }
     }
 
-    public static class Uploader implements GLRoot.OnGLIdleListener {
-        private final ArrayDeque<ImageTexture> mTextures =
-                new ArrayDeque<>(INIT_CAPACITY);
+    private class Tile : NativeTexture() {
+        var offsetX = 0
+        var offsetY = 0
+        var image: ImageWrapper? = null
+        var nextFreeTile: Tile? = null
+        var contentWidth = 0
+        var contentHeight = 0
+        var borderSize = 0
+        private var tileType = 0
 
-        private final GLRoot mGlRoot;
-        private boolean mIsQueued = false;
-
-        public Uploader(GLRoot glRoot) {
-            mGlRoot = glRoot;
+        fun setSize(tileType: Int, width: Int, height: Int) {
+            this.tileType = tileType
+            val tileSize = when (tileType) {
+                TILE_SMALL -> {
+                    borderSize = SMALL_BORDER_SIZE
+                    SMALL_TILE_SIZE
+                }
+                TILE_LARGE -> {
+                    borderSize = LARGE_BORDER_SIZE
+                    LARGE_TILE_SIZE
+                }
+                else -> throw IllegalStateException("Not support tile type: $tileType")
+            }
+            contentWidth = width
+            contentHeight = height
+            mWidth = width + 2 * borderSize
+            mHeight = height + 2 * borderSize
+            mTextureWidth = tileSize
+            mTextureHeight = tileSize
         }
 
-        public synchronized void clear() {
-            mTextures.clear();
+        override fun texImage(init: Boolean) {
+            if (image != null && !image!!.isRecycled()) {
+                val width = if (init) mTextureWidth else mWidth
+                val height = if (init) mTextureHeight else mHeight
+                image!!.texImage(init, offsetX - borderSize, offsetY - borderSize, width, height)
+            }
         }
 
-        public synchronized void addTexture(ImageTexture t) {
-            if (t.isReady()) return;
-            mTextures.addLast(t);
-
-            if (mIsQueued) return;
-            mIsQueued = true;
-            mGlRoot.addOnGLIdleListener(this);
+        private fun invalidate() {
+            invalidateContent()
+            image = null
         }
 
-        @Override
-        public boolean onGLIdle(GLCanvas canvas, boolean renderRequested) {
-            ArrayDeque<ImageTexture> deque = mTextures;
-            synchronized (this) {
-                long now = SystemClock.uptimeMillis();
-                long dueTime = now + UPLOAD_TILE_LIMIT;
-                while (now < dueTime && !deque.isEmpty()) {
-                    ImageTexture t = deque.peekFirst();
-                    if (t != null && t.uploadNextTile(canvas)) {
-                        deque.removeFirst();
-                        mGlRoot.requestRender();
+        fun free() {
+            when (tileType) {
+                TILE_SMALL -> {
+                    invalidate()
+                    synchronized(freeTileLock) {
+                        nextFreeTile = smallFreeTileHead
+                        smallFreeTileHead = this
                     }
-                    now = SystemClock.uptimeMillis();
                 }
-                mIsQueued = !mTextures.isEmpty();
-
-                // return true to keep this listener in the queue
-                return mIsQueued;
+                TILE_LARGE -> {
+                    invalidate()
+                    synchronized(freeTileLock) {
+                        nextFreeTile = largeFreeTileHead
+                        largeFreeTileHead = this
+                    }
+                }
+                else -> throw IllegalStateException("Not support tile type: $tileType")
             }
         }
     }
 
-    private static class Tile extends NativeTexture {
-        public int offsetX;
-        public int offsetY;
-        public ImageWrapper image;
-        public Tile nextFreeTile;
-        public int contentWidth;
-        public int contentHeight;
-        public int borderSize;
-        @TileType
-        private int mTileType;
-
-        private static void freeSmallTile(Tile tile) {
-            tile.invalidate();
-            synchronized (sFreeTileLock) {
-                tile.nextFreeTile = sSmallFreeTileHead;
-                sSmallFreeTileHead = tile;
-            }
+    private inner class AnimateRunnable : Runnable {
+        override fun run() {
+            if (!prepareAnimation()) return
+            if (requestAnimation.get()) running.lazySet(true)
+            runAnimationLoop()
+            if (needRelease.get()) performReleaseIfNeeded()
         }
 
-        private static void freeLargeTile(Tile tile) {
-            tile.invalidate();
-            synchronized (sFreeTileLock) {
-                tile.nextFreeTile = sLargeFreeTileHead;
-                sLargeFreeTileHead = tile;
-            }
-        }
-
-        public void setSize(@TileType int tileType, int width, int height) {
-            mTileType = tileType;
-            int tileSize;
-            if (tileType == TILE_SMALL) {
-                borderSize = SMALL_BORDER_SIZE;
-                tileSize = SMALL_TILE_SIZE;
-            } else if (tileType == TILE_LARGE) {
-                borderSize = LARGE_BORDER_SIZE;
-                tileSize = LARGE_TILE_SIZE;
-            } else {
-                throw new IllegalStateException("Not support tile type: " + tileType);
-            }
-            contentWidth = width;
-            contentHeight = height;
-
-            mWidth = width + 2 * borderSize;
-            mHeight = height + 2 * borderSize;
-            mTextureWidth = tileSize;
-            mTextureHeight = tileSize;
-        }
-
-        @Override
-        protected void texImage(boolean init) {
-            if (image != null && !image.isRecycled()) {
-                int w, h;
-                if (init) {
-                    w = mTextureWidth;
-                    h = mTextureHeight;
-                } else {
-                    w = mWidth;
-                    h = mHeight;
+        private fun prepareAnimation(): Boolean {
+            synchronized(image) {
+                if (released.get() || image.isImageRecycled() || imageBusy || needRelease.get()) {
+                    animateRunnable = null
+                    return false
                 }
-                image.texImage(init, offsetX - borderSize, offsetY - borderSize, w, h);
+                imageBusy = true
             }
-        }
-
-        private void invalidate() {
-            invalidateContent();
-            image = null;
-        }
-
-        public void free() {
-            switch (mTileType) {
-                case TILE_SMALL:
-                    freeSmallTile(this);
-                    break;
-                case TILE_LARGE:
-                    freeLargeTile(this);
-                    break;
-                default:
-                    throw new IllegalStateException("Not support tile type: " + mTileType);
-            }
-        }
-    }
-
-    private class AnimateRunnable implements Runnable {
-        @Override
-        public void run() {
-            if (!prepareAnimation()) return;
-
-            if (mRequestAnimation.get()) {
-                mRunning.lazySet(true);
-            }
-
-            runAnimationLoop();
-
-            if (mNeedRelease.get()) {
-                performReleaseIfNeeded();
-            }
-        }
-
-        private boolean prepareAnimation() {
-            synchronized (mImage) {
-                if (mReleased.get() || mImage.isImageRecycled() || mImageBusy || mNeedRelease.get()) {
-                    mAnimateRunnable = null;
-                    return false;
-                }
-                mImageBusy = true;
-            }
-            synchronized (mImage) {
-                mImageBusy = false;
-                if (mNeedRelease.get() || !mImage.getAnimated()) {
-                    mAnimateRunnable = null;
-                    return false;
+            synchronized(image) {
+                imageBusy = false
+                if (needRelease.get() || !image.animated!!) {
+                    animateRunnable = null
+                    return false
                 }
             }
-            return true;
+            return true
         }
 
-        private void runAnimationLoop() {
-            long nextFrameTime = System.nanoTime();
-            long frameIntervalNanos = TARGET_FRAME_INTERVAL_NANOS;
-            setImageBusy(true);
+        private fun runAnimationLoop() {
+            var nextFrameTime = System.nanoTime()
+            var frameIntervalNanos = TARGET_FRAME_INTERVAL_NANOS
+            setImageBusy(true)
             try {
-                mImage.start();
+                image.start()
             } finally {
-                setImageBusy(false);
+                setImageBusy(false)
             }
-
             while (true) {
                 if (!shouldContinueAnimation()) {
-                    mAnimateRunnable = null;
-                    return;
+                    animateRunnable = null
+                    return
                 }
-
-                if (!mFrameDirty.get()) {
-                    long frameRenderTimeNanos = 0;
-                    setImageBusy(true);
+                if (!frameDirty.get()) {
+                    val frameRenderTimeNanos: Long
+                    setImageBusy(true)
                     try {
-                        if (!mImage.isAnimationRunning()) {
-                            mImage.start();
-                        }
-                        frameRenderTimeNanos = mImage.prepareFrame();
-                        mFrameDirty.lazySet(true);
-                        invalidateSelf();
+                        if (!image.isAnimationRunning()) image.start()
+                        frameRenderTimeNanos = image.prepareFrame()
+                        frameDirty.lazySet(true)
+                        invalidateSelf()
                     } finally {
-                        setImageBusy(false);
+                        setImageBusy(false)
                     }
-                    frameIntervalNanos = Math.max(
-                            TARGET_FRAME_INTERVAL_NANOS,
-                            frameRenderTimeNanos
-                    );
+                    frameIntervalNanos = max(TARGET_FRAME_INTERVAL_NANOS, frameRenderTimeNanos)
                 }
-
-                nextFrameTime += frameIntervalNanos;
-                long sleepTimeNanos = nextFrameTime - System.nanoTime();
+                nextFrameTime += frameIntervalNanos
+                val sleepTimeNanos = nextFrameTime - System.nanoTime()
                 if (sleepTimeNanos > 0) {
                     try {
-                        //noinspection BusyWait
-                        Thread.sleep(
-                                sleepTimeNanos / 1_000_000,
-                                (int) (sleepTimeNanos % 1_000_000)
-                        );
-                    } catch (InterruptedException ignored) {
+                        Thread.sleep(sleepTimeNanos / 1_000_000, (sleepTimeNanos % 1_000_000).toInt())
+                    } catch (e: InterruptedException) {
+                        Log.w("ImageTexture", "Animation sleep interrupted", e)
                     }
                 } else {
-                    nextFrameTime = System.nanoTime();
+                    nextFrameTime = System.nanoTime()
                 }
             }
         }
 
-        private boolean shouldContinueAnimation() {
-            synchronized (mImage) {
-                return !(mReleased.get() || mImage.isImageRecycled() || mImageBusy || mNeedRelease.get()) && mRunning.get();
+        private fun shouldContinueAnimation(): Boolean = synchronized(image) {
+            !(released.get() || image.isImageRecycled() || imageBusy || needRelease.get()) && running.get()
+        }
+
+        private fun setImageBusy(busy: Boolean) {
+            synchronized(image) {
+                imageBusy = busy
             }
         }
 
-        private void setImageBusy(boolean busy) {
-            synchronized (mImage) {
-                mImageBusy = busy;
+        private fun performReleaseIfNeeded() {
+            while (needRelease.get()) {
+                synchronized(image) {
+                    if (released.get() || image.isImageRecycled() || imageBusy) return
+                    imageBusy = true
+                }
+                if (!released.get()) {
+                    image.release()
+                    released.lazySet(true)
+                }
+                setImageBusy(false)
             }
         }
+    }
 
-        private void performReleaseIfNeeded() {
-            while (mNeedRelease.get()) {
-                synchronized (mImage) {
-                    if (mReleased.get() || mImage.isImageRecycled() || mImageBusy) {
-                        break;
-                    }
-                    mImageBusy = true;
-                }
-                if (!mReleased.get()) {
-                    mImage.release();
-                    mReleased.lazySet(true);
-                }
-                setImageBusy(false);
-            }
+    companion object {
+        private const val TILE_SMALL = 0
+        private const val TILE_LARGE = 1
+        private const val SMALL_CONTENT_SIZE = 254
+        private const val SMALL_BORDER_SIZE = 1
+        private const val SMALL_TILE_SIZE = SMALL_CONTENT_SIZE + 2 * SMALL_BORDER_SIZE
+        private const val LARGE_CONTENT_SIZE = SMALL_CONTENT_SIZE * 2
+        private const val LARGE_BORDER_SIZE = SMALL_BORDER_SIZE * 2
+        private const val LARGE_TILE_SIZE = LARGE_CONTENT_SIZE + 2 * LARGE_BORDER_SIZE
+        private const val TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60
+        private const val INIT_CAPACITY = 8
+        private const val UPLOAD_TILE_LIMIT = 4L
+        private val threadExecutor: Executor = InfiniteThreadExecutor(
+            10_000,
+            LinkedList(),
+            PriorityThreadFactory("ImageTexture\$AnimateTask", Process.THREAD_PRIORITY_BACKGROUND),
+        )
+        private val freeTileLock = Any()
+        private var smallFreeTileHead: Tile? = null
+        private var largeFreeTileHead: Tile? = null
+
+        private fun obtainSmallTile(): Tile = synchronized(freeTileLock) {
+            val tile = smallFreeTileHead ?: return@synchronized Tile()
+            smallFreeTileHead = tile.nextFreeTile
+            tile.nextFreeTile = null
+            tile
+        }
+
+        private fun obtainLargeTile(): Tile = synchronized(freeTileLock) {
+            val tile = largeFreeTileHead ?: return@synchronized Tile()
+            largeFreeTileHead = tile.nextFreeTile
+            tile.nextFreeTile = null
+            tile
+        }
+
+        private fun mapRect(output: RectF, src: RectF, x0: Float, y0: Float, x: Float, y: Float, scaleX: Float, scaleY: Float) {
+            output.set(
+                x + (src.left - x0) * scaleX,
+                y + (src.top - y0) * scaleY,
+                x + (src.right - x0) * scaleX,
+                y + (src.bottom - y0) * scaleY,
+            )
         }
     }
 }

@@ -14,67 +14,46 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.annotation.SuppressLint;
-import android.content.Context;
-import android.graphics.Canvas;
-import android.util.AttributeSet;
-import android.view.MotionEvent;
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.util.AttributeSet
+import android.view.MotionEvent
+import androidx.appcompat.widget.AppCompatSeekBar
 
-import androidx.annotation.NonNull;
-import androidx.appcompat.widget.AppCompatSeekBar;
+open class ReversibleSeekBar : AppCompatSeekBar {
+    private var reverse = false
 
-public class ReversibleSeekBar extends AppCompatSeekBar {
-    private boolean mReverse;
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
-    public ReversibleSeekBar(Context context) {
-        super(context);
+    open fun setReverse(reverse: Boolean) {
+        this.reverse = reverse
+        invalidate()
     }
 
-    public ReversibleSeekBar(Context context, AttributeSet attrs) {
-        super(context, attrs);
-    }
-
-    public ReversibleSeekBar(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
-    public void setReverse(boolean reverse) {
-        mReverse = reverse;
-        invalidate();
-    }
-
-    @Override
-    public void draw(@NonNull Canvas canvas) {
-        boolean reverse = mReverse;
-        int saveCount = 0;
-        if (reverse) {
-            saveCount = canvas.save();
-            float px = this.getWidth() / 2.0f;
-            float py = this.getHeight() / 2.0f;
-            canvas.scale(-1, 1, px, py);
+    override fun draw(canvas: Canvas) {
+        val reverse = reverse
+        val saveCount = if (reverse) {
+            canvas.save().also { canvas.scale(-1f, 1f, width / 2f, height / 2f) }
+        } else {
+            0
         }
-        super.draw(canvas);
-        if (reverse) {
-            canvas.restoreToCount(saveCount);
-        }
+        super.draw(canvas)
+        if (reverse) canvas.restoreToCount(saveCount)
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        boolean reverse = mReverse;
-        float x = 0.0f, y = 0.0f;
-        if (reverse) {
-            x = event.getX();
-            y = event.getY();
-            event.setLocation(getWidth() - x, y);
-        }
-        boolean result = super.onTouchEvent(event);
-        if (reverse) {
-            event.setLocation(x, y);
-        }
-        return result;
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val reverse = reverse
+        val x = if (reverse) event.x else 0f
+        val y = if (reverse) event.y else 0f
+        if (reverse) event.setLocation(width - x, y)
+        val result = super.onTouchEvent(event)
+        if (reverse) event.setLocation(x, y)
+        return result
     }
 }

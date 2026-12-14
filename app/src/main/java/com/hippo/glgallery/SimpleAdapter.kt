@@ -14,119 +14,86 @@
  * limitations under the License.
  */
 
-package com.hippo.glgallery;
+package com.hippo.glgallery
 
-import androidx.annotation.NonNull;
+import com.hippo.glview.image.ImageTexture
+import com.hippo.glview.image.ImageWrapper
+import com.hippo.glview.view.GLRootView
 
-import com.hippo.glview.image.ImageTexture;
-import com.hippo.glview.image.ImageWrapper;
-import com.hippo.glview.view.GLRootView;
+open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryProvider) :
+    GalleryView.Adapter(), GalleryProvider.Listener {
+    private val uploader = ImageTexture.Uploader(glRootView)
 
-public class SimpleAdapter extends GalleryView.Adapter implements GalleryProvider.Listener {
-    private final GalleryProvider mProvider;
-    private final ImageTexture.Uploader mUploader;
-
-    public SimpleAdapter(@NonNull GLRootView glRootView, @NonNull GalleryProvider provider) {
-        mProvider = provider;
-        mUploader = new ImageTexture.Uploader(glRootView);
+    open fun clearUploader() {
+        uploader.clear()
     }
 
-    public void clearUploader() {
-        mUploader.clear();
+    override fun onBind(view: GalleryPageView, index: Int) {
+        provider.request(index)
+        view.showInfo()
+        view.setImage(null)
+        view.setPage(index + 1)
+        view.setProgress(GalleryPageView.PROGRESS_INDETERMINATE)
+        view.setError(null, null)
     }
 
-    @Override
-    public void onBind(GalleryPageView view, int index) {
-        mProvider.request(index);
-        view.showInfo();
-        view.setImage(null);
-        view.setPage(index + 1);
-        view.setProgress(GalleryPageView.PROGRESS_INDETERMINATE);
-        view.setError(null, null);
+    override fun onUnbind(view: GalleryPageView, index: Int) {
+        provider.cancelRequest(index)
+        view.setImage(null)
+        view.setError(null, null)
     }
 
-    @Override
-    public void onUnbind(GalleryPageView view, int index) {
-        mProvider.cancelRequest(index);
-        view.setImage(null);
-        view.setError(null, null);
+    override fun size(): Int = provider.size
+
+    override fun onDataChanged() {
+        mGalleryView!!.onDataChanged()
     }
 
-    @Override
-    public int size() {
-        return mProvider.getSize();
+    override fun onPageWait(index: Int) {
+        val page = findPageByIndex(index) ?: return
+        page.showInfo()
+        page.setImage(null)
+        page.setPage(index + 1)
+        page.setProgress(GalleryPageView.PROGRESS_INDETERMINATE)
+        page.setError(null, null)
     }
 
-    @Override
-    public void onDataChanged() {
-        mGalleryView.onDataChanged();
+    override fun onPagePercent(index: Int, percent: Float) {
+        val page = findPageByIndex(index) ?: return
+        page.showInfo()
+        page.setImage(null)
+        page.setPage(index + 1)
+        page.setProgress(percent)
+        page.setError(null, null)
     }
 
-    @Override
-    public void onPageWait(int index) {
-        GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            page.showInfo();
-            page.setImage(null);
-            page.setPage(index + 1);
-            page.setProgress(GalleryPageView.PROGRESS_INDETERMINATE);
-            page.setError(null, null);
+    override fun onPageSucceed(index: Int, image: ImageWrapper?) {
+        val page = findPageByIndex(index) ?: return
+        if (image!!.obtain()) {
+            val imageTexture = ImageTexture(image)
+            uploader.addTexture(imageTexture)
+            page.showImage()
+            page.setImage(imageTexture)
+            page.setPage(index + 1)
+            page.setProgress(GalleryPageView.PROGRESS_GONE)
+            page.setError(null, null)
+        } else {
+            provider.request(index)
         }
     }
 
-    @Override
-    public void onPagePercent(int index, float percent) {
-        GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            page.showInfo();
-            page.setImage(null);
-            page.setPage(index + 1);
-            page.setProgress(percent);
-            page.setError(null, null);
-        }
+    override fun onPageFailed(index: Int, error: String?) {
+        val page = findPageByIndex(index) ?: return
+        page.showInfo()
+        page.setImage(null)
+        page.setPage(index + 1)
+        page.setProgress(GalleryPageView.PROGRESS_GONE)
+        page.setError(error, mGalleryView)
     }
 
-    @Override
-    public void onPageSucceed(int index, ImageWrapper image) {
-        GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            if (image.obtain()) {
-                ImageTexture imageTexture = new ImageTexture(image);
-                mUploader.addTexture(imageTexture);
-                page.showImage();
-                page.setImage(imageTexture);
-                page.setPage(index + 1);
-                page.setProgress(GalleryPageView.PROGRESS_GONE);
-                page.setError(null, null);
-            } else {
-                // The image is recycled, request again.
-                // TODO request loop ?
-                mProvider.request(index);
-            }
-        }
+    override fun onDataChanged(index: Int) {
+        if (findPageByIndex(index) != null) provider.request(index)
     }
 
-    @Override
-    public void onPageFailed(int index, String error) {
-        GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            page.showInfo();
-            page.setImage(null);
-            page.setPage(index + 1);
-            page.setProgress(GalleryPageView.PROGRESS_GONE);
-            page.setError(error, mGalleryView);
-        }
-    }
-
-    @Override
-    public void onDataChanged(int index) {
-        GalleryPageView page = findPageByIndex(index);
-        if (page != null) {
-            mProvider.request(index);
-        }
-    }
-
-    private GalleryPageView findPageByIndex(int index) {
-        return mGalleryView != null ? mGalleryView.findPageByIndex(index) : null;
-    }
+    private fun findPageByIndex(index: Int): GalleryPageView? = mGalleryView?.findPageByIndex(index)
 }

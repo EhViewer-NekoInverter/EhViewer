@@ -14,60 +14,43 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.content.Context;
-import android.graphics.Canvas;
-import android.util.AttributeSet;
-import android.widget.RatingBar;
+import android.content.Context
+import android.graphics.Canvas
+import android.util.AttributeSet
+import android.widget.RatingBar
+import androidx.appcompat.widget.AppCompatRatingBar
 
-import androidx.appcompat.widget.AppCompatRatingBar;
+open class GalleryRatingBar : AppCompatRatingBar, RatingBar.OnRatingBarChangeListener {
+    private var listener: OnUserRateListener? = null
 
-public class GalleryRatingBar extends AppCompatRatingBar
-        implements RatingBar.OnRatingBarChangeListener {
-    private OnUserRateListener mListener;
-
-    public GalleryRatingBar(Context context) {
-        super(context);
-        init();
+    constructor(context: Context) : super(context) {
+        setOnRatingBarChangeListener(this)
     }
 
-    public GalleryRatingBar(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init();
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
+        setOnRatingBarChangeListener(this)
     }
 
-    public GalleryRatingBar(Context context, AttributeSet attrs,
-                            int defStyle) {
-        super(context, attrs, defStyle);
-        init();
+    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle) {
+        setOnRatingBarChangeListener(this)
     }
 
-    private void init() {
-        setOnRatingBarChangeListener(this);
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        listener?.onUserRate(rating)
     }
 
-    @Override
-    protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-
-        if (mListener != null) {
-            mListener.onUserRate(getRating());
-        }
+    open fun setOnUserRateListener(listener: OnUserRateListener?) {
+        this.listener = listener
     }
 
-    public void setOnUserRateListener(OnUserRateListener l) {
-        mListener = l;
+    override fun onRatingChanged(ratingBar: RatingBar, rating: Float, fromUser: Boolean) {
+        if (rating <= 0f) setRating(0.5f)
     }
 
-    @Override
-    public void onRatingChanged(RatingBar ratingBar, float rating, boolean fromUser) {
-        if (rating <= 0.0f) {
-            setRating(0.5f);
-        }
-    }
-
-    public interface OnUserRateListener {
-        void onUserRate(float rating);
+    fun interface OnUserRateListener {
+        fun onUserRate(rating: Float)
     }
 }

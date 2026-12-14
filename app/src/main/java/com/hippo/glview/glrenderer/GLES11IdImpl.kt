@@ -14,54 +14,43 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import javax.microedition.khronos.opengles.GL11;
-import javax.microedition.khronos.opengles.GL11ExtensionPack;
+import javax.microedition.khronos.opengles.GL11
+import javax.microedition.khronos.opengles.GL11ExtensionPack
 
-/**
- * Open GL ES 1.1 implementation for generating and destroying texture IDs and
- * buffer IDs
- */
-public class GLES11IdImpl implements GLId {
-    // Mutex for sNextId
-    private final static Object sLock = new Object();
-    private static int sNextId = 1;
+open class GLES11IdImpl : GLId {
+    override fun generateTexture(): Int = synchronized(lock) { nextId++ }
 
-    @Override
-    public int generateTexture() {
-        synchronized (sLock) {
-            return sNextId++;
-        }
-    }
-
-    @Override
-    public void glGenBuffers(int n, int[] buffers, int offset) {
-        synchronized (sLock) {
-            while (n-- > 0) {
-                buffers[offset + n] = sNextId++;
+    override fun glGenBuffers(n: Int, buffers: IntArray, offset: Int) {
+        synchronized(lock) {
+            var remaining = n
+            while (remaining-- > 0) {
+                buffers[offset + remaining] = nextId++
             }
         }
     }
 
-    @Override
-    public void glDeleteTextures(GL11 gl, int n, int[] textures, int offset) {
-        synchronized (sLock) {
-            gl.glDeleteTextures(n, textures, offset);
+    override fun glDeleteTextures(gl: GL11?, n: Int, textures: IntArray, offset: Int) {
+        synchronized(lock) {
+            gl!!.glDeleteTextures(n, textures, offset)
         }
     }
 
-    @Override
-    public void glDeleteBuffers(GL11 gl, int n, int[] buffers, int offset) {
-        synchronized (sLock) {
-            gl.glDeleteBuffers(n, buffers, offset);
+    override fun glDeleteBuffers(gl: GL11?, n: Int, buffers: IntArray, offset: Int) {
+        synchronized(lock) {
+            gl!!.glDeleteBuffers(n, buffers, offset)
         }
     }
 
-    @Override
-    public void glDeleteFramebuffers(GL11ExtensionPack gl11ep, int n, int[] buffers, int offset) {
-        synchronized (sLock) {
-            gl11ep.glDeleteFramebuffersOES(n, buffers, offset);
+    override fun glDeleteFramebuffers(gl: GL11ExtensionPack?, n: Int, buffers: IntArray, offset: Int) {
+        synchronized(lock) {
+            gl!!.glDeleteFramebuffersOES(n, buffers, offset)
         }
+    }
+
+    companion object {
+        private val lock = Any()
+        private var nextId = 1
     }
 }

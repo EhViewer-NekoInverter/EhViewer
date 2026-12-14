@@ -14,92 +14,73 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.image;
+package com.hippo.glview.image
 
-import android.graphics.Rect;
-import android.text.TextUtils;
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.view.GLView
+import com.hippo.glview.view.Gravity
+import kotlin.math.max
 
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.view.GLView;
-import com.hippo.glview.view.Gravity;
+open class GLImageMovableTextView : GLView() {
+    private var textTexture: ImageMovableTextTexture? = null
+    private var text = ""
+    private var indexes = IntArray(0)
+    private var gravity = Gravity.NO_GRAVITY
 
-public class GLImageMovableTextView extends GLView {
-    ImageMovableTextTexture mTextTexture;
+    private fun generateIndexes() {
+        val texture = textTexture
+        indexes = if (texture == null || text.isEmpty()) IntArray(0) else texture.getTextIndexes(text)
+    }
 
-    private String mText = "";
-    private int[] mIndexes = new int[0];
+    open fun setTextTexture(textTexture: ImageMovableTextTexture?) {
+        if (this.textTexture === textTexture) return
+        this.textTexture = textTexture
+        generateIndexes()
+        requestLayout()
+    }
 
-    private int mGravity = Gravity.NO_GRAVITY;
+    open fun setText(text: String?) {
+        val newText = text ?: ""
+        if (this.text == newText) return
+        this.text = newText
+        generateIndexes()
+        requestLayout()
+    }
 
-    private void generateIndexes() {
-        if (mTextTexture == null || TextUtils.isEmpty(mText)) {
-            mIndexes = new int[0];
-        } else {
-            mIndexes = mTextTexture.getTextIndexes(mText);
+    open fun setGravity(gravity: Int) {
+        if (this.gravity != gravity) {
+            this.gravity = gravity
+            invalidate()
         }
     }
 
-    public void setTextTexture(ImageMovableTextTexture textTexture) {
-        if (mTextTexture == textTexture) {
-            return;
-        }
-        mTextTexture = textTexture;
-
-        generateIndexes();
-        requestLayout();
+    override fun getSuggestedMinimumWidth(): Int {
+        val texture = textTexture ?: return super.getSuggestedMinimumWidth()
+        return max(texture.getTextWidth(indexes).toInt() + mPaddings.left + mPaddings.right, super.getSuggestedMinimumWidth())
     }
 
-    public void setText(String text) {
-        if (text == null) {
-            text = "";
-        }
-        if (text.equals(mText)) {
-            return;
-        }
-        mText = text;
-
-        generateIndexes();
-        requestLayout();
+    override fun getSuggestedMinimumHeight(): Int {
+        val texture = textTexture ?: return super.getSuggestedMinimumHeight()
+        return max(texture.textHeight.toInt() + mPaddings.top + mPaddings.bottom, super.getSuggestedMinimumHeight())
     }
 
-    public void setGravity(int gravity) {
-        if (mGravity != gravity) {
-            mGravity = gravity;
-            invalidate();
-        }
-    }
-
-    @Override
-    protected int getSuggestedMinimumWidth() {
-        if (mTextTexture == null) {
-            return super.getSuggestedMinimumWidth();
-        } else {
-            return Math.max((int) mTextTexture.getTextWidth(mIndexes) + mPaddings.left + mPaddings.right,
-                    super.getSuggestedMinimumWidth());
-        }
-    }
-
-    @Override
-    protected int getSuggestedMinimumHeight() {
-        if (mTextTexture == null) {
-            return super.getSuggestedMinimumHeight();
-        } else {
-            return Math.max((int) mTextTexture.getTextHeight() + mPaddings.top + mPaddings.bottom,
-                    super.getSuggestedMinimumHeight());
-        }
-    }
-
-    @Override
-    public void onRender(GLCanvas canvas) {
-        if (mTextTexture == null || mIndexes == null) {
-            return;
-        }
-
-        Rect paddings = getPaddings();
-        int x = getDefaultBegin(getWidth(), (int) mTextTexture.getTextWidth(mIndexes),
-                paddings.left, paddings.right, Gravity.getPosition(mGravity, Gravity.HORIZONTAL));
-        int y = getDefaultBegin(getHeight(), (int) mTextTexture.getTextHeight(),
-                paddings.top, paddings.bottom, Gravity.getPosition(mGravity, Gravity.VERTICAL));
-        mTextTexture.drawText(canvas, mIndexes, x, y);
+    override fun onRender(canvas: GLCanvas) {
+        val texture = textTexture ?: return
+        val paddings = getPaddings()
+        val x = getDefaultBegin(
+            getWidth(),
+            texture.getTextWidth(indexes).toInt(),
+            paddings.left,
+            paddings.right,
+            Gravity.getPosition(gravity, Gravity.HORIZONTAL),
+        )
+        val y = getDefaultBegin(
+            getHeight(),
+            texture.textHeight.toInt(),
+            paddings.top,
+            paddings.bottom,
+            Gravity.getPosition(gravity, Gravity.VERTICAL),
+        )
+        texture.drawText(canvas, indexes, x, y)
     }
 }

@@ -14,74 +14,42 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-public final class NumberUtils {
-    private NumberUtils() {
-    }
+object NumberUtils {
+    @JvmStatic
+    fun int2boolean(integer: Int): Boolean = integer != 0
 
-    /**
-     * 0 for false, Non 0 for true
-     *
-     * @param integer the int
-     * @return the boolean
-     */
-    public static boolean int2boolean(int integer) {
-        return integer != 0;
-    }
+    @JvmStatic
+    fun boolean2int(bool: Boolean): Int = if (bool) 1 else 0
 
-    /**
-     * false for 0, true for 1
-     *
-     * @param bool the boolean
-     * @return the int
-     */
-    public static int boolean2int(boolean bool) {
-        return bool ? 1 : 0;
-    }
-
-    /**
-     * Do not throw NumberFormatException, use default value
-     *
-     * @param str          the string to be parsed
-     * @param defaultValue the value to return when get error
-     * @return the value of the string
-     */
-    public static int parseIntSafely(String str, int defaultValue) {
-        try {
-            return Integer.parseInt(str);
-        } catch (Throwable e) {
-            return defaultValue;
+    @JvmStatic
+    fun parseIntSafely(str: String?, defaultValue: Int): Int {
+        if (str == null) return defaultValue
+        return try {
+            Integer.parseInt(str)
+        } catch (e: NumberFormatException) {
+            defaultValue
         }
     }
 
-    /**
-     * Do not throw NumberFormatException, use default value
-     *
-     * @param str          the string to be parsed
-     * @param defaultValue the value to return when get error
-     * @return the value of the string
-     */
-    public static long parseLongSafely(String str, long defaultValue) {
-        try {
-            return Long.parseLong(str);
-        } catch (Throwable e) {
-            return defaultValue;
+    @JvmStatic
+    fun parseLongSafely(str: String?, defaultValue: Long): Long {
+        if (str == null) return defaultValue
+        return try {
+            java.lang.Long.parseLong(str)
+        } catch (e: NumberFormatException) {
+            defaultValue
         }
     }
 
-    /**
-     * Do not throw NumberFormatException, use default value
-     *
-     * @param str          the string to be parsed
-     * @param defaultValue the value to return when get error
-     * @return the value of the string
-     */
-    public static float parseFloatSafely(String str, float defaultValue) {
-        try {
-            return Float.parseFloat(str);
-        } catch (Throwable e) {
-            return defaultValue;
+    @JvmStatic
+    fun parseFloatSafely(str: String?, defaultValue: Float): Float {
+        if (str == null) return defaultValue
+        return try {
+            java.lang.Float.parseFloat(str)
+        } catch (e: NumberFormatException) {
+            defaultValue
         }
     }
 }

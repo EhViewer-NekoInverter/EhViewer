@@ -14,55 +14,44 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.widget;
+package com.hippo.glview.widget
 
-import android.graphics.RectF;
+import android.graphics.RectF
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.glrenderer.Texture
+import com.hippo.glview.view.GLView
 
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.glrenderer.Texture;
-import com.hippo.glview.view.GLView;
+open class GLTextureView : GLView() {
+    private val src = RectF()
+    private val dst = RectF()
+    private var texture: Texture? = null
 
-public class GLTextureView extends GLView {
-    private final RectF mSrc = new RectF();
-    private final RectF mDst = new RectF();
+    open fun getTexture(): Texture? = texture
 
-    private Texture mTexture;
-
-    public Texture getTexture() {
-        return mTexture;
-    }
-
-    public void setTexture(Texture texture) {
-        mTexture = texture;
+    open fun setTexture(texture: Texture?) {
+        this.texture = texture
         if (texture != null) {
-            mSrc.set(0.0f, 0.0f, texture.getWidth(), texture.getHeight());
+            src.set(0f, 0f, texture.getWidth().toFloat(), texture.getHeight().toFloat())
         } else {
-            mSrc.setEmpty();
+            src.setEmpty()
         }
-        invalidate();
+        invalidate()
     }
 
-    @Override
-    protected int getSuggestedMinimumWidth() {
-        return mTexture == null ? super.getSuggestedMinimumWidth() : mTexture.getWidth() + mPaddings.width();
-    }
+    override fun getSuggestedMinimumWidth(): Int = texture?.let { it.getWidth() + mPaddings.width() } ?: super.getSuggestedMinimumWidth()
 
-    @Override
-    protected int getSuggestedMinimumHeight() {
-        return mTexture == null ? super.getSuggestedMinimumWidth() : mTexture.getHeight() + mPaddings.height();
-    }
+    override fun getSuggestedMinimumHeight(): Int = texture?.let { it.getHeight() + mPaddings.height() } ?: super.getSuggestedMinimumWidth()
 
-    @Override
-    public void onRender(GLCanvas canvas) {
-        if (mTexture == null || mSrc.isEmpty()) {
-            return;
-        }
+    override fun onRender(canvas: GLCanvas) {
+        val texture = texture ?: return
+        if (src.isEmpty) return
 
-        mDst.set(mPaddings.left, mPaddings.top, getWidth() - mPaddings.right, getHeight() - mPaddings.bottom);
-        if (mDst.isEmpty()) {
-            return;
-        }
-
-        mTexture.draw(canvas, mSrc, mDst);
+        dst.set(
+            mPaddings.left.toFloat(),
+            mPaddings.top.toFloat(),
+            (getWidth() - mPaddings.right).toFloat(),
+            (getHeight() - mPaddings.bottom).toFloat(),
+        )
+        if (!dst.isEmpty) texture.draw(canvas, src, dst)
     }
 }

@@ -14,48 +14,12 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import androidx.annotation.Nullable;
+object Utilities {
+    @JvmStatic
+    fun contain(array: Array<out Any?>?, obj: Any?): Boolean = array?.any { ObjectUtils.equal(it, obj) } == true
 
-public final class Utilities {
-    /**
-     * Whether the array contain the element
-     *
-     * @param array the array
-     * @param obj   the element
-     * @return true for the array contain the element
-     */
-    public static boolean contain(@Nullable Object[] array, @Nullable Object obj) {
-        if (null == array) {
-            return false;
-        }
-
-        for (Object o : array) {
-            if (ObjectUtils.equal(o, obj)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Whether the array contain the element
-     *
-     * @param array the array
-     * @param ch    the element
-     * @return true for the array contain the element
-     */
-    public static boolean contain(@Nullable char[] array, char ch) {
-        if (null == array) {
-            return false;
-        }
-
-        for (char c : array) {
-            if (c == ch) {
-                return true;
-            }
-        }
-        return false;
-    }
+    @JvmStatic
+    fun contain(array: CharArray?, ch: Char): Boolean = array?.contains(ch) == true
 }

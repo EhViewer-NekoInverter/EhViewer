@@ -151,7 +151,7 @@ object GalleryDetailParser {
             // Category
             val gdc = gm.getElementById("gdc")
             try {
-                var ce = JsoupUtils.getElementByClass(gdc, "cn")
+                var ce = JsoupUtils.getElementByClass(gdc!!, "cn")
                 if (ce == null) {
                     ce = JsoupUtils.getElementByClass(gdc, "cs")
                 }

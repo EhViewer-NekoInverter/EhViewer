@@ -14,65 +14,54 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.annotation.SuppressLint;
-import android.content.Context;
-import android.content.res.Resources;
-import android.content.res.TypedArray;
-import android.util.AttributeSet;
-import android.widget.ArrayAdapter;
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.Resources
+import android.util.AttributeSet
+import android.widget.ArrayAdapter
+import androidx.appcompat.widget.AppCompatSpinner
+import com.hippo.ehviewer.R
 
-import androidx.appcompat.widget.AppCompatSpinner;
-
-import com.hippo.ehviewer.R;
-
-public class CuteSpinner extends AppCompatSpinner {
-    public CuteSpinner(Context context) {
-        super(context);
-        init(context, null, androidx.appcompat.R.attr.spinnerStyle);
+open class CuteSpinner : AppCompatSpinner {
+    constructor(context: Context) : super(context) {
+        init(context, null, androidx.appcompat.R.attr.spinnerStyle)
     }
 
-    public CuteSpinner(Context context, int mode) {
-        super(context, mode);
-        init(context, null, androidx.appcompat.R.attr.spinnerStyle);
+    constructor(context: Context, mode: Int) : super(context, mode) {
+        init(context, null, androidx.appcompat.R.attr.spinnerStyle)
     }
 
-    public CuteSpinner(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context, attrs, androidx.appcompat.R.attr.spinnerStyle);
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
+        init(context, attrs, androidx.appcompat.R.attr.spinnerStyle)
     }
 
-    public CuteSpinner(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init(context, attrs, defStyleAttr);
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+        init(context, attrs, defStyleAttr)
     }
 
-    public CuteSpinner(Context context, AttributeSet attrs, int defStyleAttr, int mode) {
-        super(context, attrs, defStyleAttr, mode);
-        init(context, attrs, defStyleAttr);
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int, mode: Int) : super(context, attrs, defStyleAttr, mode) {
+        init(context, attrs, defStyleAttr)
     }
 
-    public CuteSpinner(Context context, AttributeSet attrs, int defStyleAttr, int mode, Resources.Theme popupTheme) {
-        super(context, attrs, defStyleAttr, mode, popupTheme);
-        init(context, attrs, defStyleAttr);
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int, mode: Int, popupTheme: Resources.Theme?) :
+        super(context, attrs, defStyleAttr, mode, popupTheme) {
+        init(context, attrs, defStyleAttr)
     }
 
     @SuppressLint("CustomViewStyleable")
-    private void init(Context context, AttributeSet attrs, int defStyleAttr) {
-        //noinspection resource
-        TypedArray a = context.obtainStyledAttributes(attrs,
-                androidx.appcompat.R.styleable.Spinner, defStyleAttr, 0);
+    private fun init(context: Context, attrs: AttributeSet?, defStyleAttr: Int) {
+        val attributes = context.obtainStyledAttributes(attrs, androidx.appcompat.R.styleable.Spinner, defStyleAttr, 0)
         try {
-            final CharSequence[] entries = a.getTextArray(androidx.appcompat.R.styleable.Spinner_android_entries);
+            val entries = attributes.getTextArray(androidx.appcompat.R.styleable.Spinner_android_entries)
             if (entries != null) {
-                final ArrayAdapter<CharSequence> adapter = new ArrayAdapter<>(context,
-                        R.layout.item_cute_spinner_item, entries);
-                adapter.setDropDownViewResource(androidx.appcompat.R.layout.support_simple_spinner_dropdown_item);
-                setAdapter(adapter);
+                val adapter = ArrayAdapter(context, R.layout.item_cute_spinner_item, entries)
+                adapter.setDropDownViewResource(androidx.appcompat.R.layout.support_simple_spinner_dropdown_item)
+                setAdapter(adapter)
             }
         } finally {
-            a.recycle();
+            attributes.recycle()
         }
     }
 }

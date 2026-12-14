@@ -14,26 +14,31 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya.thread;
+package com.hippo.yorozuya.thread
 
-import android.os.Process;
+import android.os.Process
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.atomic.AtomicInteger
 
-public class PriorityThread extends Thread {
-    private final int mPriority;
+open class PriorityThread : Thread {
+    private val priority: Int
 
-    public PriorityThread(Runnable runnable, int priority) {
-        super(runnable);
-        mPriority = priority;
+    constructor(runnable: Runnable?, priority: Int) : super(runnable) {
+        this.priority = priority
     }
 
-    public PriorityThread(Runnable runnable, String name, int priority) {
-        super(runnable, name);
-        mPriority = priority;
+    constructor(runnable: Runnable?, name: String?, priority: Int) : super(runnable, name) {
+        this.priority = priority
     }
 
-    @Override
-    public void run() {
-        Process.setThreadPriority(mPriority);
-        super.run();
+    override fun run() {
+        Process.setThreadPriority(priority)
+        super.run()
     }
+}
+
+open class PriorityThreadFactory(private val name: String?, private val priority: Int) : ThreadFactory {
+    private val idGenerator = AtomicInteger()
+
+    override fun newThread(r: Runnable): Thread = PriorityThread(r, "$name-${idGenerator.getAndIncrement()}", priority)
 }

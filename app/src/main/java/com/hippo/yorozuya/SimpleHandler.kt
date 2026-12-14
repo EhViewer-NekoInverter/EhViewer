@@ -14,22 +14,17 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.os.Handler;
-import android.os.Looper;
+import android.os.Handler
+import android.os.Looper
 
-public final class SimpleHandler extends Handler {
-    private static Handler sInstance;
+object SimpleHandler {
+    private var instance: Handler? = null
 
-    private SimpleHandler(Looper mainLooper) {
-        super(mainLooper);
-    }
-
-    public static Handler getInstance() {
-        if (sInstance == null) {
-            sInstance = new Handler(Looper.getMainLooper());
-        }
-        return sInstance;
+    @JvmStatic
+    fun getInstance(): Handler {
+        if (instance == null) instance = Handler(Looper.getMainLooper())
+        return instance!!
     }
 }

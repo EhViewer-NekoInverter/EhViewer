@@ -14,60 +14,45 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import android.util.Log;
+import android.util.Log
+import javax.microedition.khronos.opengles.GL11
 
-import javax.microedition.khronos.opengles.GL11;
+open class RawTexture(width: Int, height: Int, private val opaque: Boolean) : BasicTexture() {
+    private var flipped = false
 
-public class RawTexture extends BasicTexture {
-    private static final String TAG = "RawTexture";
-
-    private final boolean mOpaque;
-    private boolean mIsFlipped;
-
-    public RawTexture(int width, int height, boolean opaque) {
-        mOpaque = opaque;
-        setSize(width, height);
+    init {
+        setSize(width, height)
     }
 
-    @Override
-    public boolean isOpaque() {
-        return mOpaque;
+    override fun isOpaque(): Boolean = opaque
+
+    override fun isFlippedVertically(): Boolean = flipped
+
+    open fun setIsFlippedVertically(isFlipped: Boolean) {
+        flipped = isFlipped
     }
 
-    @Override
-    public boolean isFlippedVertically() {
-        return mIsFlipped;
+    protected open fun prepare(canvas: GLCanvas) {
+        mId = canvas.getGLId().generateTexture()
+        canvas.initializeTextureSize(this, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE)
+        canvas.setTextureParameters(this)
+        mState = STATE_LOADED
+        setAssociatedCanvas(canvas)
     }
 
-    public void setIsFlippedVertically(boolean isFlipped) {
-        mIsFlipped = isFlipped;
+    internal fun prepareForCanvas(canvas: GLCanvas) = prepare(canvas)
+
+    override fun onBind(canvas: GLCanvas): Boolean {
+        if (isLoaded()) return true
+        Log.w("RawTexture", "lost the content due to context change")
+        return false
     }
 
-    protected void prepare(GLCanvas canvas) {
-        GLId glId = canvas.getGLId();
-        mId = glId.generateTexture();
-        canvas.initializeTextureSize(this, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE);
-        canvas.setTextureParameters(this);
-        mState = STATE_LOADED;
-        setAssociatedCanvas(canvas);
+    override fun yield() {
+        // There is no backup from which to reload this texture.
     }
 
-    @Override
-    protected boolean onBind(GLCanvas canvas) {
-        if (isLoaded()) return true;
-        Log.w(TAG, "lost the content due to context change");
-        return false;
-    }
-
-    @Override
-    public void yield() {
-        // we cannot free the texture because we have no backup.
-    }
-
-    @Override
-    protected int getTarget() {
-        return GL11.GL_TEXTURE_2D;
-    }
+    override fun getTarget(): Int = GL11.GL_TEXTURE_2D
 }

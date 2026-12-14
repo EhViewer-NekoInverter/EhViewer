@@ -14,48 +14,18 @@
  * limitations under the License.
  */
 
-package com.hippo.widget.lockpattern;
+package com.hippo.widget.lockpattern
 
-import java.util.ArrayList;
-import java.util.List;
+import java.nio.charset.Charset
 
-/**
- * Utilities for the lock pattern and its settings.
- */
-public class LockPatternUtils {
-    /**
-     * Deserialize a pattern.
-     *
-     * @param string The pattern serialized with {@link #patternToString}
-     * @return The pattern.
-     */
-    public static List<LockPatternView.Cell> stringToPattern(String string) {
-        List<LockPatternView.Cell> result = new ArrayList<>();
+object LockPatternUtils {
+    @JvmStatic
+    fun stringToPattern(string: String): List<LockPatternView.Cell> = string.toByteArray(Charset.defaultCharset()).map { byte -> LockPatternView.Cell.of(byte / 3, byte % 3) }
 
-        final byte[] bytes = string.getBytes();
-        for (byte b : bytes) {
-            result.add(LockPatternView.Cell.of(b / 3, b % 3));
-        }
-        return result;
-    }
-
-    /**
-     * Serialize a pattern.
-     *
-     * @param pattern The pattern.
-     * @return The pattern in string form.
-     */
-    public static String patternToString(List<LockPatternView.Cell> pattern) {
-        if (pattern == null) {
-            return "";
-        }
-        final int patternSize = pattern.size();
-
-        byte[] res = new byte[patternSize];
-        for (int i = 0; i < patternSize; i++) {
-            LockPatternView.Cell cell = pattern.get(i);
-            res[i] = (byte) (cell.getRow() * 3 + cell.getColumn());
-        }
-        return new String(res);
+    @JvmStatic
+    fun patternToString(pattern: List<LockPatternView.Cell>?): String {
+        if (pattern == null) return ""
+        val bytes = ByteArray(pattern.size) { i -> (pattern[i].getRow() * 3 + pattern[i].getColumn()).toByte() }
+        return String(bytes, Charset.defaultCharset())
     }
 }

@@ -14,556 +14,395 @@
  * limitations under the License.
  */
 
-package com.hippo.glgallery;
+package com.hippo.glgallery
 
-import android.graphics.Rect;
-import android.graphics.RectF;
+import android.graphics.Rect
+import android.graphics.RectF
+import com.hippo.glview.anim.AlphaAnimation
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.image.ImageTexture
+import com.hippo.glview.view.GLView
+import com.hippo.yorozuya.AnimationUtils
+import com.hippo.yorozuya.MathUtils
+import java.util.Arrays
 
-import com.hippo.glview.anim.AlphaAnimation;
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.glrenderer.Texture;
-import com.hippo.glview.image.ImageTexture;
-import com.hippo.glview.view.GLView;
-import com.hippo.yorozuya.AnimationUtils;
-import com.hippo.yorozuya.MathUtils;
-
-import java.util.Arrays;
-
-class ImageView extends GLView implements ImageTexture.Callback {
-    public static final int SCALE_ORIGIN = 0;
-    public static final int SCALE_FIT_WIDTH = 1;
-    public static final int SCALE_FIT_HEIGHT = 2;
-    public static final int SCALE_FIT = 3;
-    public static final int SCALE_FIXED = 4;
-    public static final int START_POSITION_TOP_LEFT = 0;
-    public static final int START_POSITION_TOP_RIGHT = 1;
-    public static final int START_POSITION_BOTTOM_LEFT = 2;
-    public static final int START_POSITION_BOTTOM_RIGHT = 3;
-    public static final int START_POSITION_CENTER = 4;
-    // TODO adjust scale max and min according to image size and screen size
-    private static final float SCALE_MIN = 1 / 10.0f;
-    private static final float SCALE_MAX = 10.0f;
-    private static final long ALPHA_ANIMATION_DURING = 300L;
-    private final RectF mDst = new RectF();
-    private final RectF mSrcActual = new RectF();
-    private final RectF mDstActual = new RectF();
-    private final Rect mValidRect = new Rect();
-    private final AlphaAnimation mAlphaAnimation;
-    private ImageTexture mImageTexture;
-    private int mTextureWidth;
-    private int mTextureHeight;
-    private int mScaleMode = SCALE_FIT;
-    private int mStartPosition = START_POSITION_TOP_RIGHT;
-    private float mScaleValue = 1.0f;
-    private float mScale = 1.0f;
-    private boolean mScaleOffsetDirty = true;
-    private boolean mPositionInRootDirty = true;
-    private boolean mEnableCustomPlace = false;
-
-    public ImageView() {
-        mAlphaAnimation = new AlphaAnimation(0.0f, 1.0f);
-        mAlphaAnimation.setDuration(ALPHA_ANIMATION_DURING);
-        mAlphaAnimation.setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR);
+internal class ImageView : GLView(), ImageTexture.Callback {
+    private val dst = RectF()
+    private val srcActual = RectF()
+    private val dstActual = RectF()
+    private val validRect = Rect()
+    private val alphaAnimation = AlphaAnimation(0f, 1f).apply {
+        setDuration(300L)
+        setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR)
     }
+    private var imageTexture: ImageTexture? = null
+    private var textureWidth = 0
+    private var textureHeight = 0
+    private var scaleMode = SCALE_FIT
+    private var startPosition = START_POSITION_TOP_RIGHT
+    private var scaleValue = 1f
+    private var scale = 1f
+    private var scaleOffsetDirty = true
+    private var positionInRootDirty = true
+    private var enableCustomPlace = false
 
-    @Override
-    protected int getSuggestedMinimumWidth() {
-        return Math.max(super.getSuggestedMinimumWidth(),
-                mImageTexture == null ? 0 : mTextureWidth);
-    }
+    override fun getSuggestedMinimumWidth(): Int = Math.max(super.getSuggestedMinimumWidth(), if (imageTexture == null) 0 else textureWidth)
 
-    @Override
-    protected int getSuggestedMinimumHeight() {
-        return Math.max(super.getSuggestedMinimumHeight(),
-                mImageTexture == null ? 0 : mTextureHeight);
-    }
+    override fun getSuggestedMinimumHeight(): Int = Math.max(super.getSuggestedMinimumHeight(), if (imageTexture == null) 0 else textureHeight)
 
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        if (mImageTexture == null) {
-            super.onMeasure(widthSpec, heightSpec);
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        if (imageTexture == null) {
+            super.onMeasure(widthSpec, heightSpec)
+            return
+        }
+        val ratio = textureWidth.toFloat() / textureHeight
+        val widthSize = MeasureSpec.getSize(widthSpec)
+        val heightSize = MeasureSpec.getSize(heightSpec)
+        val widthMode = MeasureSpec.getMode(widthSpec)
+        val heightMode = MeasureSpec.getMode(heightSpec)
+        var measuredWidth = -1
+        var measuredHeight = -1
+        if (widthMode == MeasureSpec.EXACTLY) {
+            measuredWidth = widthSize
+            measuredHeight = if (heightMode == MeasureSpec.EXACTLY) {
+                heightSize
+            } else {
+                val height = (widthSize / ratio).toInt()
+                if (heightMode == MeasureSpec.AT_MOST) Math.min(height, heightSize) else height
+            }
+        } else if (heightMode == MeasureSpec.EXACTLY) {
+            measuredHeight = heightSize
+            measuredWidth = (heightSize * ratio).toInt()
+            if (widthMode == MeasureSpec.AT_MOST) measuredWidth = Math.min(measuredWidth, widthSize)
+        }
+        if (measuredWidth == -1 || measuredHeight == -1) {
+            super.onMeasure(widthSpec, heightSpec)
         } else {
-            float ratio = (float) mTextureWidth / mTextureHeight;
-            int widthSize = MeasureSpec.getSize(widthSpec);
-            int heightSize = MeasureSpec.getSize(heightSpec);
-            int widthMode = MeasureSpec.getMode(widthSpec);
-            int heightMode = MeasureSpec.getMode(heightSpec);
-            int measureWidth = -1;
-            int measureHeight = -1;
-
-            if (widthMode == MeasureSpec.EXACTLY) {
-                measureWidth = widthSize;
-                if (heightMode == MeasureSpec.EXACTLY) {
-                    measureHeight = heightSize;
-                } else {
-                    measureHeight = (int) (widthSize / ratio);
-                    if (heightMode == MeasureSpec.AT_MOST) {
-                        measureHeight = Math.min(measureHeight, heightSize);
-                    }
-                }
-            } else if (heightMode == MeasureSpec.EXACTLY) {
-                measureHeight = heightSize;
-                measureWidth = (int) (heightSize * ratio);
-                if (widthMode == MeasureSpec.AT_MOST) {
-                    measureWidth = Math.min(measureWidth, widthSize);
-                }
-            }
-
-            if (measureWidth == -1 || measureHeight == -1) {
-                super.onMeasure(widthSpec, heightSpec);
-            } else {
-                setMeasuredSize(measureWidth, measureHeight);
-            }
+            setMeasuredSize(measuredWidth, measuredHeight)
         }
     }
 
-    @Override
-    protected void onSizeChanged(int newW, int newH, int oldW, int oldH) {
-        mScaleOffsetDirty = true;
-        mPositionInRootDirty = true;
+    override fun onSizeChanged(newW: Int, newH: Int, oldW: Int, oldH: Int) {
+        scaleOffsetDirty = true
+        positionInRootDirty = true
     }
 
-    @Override
-    protected void onPositionInRootChanged(int x, int y, int oldX, int oldY) {
-        mPositionInRootDirty = true;
-
-        if (mImageTexture != null) {
-            getValidRect(mValidRect);
-            if (!mValidRect.isEmpty()) {
-                mImageTexture.start();
-            } else {
-                mImageTexture.stop();
-            }
+    override fun onPositionInRootChanged(x: Int, y: Int, oldX: Int, oldY: Int) {
+        positionInRootDirty = true
+        imageTexture?.let {
+            getValidRect(validRect)
+            if (!validRect.isEmpty) it.start() else it.stop()
         }
     }
 
-    public void getScaleDefault(float[] scaleDefault) {
-        if (mImageTexture == null) {
-            return;
-        }
-
-        scaleDefault[0] = 1.0f;
-        scaleDefault[1] = (float) getWidth() / mTextureWidth;
-        scaleDefault[2] = (float) getHeight() / mTextureHeight;
-        scaleDefault[3] = Math.max(scaleDefault[1], scaleDefault[2]) * 2;
-
-        scaleDefault[0] = MathUtils.clamp(scaleDefault[0], SCALE_MIN, SCALE_MAX);
-        scaleDefault[1] = MathUtils.clamp(scaleDefault[1], SCALE_MIN, SCALE_MAX);
-        scaleDefault[2] = MathUtils.clamp(scaleDefault[2], SCALE_MIN, SCALE_MAX);
-        scaleDefault[3] = MathUtils.clamp(scaleDefault[3], SCALE_MIN, SCALE_MAX);
-
-        Arrays.sort(scaleDefault);
+    fun getScaleDefault(scaleDefault: FloatArray) {
+        if (imageTexture == null) return
+        scaleDefault[0] = 1f
+        scaleDefault[1] = getWidth().toFloat() / textureWidth
+        scaleDefault[2] = getHeight().toFloat() / textureHeight
+        scaleDefault[3] = Math.max(scaleDefault[1], scaleDefault[2]) * 2
+        for (i in 0..3) scaleDefault[i] = MathUtils.clamp(scaleDefault[i], SCALE_MIN, SCALE_MAX)
+        Arrays.sort(scaleDefault)
     }
 
-    public ImageTexture getImageTexture() {
-        return mImageTexture;
-    }
+    fun getImageTexture(): ImageTexture? = imageTexture
 
-    public void setImageTexture(ImageTexture imageTexture) {
-        // Remove callback
-        if (mImageTexture != null) {
-            mImageTexture.setCallback(null);
-            mImageTexture.stop();
+    fun setImageTexture(texture: ImageTexture?) {
+        imageTexture?.let {
+            it.setCallback(null)
+            it.stop()
         }
-
-        int oldTextureWidth = mTextureWidth;
-        int oldTextureHeight = mTextureHeight;
-
-        mImageTexture = imageTexture;
-
-        if (imageTexture != null) {
-            imageTexture.setCallback(this);
-            mTextureWidth = imageTexture.getWidth();
-            mTextureHeight = imageTexture.getHeight();
-            // Avoid zero and negative
-            if (mTextureWidth <= 0) {
-                mTextureWidth = 1;
-            }
-            if (mTextureHeight <= 0) {
-                mTextureHeight = 1;
-            }
-
-            // Start alpha animation, do not show animation for image has no valid rect
-            getValidRect(mValidRect);
-            if (!mValidRect.isEmpty()) {
-                startAnimation(mAlphaAnimation, true);
-                mImageTexture.start();
+        val oldWidth = textureWidth
+        val oldHeight = textureHeight
+        imageTexture = texture
+        if (texture != null) {
+            texture.setCallback(this)
+            textureWidth = Math.max(texture.getWidth(), 1)
+            textureHeight = Math.max(texture.getHeight(), 1)
+            getValidRect(validRect)
+            if (!validRect.isEmpty) {
+                startAnimation(alphaAnimation, true)
+                texture.start()
             }
         } else {
-            mTextureWidth = 1;
-            mTextureHeight = 1;
+            textureWidth = 1
+            textureHeight = 1
         }
-
-        mScaleOffsetDirty = true;
-        mPositionInRootDirty = true;
-
-        if (oldTextureWidth != mTextureWidth || oldTextureHeight != mTextureHeight) {
-            requestLayout();
-        }
+        scaleOffsetDirty = true
+        positionInRootDirty = true
+        if (oldWidth != textureWidth || oldHeight != textureHeight) requestLayout()
     }
 
-    public boolean isLoaded() {
-        return mImageTexture != null;
+    fun isLoaded(): Boolean = imageTexture != null
+
+    private fun ensureScaleOffset(): Boolean {
+        if (scaleOffsetDirty) setScaleOffset(scaleMode, startPosition, scaleValue)
+        return !scaleOffsetDirty
     }
 
-    public boolean canFling() {
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-            if (mScaleOffsetDirty) {
-                return false;
-            }
-        }
+    fun canFling(): Boolean = ensureScaleOffset() &&
+        (dst.left < 0f || dst.top < 0f || dst.right > getWidth() || dst.bottom > getHeight())
 
-        return mDst.left < 0.0f || mDst.top < 0.0f || mDst.right > getWidth() || mDst.bottom > getHeight();
-    }
+    fun getMaxDx(): Int = if (ensureScaleOffset()) Math.max(0, -dst.left.toInt()) else 0
 
-    public int getMaxDx() {
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-            if (mScaleOffsetDirty) {
-                return 0;
-            }
-        }
-        return Math.max(0, -(int) mDst.left);
-    }
+    fun getMinDx(): Int = if (ensureScaleOffset()) Math.min(0, getWidth() - dst.right.toInt()) else 0
 
-    public int getMinDx() {
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-            if (mScaleOffsetDirty) {
-                return 0;
-            }
-        }
-        return Math.min(0, getWidth() - (int) mDst.right);
-    }
+    fun getMaxDy(): Int = if (ensureScaleOffset()) Math.max(0, -dst.top.toInt()) else 0
 
-    public int getMaxDy() {
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-            if (mScaleOffsetDirty) {
-                return 0;
-            }
-        }
-        return Math.max(0, -(int) mDst.top);
-    }
+    fun getMinDy(): Int = if (ensureScaleOffset()) Math.min(0, getHeight() - dst.bottom.toInt()) else 0
 
-    public int getMinDy() {
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-            if (mScaleOffsetDirty) {
-                return 0;
-            }
-        }
-        return Math.min(0, getHeight() - (int) mDst.bottom);
-    }
+    fun getScale(): Float = scale
 
-    public float getScale() {
-        return mScale;
-    }
-
-    /**
-     * If target is shorter then screen, make it in screen center. If target is
-     * longer then parent, make sure target fill parent over
-     */
-    private void adjustPosition() {
-        RectF dst = mDst;
-        int screenWidth = getWidth();
-        int screenHeight = getHeight();
-        float targetWidth = dst.width();
-        float targetHeight = dst.height();
-
+    private fun adjustPosition() {
+        val screenWidth = getWidth()
+        val screenHeight = getHeight()
+        val targetWidth = dst.width()
+        val targetHeight = dst.height()
         if (targetWidth > screenWidth) {
-            float fixXOffset = dst.left;
-            if (fixXOffset > 0) {
-                dst.left -= fixXOffset;
-                dst.right -= fixXOffset;
-            } else if ((fixXOffset = screenWidth - dst.right) > 0) {
-                dst.left += fixXOffset;
-                dst.right += fixXOffset;
+            var offset = dst.left
+            if (offset > 0) {
+                dst.left -= offset
+                dst.right -= offset
+            } else {
+                offset = screenWidth - dst.right
+                if (offset > 0) {
+                    dst.left += offset
+                    dst.right += offset
+                }
             }
         } else {
-            float left = (screenWidth - targetWidth) / 2;
-            dst.offsetTo(left, dst.top);
+            dst.offsetTo((screenWidth - targetWidth) / 2, dst.top)
         }
         if (targetHeight > screenHeight) {
-            float fixYOffset = dst.top;
-            if (fixYOffset > 0) {
-                dst.top -= fixYOffset;
-                dst.bottom -= fixYOffset;
-            } else if ((fixYOffset = screenHeight - dst.bottom) > 0) {
-                dst.top += fixYOffset;
-                dst.bottom += fixYOffset;
+            var offset = dst.top
+            if (offset > 0) {
+                dst.top -= offset
+                dst.bottom -= offset
+            } else {
+                offset = screenHeight - dst.bottom
+                if (offset > 0) {
+                    dst.top += offset
+                    dst.bottom += offset
+                }
             }
         } else {
-            float top = (screenHeight - targetHeight) / 2;
-            dst.offsetTo(dst.left, top);
+            dst.offsetTo(dst.left, (screenHeight - targetHeight) / 2)
         }
     }
 
-    public void setScaleOffset(int scaleMode, int startPosition, float scaleValue) {
-        mScaleMode = scaleMode;
-        mStartPosition = startPosition;
-        mScaleValue = scaleValue;
-
-        int screenWidth = getWidth();
-        int screenHeight = getHeight();
-
-        if (mImageTexture == null || screenWidth == 0 || screenHeight == 0) {
-            mScaleOffsetDirty = true;
-            return;
+    fun setScaleOffset(scaleMode: Int, startPosition: Int, scaleValue: Float) {
+        this.scaleMode = scaleMode
+        this.startPosition = startPosition
+        this.scaleValue = scaleValue
+        val screenWidth = getWidth()
+        val screenHeight = getHeight()
+        if (imageTexture == null || screenWidth == 0 || screenHeight == 0) {
+            scaleOffsetDirty = true
+            return
         }
-
-        if (mEnableCustomPlace) {
-            mScaleOffsetDirty = false;
-            return;
+        if (enableCustomPlace) {
+            scaleOffsetDirty = false
+            return
         }
-
-        int textureWidth = mTextureWidth;
-        int textureHeight = mTextureHeight;
-
-        // Set scale
-        float targetWidth;
-        float targetHeight;
-        switch (scaleMode) {
-            case SCALE_ORIGIN -> {
-                mScale = 1.0f;
-                targetWidth = textureWidth;
-                targetHeight = textureHeight;
+        var targetWidth: Float
+        var targetHeight: Float
+        when (scaleMode) {
+            SCALE_ORIGIN -> {
+                scale = 1f
+                targetWidth = textureWidth.toFloat()
+                targetHeight = textureHeight.toFloat()
             }
-            case SCALE_FIT_WIDTH -> {
-                mScale = (float) screenWidth / textureWidth;
-                targetWidth = screenWidth;
-                targetHeight = textureHeight * mScale;
+            SCALE_FIT_WIDTH -> {
+                scale = screenWidth.toFloat() / textureWidth
+                targetWidth = screenWidth.toFloat()
+                targetHeight = textureHeight * scale
             }
-            case SCALE_FIT_HEIGHT -> {
-                mScale = (float) screenHeight / textureHeight;
-                targetWidth = textureWidth * mScale;
-                targetHeight = screenHeight;
+            SCALE_FIT_HEIGHT -> {
+                scale = screenHeight.toFloat() / textureHeight
+                targetWidth = textureWidth * scale
+                targetHeight = screenHeight.toFloat()
             }
-            case SCALE_FIT -> {
-                float scaleX = (float) screenWidth / textureWidth;
-                float scaleY = (float) screenHeight / textureHeight;
+            SCALE_FIT -> {
+                val scaleX = screenWidth.toFloat() / textureWidth
+                val scaleY = screenHeight.toFloat() / textureHeight
                 if (scaleX < scaleY) {
-                    mScale = scaleX;
-                    targetWidth = screenWidth;
-                    targetHeight = textureHeight * scaleX;
+                    scale = scaleX
+                    targetWidth = screenWidth.toFloat()
+                    targetHeight = textureHeight * scaleX
                 } else {
-                    mScale = scaleY;
-                    targetWidth = textureWidth * scaleY;
-                    targetHeight = screenHeight;
+                    scale = scaleY
+                    targetWidth = textureWidth * scaleY
+                    targetHeight = screenHeight.toFloat()
                 }
             }
-            default -> {
-                mScale = scaleValue;
-                targetWidth = textureWidth * scaleValue;
-                targetHeight = textureHeight * scaleValue;
+            else -> {
+                scale = scaleValue
+                targetWidth = textureWidth * scaleValue
+                targetHeight = textureHeight * scaleValue
             }
         }
-
-        // adjust scale, not too big, not too small
-        if (mScale < SCALE_MIN) {
-            mScale = SCALE_MIN;
-            targetWidth = textureWidth * SCALE_MIN;
-            targetHeight = textureHeight * SCALE_MIN;
-        } else if (mScale > SCALE_MAX) {
-            mScale = SCALE_MAX;
-            targetWidth = textureWidth * SCALE_MAX;
-            targetHeight = textureHeight * SCALE_MAX;
+        if (scale < SCALE_MIN) {
+            scale = SCALE_MIN
+            targetWidth = textureWidth * SCALE_MIN
+            targetHeight = textureHeight * SCALE_MIN
+        } else if (scale > SCALE_MAX) {
+            scale = SCALE_MAX
+            targetWidth = textureWidth * SCALE_MAX
+            targetHeight = textureHeight * SCALE_MAX
         }
-
-        // Set mDst.left and mDst.right
-        RectF dst = mDst;
-        switch (startPosition) {
-            case START_POSITION_TOP_LEFT -> {
-                dst.left = 0;
-                dst.top = 0;
+        when (startPosition) {
+            START_POSITION_TOP_LEFT -> {
+                dst.left = 0f
+                dst.top = 0f
             }
-            case START_POSITION_TOP_RIGHT -> {
-                dst.left = screenWidth - targetWidth;
-                dst.top = 0;
+            START_POSITION_TOP_RIGHT -> {
+                dst.left = screenWidth - targetWidth
+                dst.top = 0f
             }
-            case START_POSITION_BOTTOM_LEFT -> {
-                dst.left = 0;
-                dst.top = screenHeight - targetHeight;
+            START_POSITION_BOTTOM_LEFT -> {
+                dst.left = 0f
+                dst.top = screenHeight - targetHeight
             }
-            case START_POSITION_BOTTOM_RIGHT -> {
-                dst.left = screenWidth - targetWidth;
-                dst.top = screenHeight - targetHeight;
+            START_POSITION_BOTTOM_RIGHT -> {
+                dst.left = screenWidth - targetWidth
+                dst.top = screenHeight - targetHeight
             }
-            default -> {
-                dst.left = (screenWidth - targetWidth) / 2;
-                dst.top = (screenHeight - targetHeight) / 2;
+            else -> {
+                dst.left = (screenWidth - targetWidth) / 2
+                dst.top = (screenHeight - targetHeight) / 2
             }
         }
-
-        // Set mDst.right and mDst.bottom
-        dst.right = dst.left + targetWidth;
-        dst.bottom = dst.top + targetHeight;
-
-        // adjust position
-        adjustPosition();
-
-        mScaleOffsetDirty = false;
-        mPositionInRootDirty = true;
+        dst.right = dst.left + targetWidth
+        dst.bottom = dst.top + targetHeight
+        adjustPosition()
+        scaleOffsetDirty = false
+        positionInRootDirty = true
     }
 
-    public void scroll(int dx, int dy, int[] remain) {
-        // Only work after layout
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
+    fun scroll(dx: Int, dy: Int, remain: IntArray) {
+        if (!ensureScaleOffset()) {
+            remain[0] = dx
+            remain[1] = dy
+            return
         }
-        if (mScaleOffsetDirty) {
-            remain[0] = dx;
-            remain[1] = dy;
-            return;
-        }
-
-        RectF dst = mDst;
-        int screenWidth = getWidth();
-        int screenHeight = getHeight();
-        float targetWidth = dst.width();
-        float targetHeight = dst.height();
-
-        if (targetWidth > screenWidth) {
-            dst.left -= dx;
-            dst.right -= dx;
-
-            float fixXOffset = dst.left;
-            if (fixXOffset > 0) {
-                dst.left -= fixXOffset;
-                dst.right -= fixXOffset;
-                remain[0] = -(int) fixXOffset;
-            } else if ((fixXOffset = screenWidth - dst.right) > 0) {
-                dst.left += fixXOffset;
-                dst.right += fixXOffset;
-                remain[0] = (int) fixXOffset;
+        val screenWidth = getWidth()
+        val screenHeight = getHeight()
+        if (dst.width() > screenWidth) {
+            dst.left -= dx
+            dst.right -= dx
+            var offset = dst.left
+            if (offset > 0) {
+                dst.left -= offset
+                dst.right -= offset
+                remain[0] = -offset.toInt()
             } else {
-                remain[0] = 0;
+                offset = screenWidth - dst.right
+                if (offset > 0) {
+                    dst.left += offset
+                    dst.right += offset
+                    remain[0] = offset.toInt()
+                } else {
+                    remain[0] = 0
+                }
             }
         } else {
-            remain[0] = dx;
+            remain[0] = dx
         }
-        if (targetHeight > screenHeight) {
-            dst.top -= dy;
-            dst.bottom -= dy;
-
-            float fixYOffset = dst.top;
-            if (fixYOffset > 0) {
-                dst.top -= fixYOffset;
-                dst.bottom -= fixYOffset;
-                remain[1] = -(int) fixYOffset;
-            } else if ((fixYOffset = screenHeight - dst.bottom) > 0) {
-                dst.top += fixYOffset;
-                dst.bottom += fixYOffset;
-                remain[1] = (int) fixYOffset;
+        if (dst.height() > screenHeight) {
+            dst.top -= dy
+            dst.bottom -= dy
+            var offset = dst.top
+            if (offset > 0) {
+                dst.top -= offset
+                dst.bottom -= offset
+                remain[1] = -offset.toInt()
             } else {
-                remain[1] = 0;
+                offset = screenHeight - dst.bottom
+                if (offset > 0) {
+                    dst.top += offset
+                    dst.bottom += offset
+                    remain[1] = offset.toInt()
+                } else {
+                    remain[1] = 0
+                }
             }
         } else {
-            remain[1] = dy;
+            remain[1] = dy
         }
-
         if (dx != remain[0] || dy != remain[1]) {
-            mPositionInRootDirty = true;
-            invalidate();
+            positionInRootDirty = true
+            invalidate()
         }
     }
 
-    public void scale(float focusX, float focusY, float scale) {
-        // Only work after layout
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-        }
-        if (mScaleOffsetDirty) {
-            return;
-        }
-
-        if ((mScale == SCALE_MAX && scale >= 1.0f) || (mScale == SCALE_MIN && scale < 1.0f)) {
-            return;
-        }
-
-        float newScale = mScale * scale;
-        newScale = MathUtils.clamp(newScale, SCALE_MIN, SCALE_MAX);
-        mScale = newScale;
-        RectF dst = mDst;
-        float left = (focusX - ((focusX - dst.left) * scale));
-        float top = (focusY - ((focusY - dst.top) * scale));
-        dst.set(left, top,
-                (left + (mImageTexture.getWidth() * newScale)),
-                (top + (mImageTexture.getHeight() * newScale)));
-
-        // adjust position
-        adjustPosition();
-
-        mPositionInRootDirty = true;
-        invalidate();
+    fun scale(focusX: Float, focusY: Float, factor: Float) {
+        if (!ensureScaleOffset()) return
+        if ((scale == SCALE_MAX && factor >= 1f) || (scale == SCALE_MIN && factor < 1f)) return
+        val newScale = MathUtils.clamp(scale * factor, SCALE_MIN, SCALE_MAX)
+        scale = newScale
+        val left = focusX - (focusX - dst.left) * factor
+        val top = focusY - (focusY - dst.top) * factor
+        val texture = imageTexture!!
+        dst.set(left, top, left + texture.getWidth() * newScale, top + texture.getHeight() * newScale)
+        adjustPosition()
+        positionInRootDirty = true
+        invalidate()
     }
 
-    private void applyPositionInRoot() {
-        int width = mImageTexture.getWidth();
-        int height = mImageTexture.getHeight();
-        RectF dst = mDst;
-        RectF dstActual = mDstActual;
-        RectF srcActual = mSrcActual;
-
-        dstActual.set(dst);
-        getValidRect(mValidRect);
-        if (dstActual.intersect(mValidRect.left, mValidRect.top, mValidRect.right, mValidRect.bottom)) {
-            srcActual.left = MathUtils.lerp(0, width,
-                    MathUtils.delerp(dst.left, dst.right, dstActual.left));
-            srcActual.right = MathUtils.lerp(0, width,
-                    MathUtils.delerp(dst.left, dst.right, dstActual.right));
-            srcActual.top = MathUtils.lerp(0, height,
-                    MathUtils.delerp(dst.top, dst.bottom, dstActual.top));
-            srcActual.bottom = MathUtils.lerp(0, height,
-                    MathUtils.delerp(dst.top, dst.bottom, dstActual.bottom));
+    private fun applyPositionInRoot(texture: ImageTexture) {
+        val width = texture.getWidth()
+        val height = texture.getHeight()
+        dstActual.set(dst)
+        getValidRect(validRect)
+        if (dstActual.intersect(validRect.left.toFloat(), validRect.top.toFloat(), validRect.right.toFloat(), validRect.bottom.toFloat())) {
+            srcActual.left = MathUtils.lerp(0, width, MathUtils.delerp(dst.left, dst.right, dstActual.left)).toFloat()
+            srcActual.right = MathUtils.lerp(0, width, MathUtils.delerp(dst.left, dst.right, dstActual.right)).toFloat()
+            srcActual.top = MathUtils.lerp(0, height, MathUtils.delerp(dst.top, dst.bottom, dstActual.top)).toFloat()
+            srcActual.bottom = MathUtils.lerp(0, height, MathUtils.delerp(dst.top, dst.bottom, dstActual.bottom)).toFloat()
         } else {
-            // Can't be seen, set src and dst empty
-            srcActual.setEmpty();
-            dstActual.setEmpty();
+            srcActual.setEmpty()
+            dstActual.setEmpty()
         }
-
-        mPositionInRootDirty = false;
+        positionInRootDirty = false
     }
 
-    @Override
-    public void onRender(GLCanvas canvas) {
-        Texture texture = mImageTexture;
-        if (texture == null) {
-            return;
-        }
+    override fun onRender(canvas: GLCanvas) {
+        val texture = imageTexture ?: return
+        if (scaleOffsetDirty) setScaleOffset(scaleMode, startPosition, scaleValue)
+        if (positionInRootDirty) applyPositionInRoot(texture)
+        if (!srcActual.isEmpty) texture.draw(canvas, srcActual, dstActual)
+    }
 
-        if (mScaleOffsetDirty) {
-            setScaleOffset(mScaleMode, mStartPosition, mScaleValue);
-        }
+    override fun invalidateImageTexture(who: ImageTexture) = invalidate()
 
-        if (mPositionInRootDirty) {
-            applyPositionInRoot();
-        }
+    fun setCustomPlace(dst: RectF) {
+        enableCustomPlace = true
+        this.dst.set(dst)
+        scaleOffsetDirty = false
+        positionInRootDirty = true
+        invalidate()
+    }
 
-        if (!mSrcActual.isEmpty()) {
-            texture.draw(canvas, mSrcActual, mDstActual);
+    fun disableCustomPlace() {
+        if (enableCustomPlace) {
+            enableCustomPlace = false
+            scaleOffsetDirty = true
+            requestLayout()
         }
     }
 
-    @Override
-    public void invalidateImageTexture(ImageTexture who) {
-        invalidate();
-    }
-
-    public void setCustomPlace(RectF dst) {
-        mEnableCustomPlace = true;
-        mDst.set(dst);
-        mScaleOffsetDirty = false;
-        mPositionInRootDirty = true;
-        invalidate();
-    }
-
-    public void disableCustomPlace() {
-        if (mEnableCustomPlace) {
-            mEnableCustomPlace = false;
-            mScaleOffsetDirty = true;
-            requestLayout();
-        }
+    companion object {
+        const val SCALE_ORIGIN = 0
+        const val SCALE_FIT_WIDTH = 1
+        const val SCALE_FIT_HEIGHT = 2
+        const val SCALE_FIT = 3
+        const val SCALE_FIXED = 4
+        const val START_POSITION_TOP_LEFT = 0
+        const val START_POSITION_TOP_RIGHT = 1
+        const val START_POSITION_BOTTOM_LEFT = 2
+        const val START_POSITION_BOTTOM_RIGHT = 3
+        const val START_POSITION_CENTER = 4
+        private const val SCALE_MIN = 0.1f
+        private const val SCALE_MAX = 10f
     }
 }

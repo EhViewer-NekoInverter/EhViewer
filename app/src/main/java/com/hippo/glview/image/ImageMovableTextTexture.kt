@@ -14,178 +14,129 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.image;
+package com.hippo.glview.image
 
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Typeface;
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.image.Image
+import java.util.Arrays
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.sqrt
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
+open class ImageMovableTextTexture(
+    image: ImageWrapper,
+    count: Int,
+    rects: IntArray,
+    private val characters: CharArray,
+    private val widths: FloatArray,
+    open val textHeight: Float,
+    maxWidth: Float,
+) : ImageSpriteTexture(image, count, rects) {
+    private val fallbackWidth = maxWidth
 
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.image.Image;
+    open val maxWidth: Float
+        get() = fallbackWidth
 
-import java.util.Arrays;
+    open fun getTextIndexes(text: String): IntArray = IntArray(text.length) { Arrays.binarySearch(characters, text[it]) }
 
-public class ImageMovableTextTexture extends ImageSpriteTexture {
-    private final char[] mCharacters;
-    private final float[] mWidths;
-    private final float mHeight;
-    private final float mMaxWidth;
-
-    public ImageMovableTextTexture(@NonNull ImageWrapper image, int count, int[] rects,
-                                   char[] characters, float[] widths, float height, float maxWidth) {
-        super(image, count, rects);
-
-        mCharacters = characters;
-        mWidths = widths;
-        mHeight = height;
-        mMaxWidth = maxWidth;
+    open fun getTextWidth(text: String): Float {
+        var width = 0f
+        for (char in text) {
+            val index = Arrays.binarySearch(characters, char)
+            width += if (index >= 0) widths[index] else fallbackWidth
+        }
+        return width
     }
 
-    /**
-     * Create a TextTexture to draw text
-     *
-     * @param typeface   the typeface
-     * @param size       text size
-     * @param characters all Characters
-     * @return the TextTexture
-     */
-    @Nullable
-    public static ImageMovableTextTexture create(Typeface typeface, int size, int color, char[] characters) {
-        Paint paint = new Paint();
-        paint.setAntiAlias(true);
-        paint.setTextSize(size);
-        paint.setColor(color);
-        paint.setTypeface(typeface);
-
-        Paint.FontMetricsInt fmi = paint.getFontMetricsInt();
-        int fixed = fmi.bottom;
-        int height = fmi.bottom - fmi.top;
-
-        int length = characters.length;
-        float[] widths = new float[length];
-        paint.getTextWidths(characters, 0, length, widths);
-
-        // Calculate bitmap size
-        float maxWidth = 0.0f;
-        for (float f : widths) {
-            maxWidth = Math.max(maxWidth, f);
+    open fun getTextWidth(indexes: IntArray): Float {
+        var width = 0f
+        for (index in indexes) {
+            width += if (index >= 0) widths[index] else fallbackWidth
         }
-        int hCount = (int) Math.ceil(Math.sqrt(height / maxWidth * length));
-        int vCount = (int) Math.ceil(Math.sqrt(maxWidth / height * length));
-        if (hCount * (vCount - 1) > length) {
-            vCount--;
-        }
-        if ((hCount - 1) * vCount > length) {
-            hCount--;
-        }
-
-        Bitmap bitmap = Bitmap.createBitmap((int) Math.ceil(hCount * maxWidth),
-                (int) (double) (vCount * height), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        canvas.translate(0, height - fixed);
-
-        // Draw
-        int[] rects = new int[length * 4];
-        int x = 0;
-        int y = 0;
-        for (int i = 0; i < length; i++) {
-            int offset = i * 4;
-            rects[offset] = x;
-            rects[offset + 1] = y;
-            rects[offset + 2] = (int) widths[i];
-            rects[offset + 3] = height;
-
-            canvas.drawText(characters, i, 1, x, y, paint);
-
-            if (i % hCount == hCount - 1) {
-                // The end of row
-                x = 0;
-                y += height;
-            } else {
-                x += (int) maxWidth;
-            }
-        }
-
-        Image image = Image.create(bitmap);
-        ImageWrapper imageWrapper = new ImageWrapper(image);
-        if (imageWrapper.obtain()) {
-            return new ImageMovableTextTexture(imageWrapper, length, rects, characters, widths, height, maxWidth);
-        } else {
-            return null;
-        }
+        return width
     }
 
-    public int[] getTextIndexes(String text) {
-        int length = text.length();
-        int[] indexes = new int[length];
-        for (int i = 0; i < length; i++) {
-            char ch = text.charAt(i);
-            indexes[i] = Arrays.binarySearch(mCharacters, ch);
-        }
-
-        return indexes;
-    }
-
-    public float getTextWidth(String text) {
-        float width = 0.0f;
-        for (int i = 0, n = text.length(); i < n; i++) {
-            char ch = text.charAt(i);
-            int index = Arrays.binarySearch(mCharacters, ch);
+    open fun drawText(canvas: GLCanvas, text: String, x: Int, y: Int) {
+        var currentX = x
+        for (char in text) {
+            val index = Arrays.binarySearch(characters, char)
             if (index >= 0) {
-                width += mWidths[index];
+                drawSprite(canvas, index, currentX, y)
+                currentX += widths[index].toInt()
             } else {
-                width += mMaxWidth;
-            }
-        }
-
-        return width;
-    }
-
-    public float getTextWidth(int[] indexes) {
-        float width = 0.0f;
-        for (int index : indexes) {
-            if (index >= 0) {
-                width += mWidths[index];
-            } else {
-                width += mMaxWidth;
-            }
-        }
-
-        return width;
-    }
-
-    public float getMaxWidth() {
-        return mMaxWidth;
-    }
-
-    public float getTextHeight() {
-        return mHeight;
-    }
-
-    public void drawText(GLCanvas canvas, String text, int x, int y) {
-        for (int i = 0, n = text.length(); i < n; i++) {
-            char ch = text.charAt(i);
-            int index = Arrays.binarySearch(mCharacters, ch);
-            if (index >= 0) {
-                drawSprite(canvas, index, x, y);
-                x += (int) mWidths[index];
-            } else {
-                x += (int) mMaxWidth;
+                currentX += fallbackWidth.toInt()
             }
         }
     }
 
-    public void drawText(GLCanvas canvas, int[] indexes, int x, int y) {
-        for (int index : indexes) {
+    open fun drawText(canvas: GLCanvas, indexes: IntArray, x: Int, y: Int) {
+        var currentX = x
+        for (index in indexes) {
             if (index >= 0) {
-                drawSprite(canvas, index, x, y);
-                x += (int) mWidths[index];
+                drawSprite(canvas, index, currentX, y)
+                currentX += widths[index].toInt()
             } else {
-                x += (int) mMaxWidth;
+                currentX += fallbackWidth.toInt()
+            }
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        fun create(typeface: Typeface?, size: Int, color: Int, characters: CharArray): ImageMovableTextTexture? {
+            val paint = Paint().apply {
+                isAntiAlias = true
+                textSize = size.toFloat()
+                this.color = color
+                this.typeface = typeface
+            }
+            val metrics = paint.fontMetricsInt
+            val height = metrics.bottom - metrics.top
+            val length = characters.size
+            val widths = FloatArray(length)
+            paint.getTextWidths(characters, 0, length, widths)
+
+            var maxWidth = 0f
+            for (width in widths) maxWidth = max(maxWidth, width)
+            var hCount = ceil(sqrt((height / maxWidth * length).toDouble())).toInt()
+            var vCount = ceil(sqrt((maxWidth / height * length).toDouble())).toInt()
+            if (hCount * (vCount - 1) > length) vCount--
+            if ((hCount - 1) * vCount > length) hCount--
+
+            val bitmap = Bitmap.createBitmap(
+                ceil((hCount * maxWidth).toDouble()).toInt(),
+                vCount * height,
+                Bitmap.Config.ARGB_8888,
+            )
+            val canvas = Canvas(bitmap)
+            canvas.translate(0f, (height - metrics.bottom).toFloat())
+            val rects = IntArray(length * 4)
+            var x = 0
+            var y = 0
+            for (i in characters.indices) {
+                val offset = i * 4
+                rects[offset] = x
+                rects[offset + 1] = y
+                rects[offset + 2] = widths[i].toInt()
+                rects[offset + 3] = height
+                canvas.drawText(characters, i, 1, x.toFloat(), y.toFloat(), paint)
+                if (i % hCount == hCount - 1) {
+                    x = 0
+                    y += height
+                } else {
+                    x += maxWidth.toInt()
+                }
+            }
+
+            val image = ImageWrapper(Image.create(bitmap))
+            return if (image.obtain()) {
+                ImageMovableTextTexture(image, length, rects, characters, widths, height.toFloat(), maxWidth)
+            } else {
+                null
             }
         }
     }

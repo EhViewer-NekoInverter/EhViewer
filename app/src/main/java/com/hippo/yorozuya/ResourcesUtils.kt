@@ -14,82 +14,55 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.content.Context;
-import android.content.res.Resources;
-import android.util.TypedValue;
+import android.content.Context
+import android.content.res.Resources
+import android.util.TypedValue
+import androidx.annotation.AttrRes
 
-import androidx.annotation.AttrRes;
+object ResourcesUtils {
+    private val accessLock = Any()
+    private val tempValue = TypedValue()
 
-public final class ResourcesUtils {
-    private static final Object mAccessLock = new Object();
-    private static TypedValue mTmpValue = new TypedValue();
-
-    private ResourcesUtils() {
+    @JvmStatic
+    fun getFloat(resources: Resources, resId: Int): Float {
+        val value = TypedValue()
+        resources.getValue(resId, value, true)
+        return value.float
     }
 
-    public static float getFloat(Resources resources, int resId) {
-        TypedValue outValue = new TypedValue();
-        resources.getValue(resId, outValue, true);
-        return outValue.getFloat();
-    }
-
-    private static void getAttrValue(Context context, int attrId, TypedValue value) {
-        context.getTheme().resolveAttribute(attrId, value, true);
-    }
-
-    public static int getAttrColor(Context context, @AttrRes int attrId) {
-        TypedValue value;
-        synchronized (mAccessLock) {
-            value = mTmpValue;
-            if (value == null) {
-                value = new TypedValue();
-            }
-            getAttrValue(context, attrId, value);
-            if (value.type >= TypedValue.TYPE_FIRST_INT
-                    && value.type <= TypedValue.TYPE_LAST_INT) {
-                mTmpValue = value;
-                return value.data;
-            } else {
-                throw new Resources.NotFoundException(
-                        "Attribute ID #0x" + Integer.toHexString(attrId) + " type #0x"
-                                + Integer.toHexString(value.type) + " is not valid");
-            }
+    @JvmStatic
+    fun getAttrColor(context: Context, @AttrRes attrId: Int): Int = synchronized(accessLock) {
+        context.theme.resolveAttribute(attrId, tempValue, true)
+        if (tempValue.type in TypedValue.TYPE_FIRST_INT..TypedValue.TYPE_LAST_INT) {
+            tempValue.data
+        } else {
+            throw invalidAttribute(attrId, tempValue.type)
         }
     }
 
-    public static boolean getAttrBoolean(Context context, @AttrRes int attrId) {
-        synchronized (mAccessLock) {
-            TypedValue value = mTmpValue;
-            if (value == null) {
-                mTmpValue = value = new TypedValue();
-            }
-            getAttrValue(context, attrId, value);
-            if (value.type >= TypedValue.TYPE_FIRST_INT
-                    && value.type <= TypedValue.TYPE_LAST_INT) {
-                return value.data != 0;
-            }
-            throw new Resources.NotFoundException(
-                    "Attribute ID #0x" + Integer.toHexString(attrId) + " type #0x"
-                            + Integer.toHexString(value.type) + " is not valid");
+    @JvmStatic
+    fun getAttrBoolean(context: Context, @AttrRes attrId: Int): Boolean = synchronized(accessLock) {
+        context.theme.resolveAttribute(attrId, tempValue, true)
+        if (tempValue.type in TypedValue.TYPE_FIRST_INT..TypedValue.TYPE_LAST_INT) {
+            tempValue.data != 0
+        } else {
+            throw invalidAttribute(attrId, tempValue.type)
         }
     }
 
-    public static int getAttrDimensionPixelOffset(Context context, @AttrRes int attrId) {
-        synchronized (mAccessLock) {
-            TypedValue value = mTmpValue;
-            if (value == null) {
-                mTmpValue = value = new TypedValue();
-            }
-            getAttrValue(context, attrId, value);
-            if (value.type == TypedValue.TYPE_DIMENSION) {
-                return TypedValue.complexToDimensionPixelOffset(
-                        value.data, context.getResources().getDisplayMetrics());
-            }
-            throw new Resources.NotFoundException(
-                    "Attribute ID #0x" + Integer.toHexString(attrId) + " type #0x"
-                            + Integer.toHexString(value.type) + " is not valid");
+    @JvmStatic
+    fun getAttrDimensionPixelOffset(context: Context, @AttrRes attrId: Int): Int = synchronized(accessLock) {
+        context.theme.resolveAttribute(attrId, tempValue, true)
+        if (tempValue.type == TypedValue.TYPE_DIMENSION) {
+            TypedValue.complexToDimensionPixelOffset(tempValue.data, context.resources.displayMetrics)
+        } else {
+            throw invalidAttribute(attrId, tempValue.type)
         }
     }
+
+    private fun invalidAttribute(attrId: Int, type: Int) = Resources.NotFoundException(
+        "Attribute ID #0x${Integer.toHexString(attrId)} type #0x${Integer.toHexString(type)} is not valid",
+    )
 }

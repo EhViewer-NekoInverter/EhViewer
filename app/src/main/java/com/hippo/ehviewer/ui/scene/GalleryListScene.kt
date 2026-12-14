@@ -458,7 +458,7 @@ class GalleryListScene :
         mActionFabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
         mFabLayout!!.primaryFab!!.setImageDrawable(mActionFabDrawable)
         mSearchFab!!.setOnClickListener(this)
-        mSearchBarMover = SearchBarMover(this, mSearchBar, mRecyclerView, mSearchLayout)
+        mSearchBarMover = SearchBarMover(this, mSearchBar!!, mRecyclerView!!, mSearchLayout!!)
 
         // Update list url builder
         onUpdateUrlBuilder()

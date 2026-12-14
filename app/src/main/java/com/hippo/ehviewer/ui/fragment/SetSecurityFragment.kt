@@ -53,7 +53,7 @@ class SetSecurityFragment :
         if (!TextUtils.isEmpty(pattern)) {
             mPatternView!!.setPattern(
                 LockPatternView.DisplayMode.Correct,
-                LockPatternUtils.stringToPattern(pattern),
+                LockPatternUtils.stringToPattern(pattern!!),
             )
         }
         if (BiometricManager.from(requireContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS) {

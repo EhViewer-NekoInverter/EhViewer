@@ -14,191 +14,131 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.util.AttributeSet;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.TextView;
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.util.AttributeSet
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.hippo.ehviewer.R
+import com.hippo.ehviewer.Settings
+import com.hippo.yorozuya.ViewUtils
+import rikka.core.res.resolveColor
 
-import androidx.annotation.NonNull;
+class GalleryGuideView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : ViewGroup(context, attrs, defStyleAttr), View.OnClickListener {
+    private val points = FloatArray(3 * 4)
+    private val bgColor = context.theme.resolveColor(R.attr.guideBackgroundColor)
+    private val paint = Paint().apply {
+        color = context.theme.resolveColor(R.attr.guideTitleColor)
+        style = Paint.Style.STROKE
+        strokeWidth = context.resources.getDimension(R.dimen.gallery_guide_divider_width)
+    }
+    private var step = 0
+    private var leftText: TextView? = null
+    private var rightText: TextView? = null
+    private var menuText: TextView? = null
+    private var progressText: TextView? = null
+    private var longClickText: TextView? = null
 
-import com.hippo.ehviewer.R;
-import com.hippo.ehviewer.Settings;
-import com.hippo.yorozuya.ViewUtils;
-
-import rikka.core.res.ResourcesKt;
-
-public class GalleryGuideView extends ViewGroup implements View.OnClickListener {
-    private final float[] mPoints = new float[3 * 4];
-    private int mBgColor;
-    private Paint mPaint;
-    private int mStep;
-
-    private TextView mLeftText;
-    private TextView mRightText;
-    private TextView mMenuText;
-    private TextView mProgressText;
-    private TextView mLongClickText;
-
-    public GalleryGuideView(Context context) {
-        super(context);
-        init(context);
+    init {
+        setOnClickListener(this)
+        setWillNotDraw(false)
+        bind()
     }
 
-    public GalleryGuideView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context);
-    }
-
-    public GalleryGuideView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init(context);
-    }
-
-    private void init(Context context) {
-        mBgColor = ResourcesKt.resolveColor(context.getTheme(), R.attr.guideBackgroundColor);
-        mPaint = new Paint();
-        mPaint.setColor(ResourcesKt.resolveColor(context.getTheme(), R.attr.guideTitleColor));
-        mPaint.setStyle(Paint.Style.STROKE);
-        mPaint.setStrokeWidth(context.getResources().getDimension(R.dimen.gallery_guide_divider_width));
-        setOnClickListener(this);
-        setWillNotDraw(false);
-        bind();
-    }
-
-    private void bind() {
-        // Clear up
-        removeAllViews();
-        mLeftText = null;
-        mRightText = null;
-        mMenuText = null;
-        mProgressText = null;
-        mLongClickText = null;
-
-        switch (mStep) {
-            case 0:
-                bind1();
-                break;
-            case 1:
-            default:
-                bind2();
-                break;
+    private fun bind() {
+        removeAllViews()
+        leftText = null
+        rightText = null
+        menuText = null
+        progressText = null
+        longClickText = null
+        val inflater = LayoutInflater.from(context)
+        if (step == 0) {
+            inflater.inflate(R.layout.widget_gallery_guide_1, this)
+            leftText = getChildAt(0) as TextView
+            rightText = getChildAt(1) as TextView
+            menuText = getChildAt(2) as TextView
+            progressText = getChildAt(3) as TextView
+        } else {
+            inflater.inflate(R.layout.widget_gallery_guide_2, this)
+            longClickText = getChildAt(0) as TextView
         }
     }
 
-    private void bind1() {
-        LayoutInflater inflater = LayoutInflater.from(getContext());
-        inflater.inflate(R.layout.widget_gallery_guide_1, this);
-        mLeftText = (TextView) getChildAt(0);
-        mRightText = (TextView) getChildAt(1);
-        mMenuText = (TextView) getChildAt(2);
-        mProgressText = (TextView) getChildAt(3);
-    }
-
-    private void bind2() {
-        LayoutInflater inflater = LayoutInflater.from(getContext());
-        inflater.inflate(R.layout.widget_gallery_guide_2, this);
-        mLongClickText = (TextView) getChildAt(0);
-    }
-
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int widthSize = MeasureSpec.getSize(widthMeasureSpec);
-        int widthMode = MeasureSpec.getMode(widthMeasureSpec);
-        int heightSize = MeasureSpec.getSize(heightMeasureSpec);
-        int heightMode = MeasureSpec.getMode(heightMeasureSpec);
-        if (MeasureSpec.EXACTLY != widthMode || MeasureSpec.EXACTLY != heightMode) {
-            throw new IllegalStateException();
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        check(MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY)
+        if (step == 0) {
+            val third = MeasureSpec.makeMeasureSpec(width / 3, MeasureSpec.EXACTLY)
+            val fullHeight = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+            val halfHeight = MeasureSpec.makeMeasureSpec(height / 2, MeasureSpec.EXACTLY)
+            leftText!!.measure(third, fullHeight)
+            rightText!!.measure(third, fullHeight)
+            menuText!!.measure(third, halfHeight)
+            progressText!!.measure(third, halfHeight)
+        } else {
+            longClickText!!.measure(
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+            )
         }
-
-        switch (mStep) {
-            case 0:
-                mLeftText.measure(MeasureSpec.makeMeasureSpec(widthSize / 3, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY));
-                mRightText.measure(MeasureSpec.makeMeasureSpec(widthSize / 3, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY));
-                mMenuText.measure(MeasureSpec.makeMeasureSpec(widthSize / 3, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(heightSize / 2, MeasureSpec.EXACTLY));
-                mProgressText.measure(MeasureSpec.makeMeasureSpec(widthSize / 3, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(heightSize / 2, MeasureSpec.EXACTLY));
-                break;
-            case 1:
-            default:
-                mLongClickText.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY));
-                break;
-        }
-
-        setMeasuredDimension(widthSize, heightSize);
+        setMeasuredDimension(width, height)
     }
 
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int width = r - l;
-        int height = b - t;
-
-        switch (mStep) {
-            case 0:
-                mLeftText.layout(0, 0, width / 3, height);
-                mRightText.layout(width * 2 / 3, 0, width, height);
-                mMenuText.layout(width / 3, 0, width * 2 / 3, height / 2);
-                mProgressText.layout(width / 3, height / 2, width * 2 / 3, height);
-                break;
-            case 1:
-            default:
-                mLongClickText.layout(0, 0, width, height);
-                break;
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val width = r - l
+        val height = b - t
+        if (step == 0) {
+            leftText!!.layout(0, 0, width / 3, height)
+            rightText!!.layout(width * 2 / 3, 0, width, height)
+            menuText!!.layout(width / 3, 0, width * 2 / 3, height / 2)
+            progressText!!.layout(width / 3, height / 2, width * 2 / 3, height)
+        } else {
+            longClickText!!.layout(0, 0, width, height)
         }
     }
 
-    @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-
-        if (0 == mStep) {
-            mPoints[0] = (float) w / 3;
-            mPoints[1] = 0;
-            mPoints[2] = (float) w / 3;
-            mPoints[3] = h;
-
-            mPoints[4] = (float) (w * 2) / 3;
-            mPoints[5] = 0;
-            mPoints[6] = (float) (w * 2) / 3;
-            mPoints[7] = h;
-
-            mPoints[8] = (float) w / 3;
-            mPoints[9] = (float) h / 2;
-            mPoints[10] = (float) (w * 2) / 3;
-            mPoints[11] = (float) h / 2;
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (step == 0) {
+            points[0] = w.toFloat() / 3
+            points[1] = 0f
+            points[2] = w.toFloat() / 3
+            points[3] = h.toFloat()
+            points[4] = (w * 2).toFloat() / 3
+            points[5] = 0f
+            points[6] = (w * 2).toFloat() / 3
+            points[7] = h.toFloat()
+            points[8] = w.toFloat() / 3
+            points[9] = h.toFloat() / 2
+            points[10] = (w * 2).toFloat() / 3
+            points[11] = h.toFloat() / 2
         }
     }
 
-    @Override
-    protected void onDraw(@NonNull Canvas canvas) {
-        super.onDraw(canvas);
-        canvas.drawColor(mBgColor);
-        if (0 == mStep) {
-            canvas.drawLines(mPoints, mPaint);
-        }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(bgColor)
+        if (step == 0) canvas.drawLines(points, paint)
     }
 
-    @Override
-    public void onClick(View v) {
-        switch (mStep) {
-            case 0:
-                mStep++;
-                bind();
-                break;
-            case 1:
-            default:
-                Settings.INSTANCE.putGuideGallery(false);
-                ViewUtils.removeFromParent(this);
-                break;
+    override fun onClick(v: View) {
+        if (step == 0) {
+            step++
+            bind()
+        } else {
+            Settings.putGuideGallery(false)
+            ViewUtils.removeFromParent(this)
         }
     }
 }

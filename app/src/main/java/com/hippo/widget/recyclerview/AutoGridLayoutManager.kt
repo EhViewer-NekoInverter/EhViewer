@@ -14,110 +14,85 @@
  * limitations under the License.
  */
 
-package com.hippo.widget.recyclerview;
+package com.hippo.widget.recyclerview
 
-import android.content.Context;
+import android.content.Context
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.hippo.widget.minGridSpanCount
+import com.hippo.widget.suitableGridSpanCount
 
-import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
+open class AutoGridLayoutManager : GridLayoutManager {
+    private var columnSize = -1
+    private var columnSizeChanged = true
+    private var strategy = 0
+    private var fakePadding = 0
+    private var listeners: MutableList<OnUpdateSpanCountListener?>? = null
 
-import java.util.ArrayList;
-import java.util.List;
-
-public class AutoGridLayoutManager extends GridLayoutManager {
-    public static final int STRATEGY_SUITABLE_SIZE = 1;
-
-    private int mColumnSize = -1;
-    private boolean mColumnSizeChanged = true;
-    private int mStrategy;
-    private int fakePadding;
-
-    private List<OnUpdateSpanCountListener> mListeners;
-
-    public AutoGridLayoutManager(Context context, int columnSize, int fakePadding) {
-        super(context, 1);
-        this.fakePadding = fakePadding;
-        setColumnSize(columnSize);
+    constructor(context: Context, columnSize: Int, fakePadding: Int) : super(context, 1) {
+        this.fakePadding = fakePadding
+        setColumnSize(columnSize)
     }
 
-    public AutoGridLayoutManager(Context context, int columnSize, int orientation, boolean reverseLayout) {
-        super(context, 1, orientation, reverseLayout);
-        setColumnSize(columnSize);
+    constructor(context: Context, columnSize: Int, orientation: Int, reverseLayout: Boolean) :
+        super(context, 1, orientation, reverseLayout) {
+        setColumnSize(columnSize)
     }
 
-    public static int getSpanCountForSuitableSize(int total, int single) {
-        int span = total / single;
-        if (span <= 0) {
-            return 1;
-        }
-        int span2 = span + 1;
-        float deviation = Math.abs(1 - ((float) total / span / (float) single));
-        float deviation2 = Math.abs(1 - ((float) total / span2 / (float) single));
-        return deviation < deviation2 ? span : span2;
+    open fun setColumnSize(columnSize: Int) {
+        if (columnSize == this.columnSize) return
+        this.columnSize = columnSize
+        columnSizeChanged = true
     }
 
-    public static int getSpanCountForMinSize(int total, int single) {
-        return Math.max(1, total / single);
+    open fun setStrategy(strategy: Int) {
+        if (strategy == this.strategy) return
+        this.strategy = strategy
+        columnSizeChanged = true
     }
 
-    public void setColumnSize(int columnSize) {
-        if (columnSize == mColumnSize) {
-            return;
-        }
-        mColumnSize = columnSize;
-        mColumnSizeChanged = true;
-    }
-
-    public void setStrategy(int strategy) {
-        if (strategy == mStrategy) {
-            return;
-        }
-        mStrategy = strategy;
-        mColumnSizeChanged = true;
-    }
-
-    @Override
-    public void onLayoutChildren(RecyclerView.Recycler recycler, RecyclerView.State state) {
-        if (mColumnSizeChanged && mColumnSize > 0) {
-            int totalSpace;
-            if (getOrientation() == RecyclerView.VERTICAL) {
-                totalSpace = getWidth() - getPaddingRight() - getPaddingLeft() - fakePadding;
+    override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+        if (columnSizeChanged && columnSize > 0) {
+            val totalSpace = if (orientation == RecyclerView.VERTICAL) {
+                width - paddingRight - paddingLeft - fakePadding
             } else {
-                totalSpace = getHeight() - getPaddingTop() - getPaddingBottom() - fakePadding;
+                height - paddingTop - paddingBottom - fakePadding
             }
-
-            int spanCount;
-            if (mStrategy == STRATEGY_SUITABLE_SIZE) {
-                spanCount = getSpanCountForSuitableSize(totalSpace, mColumnSize);
+            val count = if (strategy == STRATEGY_SUITABLE_SIZE) {
+                getSpanCountForSuitableSize(totalSpace, columnSize)
             } else {
-                spanCount = getSpanCountForMinSize(totalSpace, mColumnSize);
+                getSpanCountForMinSize(totalSpace, columnSize)
             }
-            setSpanCount(spanCount);
-            mColumnSizeChanged = false;
-
-            if (null != mListeners) {
-                for (int i = 0, n = mListeners.size(); i < n; i++) {
-                    mListeners.get(i).onUpdateSpanCount(spanCount);
-                }
+            spanCount = count
+            columnSizeChanged = false
+            listeners?.let { items ->
+                val countBeforeCallbacks = items.size
+                for (i in 0 until countBeforeCallbacks) items[i]!!.onUpdateSpanCount(count)
             }
         }
-        super.onLayoutChildren(recycler, state);
+        super.onLayoutChildren(recycler, state)
     }
 
-    public void addOnUpdateSpanCountListener(OnUpdateSpanCountListener listener) {
-        if (null == mListeners) {
-            mListeners = new ArrayList<>();
-        }
-        mListeners.add(listener);
+    open fun addOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener?) {
+        val items = listeners ?: mutableListOf<OnUpdateSpanCountListener?>().also { listeners = it }
+        items.add(listener)
     }
 
-    public void removeOnUpdateSpanCountListener(OnUpdateSpanCountListener listener) {
-        if (null != mListeners) {
-            mListeners.remove(listener);
-        }
+    open fun removeOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener?) {
+        listeners?.remove(listener)
     }
 
-    public interface OnUpdateSpanCountListener {
-        void onUpdateSpanCount(int spanCount);
+    fun interface OnUpdateSpanCountListener {
+        fun onUpdateSpanCount(spanCount: Int)
+    }
+
+    companion object {
+        const val STRATEGY_SUITABLE_SIZE = 1
+
+        @JvmStatic
+        fun getSpanCountForSuitableSize(total: Int, single: Int): Int = suitableGridSpanCount(total, single)
+
+        @JvmStatic
+        fun getSpanCountForMinSize(total: Int, single: Int): Int = minGridSpanCount(total, single)
     }
 }

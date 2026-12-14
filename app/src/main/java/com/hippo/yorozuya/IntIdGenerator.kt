@@ -14,37 +14,33 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicInteger
 
-public final class IntIdGenerator {
-    public static final int INVALID_ID = -1;
+class IntIdGenerator {
+    private val id = AtomicInteger()
 
-    private final AtomicInteger mId = new AtomicInteger();
+    constructor()
 
-    public IntIdGenerator() {
+    constructor(init: Int) {
+        setNextId(init)
     }
 
-    public IntIdGenerator(int init) {
-        setNextId(init);
+    fun nextId(): Int {
+        var next: Int
+        do {
+            next = id.getAndIncrement()
+        } while (next == INVALID_ID)
+        return next
     }
 
-    @SuppressWarnings("StatementWithEmptyBody")
-    public int nextId() {
-        int id;
-        while ((id = mId.getAndIncrement()) == INVALID_ID) ;
-        return id;
+    fun setNextId(id: Int) {
+        check(id != INVALID_ID) { "Can't set INVALID_ID" }
+        this.id.set(id)
     }
 
-    public void setNextId(int id) {
-        checkInValidId(id);
-        mId.set(id);
-    }
-
-    private void checkInValidId(int id) {
-        if (INVALID_ID == id) {
-            throw new IllegalStateException("Can't set INVALID_ID");
-        }
+    companion object {
+        const val INVALID_ID = -1
     }
 }

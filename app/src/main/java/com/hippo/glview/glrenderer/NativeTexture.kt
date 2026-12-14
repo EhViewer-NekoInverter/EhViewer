@@ -14,89 +14,68 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import android.opengl.GLES20;
-import android.util.Log;
+import android.opengl.GLES20
+import android.util.Log
+import javax.microedition.khronos.opengles.GL11
 
-import javax.microedition.khronos.opengles.GL11;
+abstract class NativeTexture : BasicTexture() {
+    private var contentValid = true
+    private var opaque = true
 
-public abstract class NativeTexture extends BasicTexture {
-    private static final String TAG = NativeTexture.class.getSimpleName();
-
-    private boolean mContentValid = true;
-
-    private boolean mOpaque = true;
-
-    public static void checkError() {
-        int error = GLES20.glGetError();
-        if (error != 0) {
-            Throwable t = new Throwable();
-            Log.e(TAG, "GL error: " + error, t);
-        }
+    open fun invalidateContent() {
+        contentValid = false
     }
 
-    public void invalidateContent() {
-        mContentValid = false;
+    protected abstract fun texImage(init: Boolean)
+
+    private fun uploadToCanvas(canvas: GLCanvas) {
+        mId = canvas.getGLId().generateTexture()
+        canvas.setTextureParameters(this)
+        GLES20.glBindTexture(getTarget(), mId)
+        checkError()
+        texImage(true)
+        checkError()
+        setAssociatedCanvas(canvas)
+        mState = STATE_LOADED
+        contentValid = true
     }
 
-    protected abstract void texImage(boolean init);
-
-    private void uploadToCanvas(GLCanvas canvas) {
-        // Get id
-        mId = canvas.getGLId().generateTexture();
-
-        // Prepare
-        canvas.setTextureParameters(this);
-
-        // Call glTexImage2D
-        GLES20.glBindTexture(getTarget(), mId);
-        checkError();
-        texImage(true);
-        checkError();
-
-        setAssociatedCanvas(canvas);
-        mState = STATE_LOADED;
-        mContentValid = true;
-    }
-
-    public void updateContent(GLCanvas canvas) {
+    open fun updateContent(canvas: GLCanvas) {
         if (!isLoaded()) {
-            uploadToCanvas(canvas);
-        } else if (!mContentValid) {
-            // Call glTexSubImage2D
-            GLES20.glBindTexture(getTarget(), mId);
-            checkError();
-            texImage(false);
-            checkError();
-            mContentValid = true;
+            uploadToCanvas(canvas)
+        } else if (!contentValid) {
+            GLES20.glBindTexture(getTarget(), mId)
+            checkError()
+            texImage(false)
+            checkError()
+            contentValid = true
         }
     }
 
-    /**
-     * Whether the content on GPU is valid.
-     */
-    public boolean isContentValid() {
-        return isLoaded() && mContentValid;
+    open fun isContentValid(): Boolean = isLoaded() && contentValid
+
+    override fun onBind(canvas: GLCanvas): Boolean {
+        updateContent(canvas)
+        return isContentValid()
     }
 
-    @Override
-    protected boolean onBind(GLCanvas canvas) {
-        updateContent(canvas);
-        return isContentValid();
+    override fun getTarget(): Int = GL11.GL_TEXTURE_2D
+
+    override fun isOpaque(): Boolean = opaque
+
+    open fun setOpaque(isOpaque: Boolean) {
+        opaque = isOpaque
     }
 
-    @Override
-    protected int getTarget() {
-        return GL11.GL_TEXTURE_2D;
-    }
-
-    @Override
-    public boolean isOpaque() {
-        return mOpaque;
-    }
-
-    public void setOpaque(boolean isOpaque) {
-        mOpaque = isOpaque;
+    companion object {
+        @JvmStatic
+        fun checkError() {
+            val error = GLES20.glGetError()
+            if (error != 0) {
+                Log.e("NativeTexture", "GL error: $error", Throwable())
+            }
+        }
     }
 }

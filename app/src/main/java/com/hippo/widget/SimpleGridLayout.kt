@@ -14,163 +14,114 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.Context;
-import android.content.res.TypedArray;
-import android.util.AttributeSet;
-import android.view.View;
-import android.view.ViewGroup;
+import android.content.Context
+import android.util.AttributeSet
+import android.view.View
+import android.view.ViewGroup
+import com.hippo.ehviewer.R
+import com.hippo.yorozuya.MathUtils
+import com.hippo.yorozuya.ViewUtils
 
-import com.hippo.ehviewer.R;
-import com.hippo.yorozuya.MathUtils;
-import com.hippo.yorozuya.ViewUtils;
+open class SimpleGridLayout : ViewGroup {
+    private var columnCount = 0
+    private var itemMargin = 0
+    private var rowHeights: IntArray? = null
+    private var itemWidth = 0
 
-/**
- * not scrollable
- *
- * @author Hippo
- */
-public class SimpleGridLayout extends ViewGroup {
-    private static final int DEFAULT_COLUMN_COUNT = 3;
-
-    private int mColumnCount;
-    private int mItemMargin;
-
-    private int[] mRowHeights;
-    private int mItemWidth;
-
-    public SimpleGridLayout(Context context) {
-        super(context);
-        init(context, null);
+    constructor(context: Context) : super(context) {
+        init(context, null)
     }
 
-    public SimpleGridLayout(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context, attrs);
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
+        init(context, attrs)
     }
 
-    public SimpleGridLayout(Context context, AttributeSet attrs, int defStyle) {
-        super(context, attrs, defStyle);
-        init(context, attrs);
+    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle) {
+        init(context, attrs)
     }
 
-    private void init(Context context, AttributeSet attrs) {
-        //noinspection resource
-        TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.SimpleGridLayout);
+    private fun init(context: Context, attrs: AttributeSet?) {
+        val attributes = context.obtainStyledAttributes(attrs, R.styleable.SimpleGridLayout)
         try {
-            mColumnCount = a.getInteger(R.styleable.SimpleGridLayout_columnCount, DEFAULT_COLUMN_COUNT);
-            mItemMargin = a.getDimensionPixelOffset(R.styleable.SimpleGridLayout_itemMargin, 0);
+            columnCount = attributes.getInteger(R.styleable.SimpleGridLayout_columnCount, 3)
+            itemMargin = attributes.getDimensionPixelOffset(R.styleable.SimpleGridLayout_itemMargin, 0)
         } finally {
-            a.recycle();
+            attributes.recycle()
         }
     }
 
-    public void setItemMargin(int itemMargin) {
-        if (mItemMargin != itemMargin) {
-            mItemMargin = itemMargin;
-            requestLayout();
+    open fun setItemMargin(itemMargin: Int) {
+        if (this.itemMargin != itemMargin) {
+            this.itemMargin = itemMargin
+            requestLayout()
         }
     }
 
-    public void setColumnCount(int columnCount) {
-        if (columnCount <= 0) {
-            throw new IllegalStateException("Column count can't be " + columnCount);
-        }
-
-        if (mColumnCount != columnCount) {
-            mColumnCount = columnCount;
-            requestLayout();
+    open fun setColumnCount(columnCount: Int) {
+        check(columnCount > 0) { "Column count can't be $columnCount" }
+        if (this.columnCount != columnCount) {
+            this.columnCount = columnCount
+            requestLayout()
         }
     }
 
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int maxRowCount = MathUtils.ceilDivide(getChildCount(), mColumnCount);
-        if (mRowHeights == null || mRowHeights.length != maxRowCount) {
-            mRowHeights = new int[maxRowCount];
-        }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val maxRowCount = MathUtils.ceilDivide(childCount, columnCount)
+        if (rowHeights?.size != maxRowCount) rowHeights = IntArray(maxRowCount)
+        val heights = rowHeights!!
+        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+        val heightMode = MeasureSpec.getMode(heightMeasureSpec)
+        val maxWidth = if (widthMode == MeasureSpec.UNSPECIFIED) 300 else MeasureSpec.getSize(widthMeasureSpec)
+        val maxHeight = if (heightMode == MeasureSpec.UNSPECIFIED) ViewUtils.MAX_SIZE else MeasureSpec.getSize(heightMeasureSpec)
 
-        int widthMode = MeasureSpec.getMode(widthMeasureSpec);
-        int heightMode = MeasureSpec.getMode(heightMeasureSpec);
-        int maxWidth = MeasureSpec.getSize(widthMeasureSpec);
-        int maxHeight = MeasureSpec.getSize(heightMeasureSpec);
-
-        if (widthMode == MeasureSpec.UNSPECIFIED) {
-            maxWidth = 300;
-        }
-        if (heightMode == MeasureSpec.UNSPECIFIED) {
-            maxHeight = ViewUtils.MAX_SIZE;
-        }
-
-        // Get item width MeasureSpec
-        mItemWidth = Math.max(
-                (maxWidth - getPaddingLeft() - getPaddingRight() - ((mColumnCount - 1) * mItemMargin)) / mColumnCount, 1);
-        int itemWidthMeasureSpec = MeasureSpec.makeMeasureSpec(mItemWidth, MeasureSpec.EXACTLY);
-        int itemHeightMeasureSpec = MeasureSpec.UNSPECIFIED;
-
-        int measuredWidth = maxWidth;
-        int measuredHeight = 0;
-        int rowHeight = 0;
-        int row = 0;
-        int count = getChildCount();
-        for (int index = 0, indexInRow = 0; index < count; index++, indexInRow++) {
-            final View child = getChildAt(index);
-            if (child.getVisibility() == View.GONE) {
-                indexInRow--;
-                continue;
+        itemWidth = Math.max((maxWidth - paddingLeft - paddingRight - ((columnCount - 1) * itemMargin)) / columnCount, 1)
+        val childWidthSpec = MeasureSpec.makeMeasureSpec(itemWidth, MeasureSpec.EXACTLY)
+        var measuredHeight = 0
+        var rowHeight = 0
+        var row = 0
+        var indexInRow = 0
+        val count = childCount
+        for (index in 0 until count) {
+            val child = getChildAt(index)
+            if (child.visibility == View.GONE) continue
+            child.measure(childWidthSpec, MeasureSpec.UNSPECIFIED)
+            if (indexInRow == columnCount) {
+                indexInRow = 0
+                rowHeight = 0
+                row++
             }
-
-            child.measure(itemWidthMeasureSpec, itemHeightMeasureSpec);
-
-            if (indexInRow == mColumnCount) {
-                // New row
-                indexInRow = 0;
-                rowHeight = 0;
-                row++;
+            rowHeight = Math.max(rowHeight, child.measuredHeight)
+            if (indexInRow == columnCount - 1 || index == count - 1) {
+                heights[row] = rowHeight
+                measuredHeight += rowHeight + itemMargin
             }
-
-            rowHeight = Math.max(rowHeight, child.getMeasuredHeight());
-
-            if (indexInRow == mColumnCount - 1 || index == count - 1) {
-                mRowHeights[row] = rowHeight;
-                measuredHeight += rowHeight + mItemMargin;
-            }
+            indexInRow++
         }
-        measuredHeight -= mItemMargin;
-        measuredHeight = Math.max(0, Math.min(measuredHeight + getPaddingTop() + getPaddingBottom(), maxHeight));
-
-        setMeasuredDimension(measuredWidth, measuredHeight);
+        measuredHeight -= itemMargin
+        measuredHeight = Math.max(0, Math.min(measuredHeight + paddingTop + paddingBottom, maxHeight))
+        setMeasuredDimension(maxWidth, measuredHeight)
     }
 
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int itemWidth = mItemWidth;
-        int itemMargin = mItemMargin;
-        int paddingLeft = getPaddingLeft();
-        int left = paddingLeft;
-        int top = getPaddingTop();
-        int row = 0;
-        int count = getChildCount();
-        for (int index = 0, indexInRow = 0; index < count; index++, indexInRow++) {
-            final View child = getChildAt(index);
-            if (child.getVisibility() == View.GONE) {
-                indexInRow--;
-                continue;
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val paddingLeft = paddingLeft
+        var left = paddingLeft
+        var top = paddingTop
+        var row = 0
+        var indexInRow = 0
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (child.visibility == View.GONE) continue
+            if (indexInRow == columnCount) {
+                left = paddingLeft
+                top += rowHeights!![row] + itemMargin
+                indexInRow = 0
+                row++
             }
-
-            if (indexInRow == mColumnCount) {
-                // New row
-                left = paddingLeft;
-                top += mRowHeights[row] + itemMargin;
-
-                indexInRow = 0;
-                row++;
-            }
-
-            child.layout(left, top, left + child.getMeasuredWidth(), top + child.getMeasuredHeight());
-
-            left += itemWidth + itemMargin;
+            child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
+            left += itemWidth + itemMargin
+            indexInRow++
         }
     }
 }

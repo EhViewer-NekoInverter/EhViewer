@@ -14,37 +14,29 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-public class GLPaint {
-    private float mLineWidth = 1f;
-    private int mColor = 0;
-    private int mBackgroundColor = 0;
+open class GLPaint {
+    private var lineWidth = 1f
+    private var color = 0
+    private var backgroundColor = 0
 
-    public int getColor() {
-        return mColor;
+    open fun getColor(): Int = color
+
+    open fun setColor(color: Int) {
+        this.color = color
     }
 
-    public void setColor(int color) {
-        mColor = color;
+    open fun getBackgroundColor(): Int = backgroundColor
+
+    open fun setBackgroundColor(backgroundColor: Int) {
+        this.backgroundColor = backgroundColor
     }
 
-    public int getBackgroundColor() {
-        return mBackgroundColor;
-    }
+    open fun getLineWidth(): Float = lineWidth
 
-    public void setBackgroundColor(int backgroundColor) {
-        mBackgroundColor = backgroundColor;
-    }
-
-    public float getLineWidth() {
-        return mLineWidth;
-    }
-
-    public void setLineWidth(float width) {
-        if (width < 0) {
-            throw new IllegalArgumentException("width < 0");
-        }
-        mLineWidth = width;
+    open fun setLineWidth(width: Float) {
+        if (width < 0) throw IllegalArgumentException("width < 0")
+        lineWidth = width
     }
 }

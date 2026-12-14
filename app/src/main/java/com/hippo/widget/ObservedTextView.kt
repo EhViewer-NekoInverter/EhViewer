@@ -14,53 +14,35 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.Context;
-import android.util.AttributeSet;
+import android.content.Context
+import android.util.AttributeSet
+import androidx.appcompat.widget.AppCompatTextView
 
-import androidx.appcompat.widget.AppCompatTextView;
+open class ObservedTextView : AppCompatTextView {
+    private var onWindowAttachListener: OnWindowAttachListener? = null
 
-public class ObservedTextView extends AppCompatTextView {
-    private OnWindowAttachListener mOnWindowAttachListener;
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
-    public ObservedTextView(Context context) {
-        super(context);
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onWindowAttachListener?.onAttachedToWindow()
     }
 
-    public ObservedTextView(Context context, AttributeSet attrs) {
-        super(context, attrs);
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        onWindowAttachListener?.onDetachedFromWindow()
     }
 
-    public ObservedTextView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
+    open fun setOnWindowAttachListener(listener: OnWindowAttachListener?) {
+        onWindowAttachListener = listener
     }
 
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-
-        if (mOnWindowAttachListener != null) {
-            mOnWindowAttachListener.onAttachedToWindow();
-        }
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-
-        if (mOnWindowAttachListener != null) {
-            mOnWindowAttachListener.onDetachedFromWindow();
-        }
-    }
-
-    public void setOnWindowAttachListener(OnWindowAttachListener onWindowAttachListener) {
-        mOnWindowAttachListener = onWindowAttachListener;
-    }
-
-    public interface OnWindowAttachListener {
-        void onAttachedToWindow();
-
-        void onDetachedFromWindow();
+    interface OnWindowAttachListener {
+        fun onAttachedToWindow()
+        fun onDetachedFromWindow()
     }
 }

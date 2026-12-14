@@ -14,225 +14,80 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import androidx.annotation.Nullable;
+import android.util.Log
+import java.io.PrintWriter
+import java.lang.reflect.Array as ReflectArray
+import java.lang.reflect.Modifier
 
-import java.io.PrintWriter;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+object ObjectUtils {
+    @JvmStatic
+    fun equal(a: Any?, b: Any?): Boolean = a == b
 
-public final class ObjectUtils {
-    private ObjectUtils() {
-    }
+    @JvmStatic
+    fun toString(value: Any?): String = value?.toString() ?: "null"
 
-    /**
-     * Returns true if two possibly-null objects are equal.
-     */
-    public static boolean equal(@Nullable Object a, @Nullable Object b) {
-        return Objects.equals(a, b);
-    }
-
-    /**
-     * Returns "null" for null or {@code o.toString()}.
-     */
-    public static String toString(Object o) {
-        return (o == null) ? "null" : o.toString();
-    }
-
-    private static void dumpObject(Object o, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(o.getClass().getName());
-        writer.write('\n');
-    }
-
-    private static void dumpBoolean(boolean z, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Boolean.toString(z));
-        writer.write('\n');
-    }
-
-    private static void dumpByte(byte b, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Byte.toString(b));
-        writer.write('\n');
-    }
-
-    private static void dumpChar(char c, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Character.toString(c));
-        writer.write('\n');
-    }
-
-    private static void dumpShort(short s, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Short.toString(s));
-        writer.write('\n');
-    }
-
-    private static void dumpInt(int i, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Integer.toString(i));
-        writer.write('\n');
-    }
-
-    private static void dumpLong(long j, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Long.toString(j));
-        writer.write('\n');
-    }
-
-    private static void dumpFloat(float f, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Float.toString(f));
-        writer.write('\n');
-    }
-
-    private static void dumpDouble(double d, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(Double.toString(d));
-        writer.write('\n');
-    }
-
-    private static void dumpArray(Object array, PrintWriter writer, String prefix, boolean skipFirstPrefix) {
-        if (skipFirstPrefix) {
-            dumpObject(array, writer, "");
-        } else {
-            dumpObject(array, writer, prefix);
-        }
-
-        String newPrefix = prefix + "    ";
-        writer.write(newPrefix);
-        writer.write('[');
-        writer.write('\n');
-
-        switch (array) {
-            case Object[] a -> {
-                for (Object o : a) {
-                    dump(o, writer, newPrefix, false);
+    @JvmStatic
+    @JvmOverloads
+    fun dump(value: Any?, writer: PrintWriter, prefix: String = "", skipFirstPrefix: Boolean = false) {
+        when {
+            value == null -> {
+                if (!skipFirstPrefix) writer.write(prefix)
+                writer.write("null\n")
+            }
+            value.javaClass.isArray || value is List<*> || value is Set<*> || value is Map<*, *> -> {
+                writeClass(value, writer, if (skipFirstPrefix) "" else prefix)
+                val childPrefix = "$prefix    "
+                writer.write("$childPrefix[\n")
+                when {
+                    value.javaClass.isArray -> {
+                        for (i in 0 until ReflectArray.getLength(value)) {
+                            dump(ReflectArray.get(value, i), writer, childPrefix)
+                        }
+                    }
+                    value is List<*> -> value.forEach { dump(it, writer, childPrefix) }
+                    value is Set<*> -> value.forEach { dump(it, writer, childPrefix) }
+                    value is Map<*, *> -> {
+                        for (key in value.keys) {
+                            writer.write(childPrefix)
+                            writer.write(key!!.toString())
+                            writer.write(": ")
+                            dump(value[key], writer, childPrefix, true)
+                        }
+                    }
                 }
+                writer.write("$childPrefix]\n")
             }
-            case boolean[] a -> {
-                for (boolean b : a) {
-                    dumpBoolean(b, writer, newPrefix);
-                }
+            value is Boolean || value is Byte || value is Char || value is Short || value is Int ||
+                value is Long || value is Float || value is Double || value is String -> {
+                if (!skipFirstPrefix) writer.write(prefix)
+                writer.write(value.toString())
+                writer.write('\n'.code)
             }
-            case byte[] a -> {
-                for (byte b : a) {
-                    dumpByte(b, writer, newPrefix);
-                }
-            }
-            case char[] a -> {
-                for (char c : a) {
-                    dumpChar(c, writer, newPrefix);
-                }
-            }
-            case short[] a -> {
-                for (short value : a) {
-                    dumpShort(value, writer, newPrefix);
-                }
-            }
-            case int[] a -> {
-                for (int j : a) {
-                    dumpInt(j, writer, newPrefix);
-                }
-            }
-            case long[] a -> {
-                for (long value : a) {
-                    dumpLong(value, writer, newPrefix);
-                }
-            }
-            case float[] a -> {
-                for (float v : a) {
-                    dumpFloat(v, writer, newPrefix);
-                }
-            }
-            case double[] a -> {
-                for (double v : a) {
-                    dumpDouble(v, writer, newPrefix);
-                }
-            }
-            case List<?> list -> {
-                for (Object o : list) {
-                    dump(o, writer, newPrefix);
-                }
-            }
-            case Set<?> set -> {
-                for (Object o : set) {
-                    dump(o, writer, newPrefix);
-                }
-            }
-            case Map<?, ?> map -> {
-                for (Object key : map.keySet()) {
-                    Object value = map.get(key);
-                    writer.write(newPrefix);
-                    writer.write(key.toString());
-                    writer.write(": ");
-                    dump(value, writer, newPrefix, true);
-                }
-            }
-            default -> throw new IllegalStateException(array + " is not array");
-        }
-
-        writer.write(newPrefix);
-        writer.write(']');
-        writer.write('\n');
-    }
-
-    public static void dump(Object o, PrintWriter writer) {
-        dump(o, writer, "", false);
-    }
-
-    public static void dump(Object o, PrintWriter writer, String prefix) {
-        dump(o, writer, prefix, false);
-    }
-
-    public static void dump(Object o, PrintWriter writer, String prefix, boolean skipFirstPrefix) {
-        if (o == null) {
-            if (!skipFirstPrefix) {
-                writer.write(prefix);
-            }
-            writer.write("null\n");
-        } else if (o.getClass().isArray() || o instanceof List || o instanceof Set || o instanceof Map) {
-            dumpArray(o, writer, prefix, skipFirstPrefix);
-        } else if (o.getClass().isPrimitive() || o instanceof Boolean ||
-                o instanceof Byte || o instanceof Character || o instanceof Short ||
-                o instanceof Integer || o instanceof Long || o instanceof Float ||
-                o instanceof Double || o instanceof String) {
-            if (!skipFirstPrefix) {
-                writer.write(prefix);
-            }
-            writer.write(o.toString());
-            writer.write('\n');
-        } else {
-            if (skipFirstPrefix) {
-                dumpObject(o, writer, "");
-            } else {
-                dumpObject(o, writer, prefix);
-            }
-
-            String newPrefix = prefix + "    ";
-            for (Field field : o.getClass().getDeclaredFields()) {
-                // Skip static filed
-                if (Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                field.setAccessible(true);
-                String name = field.getName();
-                try {
-                    Object value = field.get(o);
-                    writer.write(newPrefix);
-                    writer.write(name);
-                    writer.write(": ");
-                    dump(value, writer, newPrefix, true);
-                } catch (IllegalAccessException e) {
-                    // Ignore
+            else -> {
+                writeClass(value, writer, if (skipFirstPrefix) "" else prefix)
+                val childPrefix = "$prefix    "
+                for (field in value.javaClass.declaredFields) {
+                    if (Modifier.isStatic(field.modifiers)) continue
+                    field.isAccessible = true
+                    try {
+                        val fieldValue = field.get(value)
+                        writer.write(childPrefix)
+                        writer.write(field.name)
+                        writer.write(": ")
+                        dump(fieldValue, writer, childPrefix, true)
+                    } catch (e: IllegalAccessException) {
+                        Log.e("ObjectUtils", "Unable to inspect field ${field.name}", e)
+                    }
                 }
             }
         }
+    }
+
+    private fun writeClass(value: Any, writer: PrintWriter, prefix: String) {
+        writer.write(prefix)
+        writer.write(value.javaClass.name)
+        writer.write('\n'.code)
     }
 }

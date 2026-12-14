@@ -14,26 +14,23 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.anim;
+package com.hippo.glview.anim
 
-import com.hippo.yorozuya.MathUtils;
+import com.hippo.yorozuya.MathUtils
 
-public class FloatAnimation extends Animation {
-    private float mFrom;
-    private float mTo;
-    private float mCurrent;
+open class FloatAnimation : Animation() {
+    private var from = 0f
+    private var to = 0f
+    private var current = 0f
 
-    public void setRange(float from, float to) {
-        mFrom = from;
-        mTo = to;
+    open fun setRange(from: Float, to: Float) {
+        this.from = from
+        this.to = to
     }
 
-    @Override
-    protected void onCalculate(float progress) {
-        mCurrent = MathUtils.lerp(mFrom, mTo, progress);
+    override fun onCalculate(progress: Float) {
+        current = MathUtils.lerp(from, to, progress)
     }
 
-    public float get() {
-        return mCurrent;
-    }
+    open fun get(): Float = current
 }

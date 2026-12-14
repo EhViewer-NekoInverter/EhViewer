@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014 Hippo Seven
+ * Copyright (C) 2014 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,37 +14,28 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.Context;
-import android.graphics.Canvas;
-import android.util.AttributeSet;
-import android.view.View;
+import android.content.Context
+import android.graphics.Canvas
+import android.util.AttributeSet
+import android.view.View
 
-public class ColorView extends View {
-    private int mColor;
+open class ColorView : View {
+    private var color = 0
 
-    public ColorView(Context context) {
-        super(context);
-    }
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
-    public ColorView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-    }
-
-    public ColorView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
-    public void setColor(int color) {
-        if (mColor != color) {
-            mColor = color;
-            invalidate();
+    open fun setColor(color: Int) {
+        if (this.color != color) {
+            this.color = color
+            invalidate()
         }
     }
 
-    @Override
-    protected void onDraw(Canvas canvas) {
-        canvas.drawColor(mColor);
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(color)
     }
 }

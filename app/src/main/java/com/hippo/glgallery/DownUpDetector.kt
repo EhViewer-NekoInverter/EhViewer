@@ -14,51 +14,37 @@
  * limitations under the License.
  */
 
-package com.hippo.glgallery;
+package com.hippo.glgallery
 
-import android.view.MotionEvent;
+import android.view.MotionEvent
 
-class DownUpDetector {
-    private final DownUpListener mListener;
-    private boolean mStillDown;
+internal class DownUpDetector(private val listener: DownUpListener) {
+    private var stillDown = false
 
-    public DownUpDetector(DownUpListener listener) {
-        mListener = listener;
+    private fun setState(down: Boolean, event: MotionEvent) {
+        if (down == stillDown) return
+        stillDown = down
+        if (down) listener.onDown(event) else listener.onUp(event)
     }
 
-    private void setState(boolean down, MotionEvent e) {
-        if (down == mStillDown) return;
-        mStillDown = down;
-        if (down) {
-            mListener.onDown(e);
-        } else {
-            mListener.onUp(e);
-        }
-    }
-
-    public void onTouchEvent(MotionEvent ev) {
-        switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN -> setState(true, ev);
-            case MotionEvent.ACTION_POINTER_DOWN -> mListener.onPointerDown(ev);
-            case MotionEvent.ACTION_UP -> {
-                mListener.onPointerUp(ev);
-                setState(false, ev);
+    fun onTouchEvent(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> setState(true, event)
+            MotionEvent.ACTION_POINTER_DOWN -> listener.onPointerDown(event)
+            MotionEvent.ACTION_UP -> {
+                listener.onPointerUp(event)
+                setState(false, event)
             }
-            case MotionEvent.ACTION_CANCEL -> setState(false, ev);
+            MotionEvent.ACTION_CANCEL -> setState(false, event)
         }
     }
 
-    public boolean isDown() {
-        return mStillDown;
-    }
+    fun isDown(): Boolean = stillDown
 
-    public interface DownUpListener {
-        void onDown(MotionEvent e);
-
-        void onUp(MotionEvent e);
-
-        void onPointerDown(MotionEvent e);
-
-        void onPointerUp(MotionEvent e);
+    interface DownUpListener {
+        fun onDown(event: MotionEvent)
+        fun onUp(event: MotionEvent)
+        fun onPointerDown(event: MotionEvent)
+        fun onPointerUp(event: MotionEvent)
     }
 }

@@ -14,78 +14,44 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.annotation.SuppressLint;
-import android.content.Context;
-import android.text.Layout;
-import android.text.Spanned;
-import android.text.style.ClickableSpan;
-import android.util.AttributeSet;
-import android.view.MotionEvent;
+import android.annotation.SuppressLint
+import android.content.Context
+import android.text.Spanned
+import android.text.style.ClickableSpan
+import android.util.AttributeSet
+import android.view.MotionEvent
 
-import androidx.annotation.NonNull;
+open class LinkifyTextView : ObservedTextView {
+    private var currentSpan: ClickableSpan? = null
 
-public class LinkifyTextView extends ObservedTextView {
-    private ClickableSpan mCurrentSpan;
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
-    public LinkifyTextView(Context context) {
-        super(context);
-    }
+    open fun getCurrentSpan(): ClickableSpan? = currentSpan
 
-    public LinkifyTextView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-    }
-
-    public LinkifyTextView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
-    public ClickableSpan getCurrentSpan() {
-        return mCurrentSpan;
-    }
-
-    public void clearCurrentSpan() {
-        mCurrentSpan = null;
+    open fun clearCurrentSpan() {
+        currentSpan = null
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    @Override
-    public boolean onTouchEvent(@NonNull MotionEvent event) {
-        // Let the parent or grandparent of TextView to handles click aciton.
-        // Otherwise click effect like ripple will not work, and if touch area
-        // do not contain a url, the TextView will still get MotionEvent.
-        // onTouchEven must be called with MotionEvent.ACTION_DOWN for each touch
-        // action on it, so we analyze touched url here.
-        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            mCurrentSpan = null;
-
-            if (getText() instanceof Spanned) {
-                // Get this code from android.text.method.LinkMovementMethod.
-                // Work fine !
-                int x = (int) event.getX();
-                int y = (int) event.getY();
-
-                x -= getTotalPaddingLeft();
-                y -= getTotalPaddingTop();
-
-                x += getScrollX();
-                y += getScrollY();
-
-                Layout layout = getLayout();
-                if (null != layout) {
-                    int line = layout.getLineForVertical(y);
-                    int off = layout.getOffsetForHorizontal(line, x);
-
-                    ClickableSpan[] spans = ((Spanned) getText()).getSpans(off, off, ClickableSpan.class);
-
-                    if (spans.length > 0) {
-                        mCurrentSpan = spans[0];
-                    }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            currentSpan = null
+            if (text is Spanned) {
+                val x = event.x.toInt() - totalPaddingLeft + scrollX
+                val y = event.y.toInt() - totalPaddingTop + scrollY
+                val layout = layout
+                if (layout != null) {
+                    val line = layout.getLineForVertical(y)
+                    val offset = layout.getOffsetForHorizontal(line, x.toFloat())
+                    val spans = (text as Spanned).getSpans(offset, offset, ClickableSpan::class.java)
+                    if (spans.isNotEmpty()) currentSpan = spans[0]
                 }
             }
         }
-
-        return super.onTouchEvent(event);
+        return super.onTouchEvent(event)
     }
 }

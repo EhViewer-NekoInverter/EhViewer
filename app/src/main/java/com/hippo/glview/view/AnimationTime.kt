@@ -14,31 +14,25 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-import android.os.SystemClock;
+import android.os.SystemClock
 
-//
-// The animation time should ideally be the vsync time the frame will be
-// displayed, but that is an unknown time in the future. So we use the system
-// time just after eglSwapBuffers (when GLSurfaceView.onDrawFrame is called)
-// as a approximation.
-//
-public class AnimationTime {
-    private static volatile long sTime;
+object AnimationTime {
+    @Volatile
+    private var time = 0L
 
-    // Sets current time as the animation time.
-    public static void update() {
-        sTime = SystemClock.uptimeMillis();
+    @JvmStatic
+    fun update() {
+        time = SystemClock.uptimeMillis()
     }
 
-    // Returns the animation time.
-    public static long get() {
-        return sTime;
-    }
+    @JvmStatic
+    fun get(): Long = time
 
-    public static long startTime() {
-        sTime = SystemClock.uptimeMillis();
-        return sTime;
+    @JvmStatic
+    fun startTime(): Long {
+        time = SystemClock.uptimeMillis()
+        return time
     }
 }

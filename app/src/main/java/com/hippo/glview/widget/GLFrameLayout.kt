@@ -14,93 +14,65 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.widget;
+package com.hippo.glview.widget
 
-import com.hippo.glview.view.GLView;
-import com.hippo.glview.view.Gravity;
+import com.hippo.glview.view.GLView
+import com.hippo.glview.view.Gravity
+import kotlin.math.max
 
-public class GLFrameLayout extends GLView {
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        int maxWidth = 0;
-        int maxHeight = 0;
-        for (int i = 0, n = getComponentCount(); i < n; i++) {
-            GLView component = getComponent(i);
-            if (component.getVisibility() == GONE) {
-                continue;
-            }
-            measureComponent(component, widthSpec, heightSpec);
-            maxWidth = Math.max(maxWidth, component.getMeasuredWidth());
-            maxHeight = Math.max(maxHeight, component.getMeasuredHeight());
+open class GLFrameLayout : GLView() {
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        var maxWidth = 0
+        var maxHeight = 0
+        for (i in 0 until getComponentCount()) {
+            val component = getComponent(i)
+            if (component.getVisibility() == GONE) continue
+            measureComponent(component, widthSpec, heightSpec)
+            maxWidth = max(maxWidth, component.getMeasuredWidth())
+            maxHeight = max(maxHeight, component.getMeasuredHeight())
         }
 
-        // Consider min
-        maxWidth = Math.max(maxWidth, getSuggestedMinimumWidth());
-        maxHeight = Math.max(maxHeight, getSuggestedMinimumHeight());
-
-        // The final
-        maxWidth = getDefaultSize(maxWidth, widthSpec);
-        maxHeight = getDefaultSize(maxHeight, heightSpec);
-
-        setMeasuredSize(maxWidth, maxHeight);
+        maxWidth = getDefaultSize(max(maxWidth, getSuggestedMinimumWidth()), widthSpec)
+        maxHeight = getDefaultSize(max(maxHeight, getSuggestedMinimumHeight()), heightSpec)
+        setMeasuredSize(maxWidth, maxHeight)
 
         if (MeasureSpec.getSize(widthSpec) != MeasureSpec.EXACTLY ||
-                MeasureSpec.getSize(heightSpec) != MeasureSpec.EXACTLY) {
-            // Measure again
-            measureAllComponents(this, MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.EXACTLY));
+            MeasureSpec.getSize(heightSpec) != MeasureSpec.EXACTLY
+        ) {
+            measureAllComponents(
+                this,
+                MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.EXACTLY),
+            )
         }
     }
 
-    @Override
-    protected void onLayout(boolean changeSize, int left, int top, int right, int bottom) {
-        int width = getWidth();
-        int height = getHeight();
-
-        for (int i = 0, n = getComponentCount(); i < n; i++) {
-            GLView component = getComponent(i);
-            if (component.getVisibility() == GONE) {
-                continue;
+    override fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val width = getWidth()
+        val height = getHeight()
+        for (i in 0 until getComponentCount()) {
+            val component = getComponent(i)
+            if (component.getVisibility() == GONE) continue
+            val measureWidth = component.getMeasuredWidth()
+            val measureHeight = component.getMeasuredHeight()
+            val gravity = (component.getLayoutParams() as GravityLayoutParams).gravity
+            val componentLeft = when {
+                Gravity.centerHorizontal(gravity) -> width / 2 - measureWidth / 2
+                Gravity.right(gravity) -> width - measureWidth
+                else -> 0
             }
-            int measureWidth = component.getMeasuredWidth();
-            int measureHeight = component.getMeasuredHeight();
-            int componentLeft;
-            int componentTop;
-
-            GravityLayoutParams lp = (GravityLayoutParams) component.getLayoutParams();
-            int gravity = lp.gravity;
-            if (Gravity.centerHorizontal(gravity)) {
-                componentLeft = (width / 2) - (measureWidth / 2);
-            } else if (Gravity.right(gravity)) {
-                componentLeft = width - measureWidth;
-            } else {
-                componentLeft = 0;
+            val componentTop = when {
+                Gravity.centerVertical(gravity) -> height / 2 - measureHeight / 2
+                Gravity.bottom(gravity) -> height - measureHeight
+                else -> 0
             }
-            if (Gravity.centerVertical(gravity)) {
-                componentTop = (height / 2) - (measureHeight / 2);
-            } else if (Gravity.bottom(gravity)) {
-                componentTop = height - measureHeight;
-            } else {
-                componentTop = 0;
-            }
-
-            component.layout(componentLeft, componentTop,
-                    componentLeft + measureWidth, componentTop + measureHeight);
+            component.layout(componentLeft, componentTop, componentLeft + measureWidth, componentTop + measureHeight)
         }
     }
 
-    @Override
-    protected boolean checkLayoutParams(GLView.LayoutParams p) {
-        return p instanceof GravityLayoutParams;
-    }
+    override fun checkLayoutParams(p: LayoutParams?): Boolean = p is GravityLayoutParams
 
-    @Override
-    protected LayoutParams generateDefaultLayoutParams() {
-        return new GravityLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-    }
+    override fun generateDefaultLayoutParams(): LayoutParams = GravityLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
 
-    @Override
-    protected LayoutParams generateLayoutParams(GLView.LayoutParams p) {
-        return p == null ? generateDefaultLayoutParams() : new GravityLayoutParams(p);
-    }
+    override fun generateLayoutParams(p: LayoutParams?): LayoutParams = if (p == null) generateDefaultLayoutParams() else GravityLayoutParams(p)
 }

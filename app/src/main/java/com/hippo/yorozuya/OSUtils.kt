@@ -14,76 +14,53 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.os.Looper;
-import android.util.Log;
+import android.os.Looper
+import android.util.Log
+import java.io.BufferedReader
+import java.io.FileReader
+import java.io.IOException
+import java.util.regex.Pattern
 
-import java.io.BufferedReader;
-import java.io.FileReader;
-import java.io.IOException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+object OSUtils {
+    private val memInfoPattern = Pattern.compile("^([a-zA-Z]*):[ \t]*([0-9]*)[ \t]kB")
+    private var totalMem = Long.MIN_VALUE
 
-public final class OSUtils {
-    private static final String PROCFS_MEMFILE = "/proc/meminfo";
-    private static final Pattern PROCFS_MEMFILE_FORMAT =
-            Pattern.compile("^([a-zA-Z]*):[ \t]*([0-9]*)[ \t]kB");
-    private static final String MEMTOTAL_STRING = "MemTotal";
-    private static long sTotalMem = Long.MIN_VALUE;
-
-    private OSUtils() {
+    @JvmStatic
+    fun checkMainLoop() {
+        if (Looper.myLooper() != Looper.getMainLooper()) throw IllegalStateException("It is in not main loop!")
     }
 
-    public static void checkMainLoop() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            throw new IllegalStateException("It is in not main loop!");
-        }
-    }
+    @JvmStatic
+    fun getAppAllocatedMemory(): Long = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
 
-    /**
-     * Get application allocated memory size
-     */
-    public static long getAppAllocatedMemory() {
-        return Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
-    }
+    @JvmStatic
+    fun getAppMaxMemory(): Long = Runtime.getRuntime().maxMemory()
 
-    /**
-     * Get application max memory size
-     */
-    public static long getAppMaxMemory() {
-        return Runtime.getRuntime().maxMemory();
-    }
-
-    /**
-     * Get device RAM size
-     */
-    public static long getTotalMemory() {
-        if (sTotalMem == Long.MIN_VALUE) {
-            BufferedReader reader = null;
+    @JvmStatic
+    fun getTotalMemory(): Long {
+        if (totalMem == Long.MIN_VALUE) {
+            var reader: BufferedReader? = null
             try {
-                reader = new BufferedReader(new FileReader(PROCFS_MEMFILE), 64);
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    Matcher matcher = PROCFS_MEMFILE_FORMAT.matcher(line);
-                    if (matcher.find() && MEMTOTAL_STRING.equals(matcher.group(1))) {
-                        long mem = NumberUtils.parseLongSafely(matcher.group(2), -1L);
-                        if (mem != -1L) {
-                            mem *= 1024;
-                        }
-                        sTotalMem = mem;
-                        break;
+                reader = BufferedReader(FileReader("/proc/meminfo"), 64)
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val matcher = memInfoPattern.matcher(line)
+                    if (matcher.find() && matcher.group(1) == "MemTotal") {
+                        var mem = NumberUtils.parseLongSafely(matcher.group(2), -1L)
+                        if (mem != -1L) mem *= 1024
+                        totalMem = mem
+                        break
                     }
                 }
-            } catch (IOException e) {
-                Log.e("OSUtils", "Error getting total memory", e);
+            } catch (e: IOException) {
+                Log.e("OSUtils", "Error getting total memory", e)
             } finally {
-                IOUtils.closeQuietly(reader);
+                IOUtils.closeQuietly(reader)
             }
-            if (sTotalMem == Long.MIN_VALUE) {
-                sTotalMem = -1L;
-            }
+            if (totalMem == Long.MIN_VALUE) totalMem = -1L
         }
-        return sTotalMem;
+        return totalMem
     }
 }
