@@ -14,101 +14,69 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.content.Context;
-import android.content.res.Resources;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
-import android.util.AttributeSet;
-import android.view.View;
+import android.content.Context
+import android.graphics.Canvas
+import android.util.AttributeSet
+import android.view.View
+import androidx.core.content.ContextCompat
+import com.hippo.ehviewer.R
+import com.hippo.yorozuya.MathUtils
+import kotlin.math.ceil
 
-import androidx.core.content.ContextCompat;
+class SimpleRatingView : View {
+    private val starDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_x16)!!
+    private val starHalfDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_half_x16)!!
+    private val starOutlineDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_outline_x16)!!
+    private val ratingSize = resources.getDimensionPixelOffset(R.dimen.rating_size)
+    private val ratingInterval = resources.getDimensionPixelOffset(R.dimen.rating_interval)
+    private var ratingInt = 0
 
-import com.hippo.ehviewer.R;
-import com.hippo.yorozuya.MathUtils;
-
-/**
- * 5 stars, from 0 to 10
- */
-public class SimpleRatingView extends View {
-    private Drawable mStarDrawable;
-    private Drawable mStarHalfDrawable;
-    private Drawable mStarOutlineDrawable;
-    private int mRatingSize;
-    private int mRatingInterval;
-
-    private float mRating;
-    private int mRatingInt;
-
-    public SimpleRatingView(Context context) {
-        super(context);
-        init(context);
-    }
-
-    public SimpleRatingView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context);
-    }
-
-    public SimpleRatingView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init(context);
-    }
-
-    private void init(Context context) {
-        Resources resources = context.getResources();
-        mStarDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_x16);
-        mStarHalfDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_half_x16);
-        mStarOutlineDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_outline_x16);
-        mRatingSize = resources.getDimensionPixelOffset(R.dimen.rating_size);
-        mRatingInterval = resources.getDimensionPixelOffset(R.dimen.rating_interval);
-
-        mStarDrawable.setBounds(0, 0, mRatingSize, mRatingSize);
-        mStarHalfDrawable.setBounds(0, 0, mRatingSize, mRatingSize);
-        mStarOutlineDrawable.setBounds(0, 0, mRatingSize, mRatingSize);
-    }
-
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(mRatingSize * 5 + mRatingInterval * 4, mRatingSize);
-    }
-
-    @Override
-    protected void onDraw(Canvas canvas) {
-        int ratingInt = mRatingInt;
-        int step = mRatingSize + mRatingInterval;
-        int numStar = ratingInt / 2;
-        int numStarHalf = ratingInt % 2;
-        int saved = canvas.save();
-        while (numStar-- > 0) {
-            mStarDrawable.draw(canvas);
-            canvas.translate(step, 0);
-        }
-        if (numStarHalf == 1) {
-            mStarHalfDrawable.draw(canvas);
-            canvas.translate(step, 0);
-        }
-        int numOutline = 5 - numStar - numStarHalf;
-        while (numOutline-- > 0) {
-            mStarOutlineDrawable.draw(canvas);
-            canvas.translate(step, 0);
-        }
-        canvas.restoreToCount(saved);
-    }
-
-    public float getRating() {
-        return mRating;
-    }
-
-    public void setRating(float rating) {
-        if (mRating != rating) {
-            mRating = rating;
-            int ratingInt = MathUtils.clamp((int) Math.ceil(rating * 2), 0, 10);
-            if (mRatingInt != ratingInt) {
-                mRatingInt = ratingInt;
-                invalidate();
+    var rating = 0f
+        set(value) {
+            if (field != value) {
+                field = value
+                val newRatingInt = MathUtils.clamp(ceil((value * 2).toDouble()).toInt(), 0, 10)
+                if (ratingInt != newRatingInt) {
+                    ratingInt = newRatingInt
+                    invalidate()
+                }
             }
         }
+
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
+
+    init {
+        starDrawable.setBounds(0, 0, ratingSize, ratingSize)
+        starHalfDrawable.setBounds(0, 0, ratingSize, ratingSize)
+        starOutlineDrawable.setBounds(0, 0, ratingSize, ratingSize)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(ratingSize * 5 + ratingInterval * 4, ratingSize)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val step = ratingSize + ratingInterval
+        var numStar = ratingInt / 2
+        val numStarHalf = ratingInt % 2
+        val saved = canvas.save()
+        while (numStar-- > 0) {
+            starDrawable.draw(canvas)
+            canvas.translate(step.toFloat(), 0f)
+        }
+        if (numStarHalf == 1) {
+            starHalfDrawable.draw(canvas)
+            canvas.translate(step.toFloat(), 0f)
+        }
+        var numOutline = 5 - numStar - numStarHalf
+        while (numOutline-- > 0) {
+            starOutlineDrawable.draw(canvas)
+            canvas.translate(step.toFloat(), 0f)
+        }
+        canvas.restoreToCount(saved)
     }
 }

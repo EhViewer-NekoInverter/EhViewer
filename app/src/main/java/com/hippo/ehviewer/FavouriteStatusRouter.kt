@@ -14,60 +14,46 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer;
+package com.hippo.ehviewer
 
-import android.annotation.SuppressLint;
+import android.annotation.SuppressLint
+import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.yorozuya.IntIdGenerator
 
-import com.hippo.ehviewer.client.data.GalleryInfo;
-import com.hippo.yorozuya.IntIdGenerator;
+open class FavouriteStatusRouter {
+    private val idGenerator = IntIdGenerator(Settings.getInt(KEY_DATA_MAP_NEXT_ID, 0))
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-public class FavouriteStatusRouter {
-    private static final String KEY_DATA_MAP_NEXT_ID = "data_map_next_id";
-
-    private final IntIdGenerator idGenerator = new IntIdGenerator(Settings.getInt(KEY_DATA_MAP_NEXT_ID, 0));
     @SuppressLint("UseSparseArrays")
-    private final HashMap<Integer, Map<Long, GalleryInfo>> maps = new HashMap<>();
+    private val maps = HashMap<Int, MutableMap<Long, GalleryInfo>>()
+    private val listeners = ArrayList<Listener>()
 
-    private final List<Listener> listeners = new ArrayList<>();
-
-    public int saveDataMap(Map<Long, GalleryInfo> map) {
-        int id = idGenerator.nextId();
-        maps.put(id, map);
-        Settings.putInt(KEY_DATA_MAP_NEXT_ID, idGenerator.nextId());
-        return id;
+    open fun saveDataMap(map: MutableMap<Long, GalleryInfo>): Int {
+        val id = idGenerator.nextId()
+        maps[id] = map
+        Settings.putInt(KEY_DATA_MAP_NEXT_ID, idGenerator.nextId())
+        return id
     }
 
-    public Map<Long, GalleryInfo> restoreDataMap(int id) {
-        return maps.remove(id);
+    open fun restoreDataMap(id: Int): MutableMap<Long, GalleryInfo>? = maps.remove(id)
+
+    open fun modifyFavourites(gid: Long, slot: Int) {
+        for (map in maps.values) map[gid]?.favoriteSlot = slot
+        for (listener in listeners) listener.onModifyFavourites(gid, slot)
     }
 
-    public void modifyFavourites(long gid, int slot) {
-        for (Map<Long, GalleryInfo> map : maps.values()) {
-            GalleryInfo info = map.get(gid);
-            if (info != null) {
-                info.setFavoriteSlot(slot);
-            }
-        }
-
-        for (Listener listener : listeners) {
-            listener.onModifyFavourites(gid, slot);
-        }
+    open fun addListener(listener: Listener) {
+        listeners.add(listener)
     }
 
-    public void addListener(Listener listener) {
-        listeners.add(listener);
+    open fun removeListener(listener: Listener) {
+        listeners.remove(listener)
     }
 
-    public void removeListener(Listener listener) {
-        listeners.remove(listener);
+    fun interface Listener {
+        fun onModifyFavourites(gid: Long, slot: Int)
     }
 
-    public interface Listener {
-        void onModifyFavourites(long gid, int slot);
+    companion object {
+        private const val KEY_DATA_MAP_NEXT_ID = "data_map_next_id"
     }
 }

@@ -16,82 +16,66 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-import androidx.annotation.IntDef;
+import androidx.annotation.IntDef
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
+object Gravity {
+    const val NO_GRAVITY = 0x0000
+    const val LEFT = 0x0001
+    const val TOP = 0x0002
+    const val RIGHT = 0x0004
+    const val BOTTOM = 0x0008
+    const val CENTER_HORIZONTAL = 0x0005
+    const val HORIZONTAL_MASK = CENTER_HORIZONTAL
+    const val CENTER_VERTICAL = 0x000a
+    const val CENTER = 0x000f
+    const val VERTICAL_MASK = CENTER_VERTICAL
+    const val POSITION_BEGIN = 0
+    const val POSITION_CENTER = 1
+    const val POSITION_FINISH = 2
+    const val HORIZONTAL = 0
+    const val VERTICAL = 1
 
-public class Gravity {
-    public static final int NO_GRAVITY = 0x0000;
-    public static final int LEFT = 0x0001;
-    public static final int TOP = 0x0002;
-    public static final int RIGHT = 0x0004;
-    public static final int BOTTOM = 0x0008;
-    public static final int CENTER_HORIZONTAL = LEFT | RIGHT;
-    public static final int HORIZONTAL_MASK = CENTER_HORIZONTAL;
-    public static final int CENTER_VERTICAL = TOP | BOTTOM;
-    public static final int CENTER = CENTER_VERTICAL | CENTER_HORIZONTAL;
-    public static final int VERTICAL_MASK = CENTER_VERTICAL;
-    public static final int POSITION_BEGIN = 0;
-    public static final int POSITION_CENTER = 1;
-    public static final int POSITION_FINISH = 2;
-    public static final int HORIZONTAL = 0;
-    public static final int VERTICAL = 1;
+    @JvmStatic
+    fun centerHorizontal(gravity: Int): Boolean = gravity and HORIZONTAL_MASK == CENTER_HORIZONTAL
 
-    public static boolean centerHorizontal(int gravity) {
-        return (gravity & HORIZONTAL_MASK) == CENTER_HORIZONTAL;
-    }
+    @JvmStatic
+    fun right(gravity: Int): Boolean = gravity and HORIZONTAL_MASK == RIGHT
 
-    public static boolean right(int gravity) {
-        return (gravity & HORIZONTAL_MASK) == RIGHT;
-    }
+    @JvmStatic
+    fun left(gravity: Int): Boolean = gravity and HORIZONTAL_MASK == LEFT
 
-    public static boolean left(int gravity) {
-        return (gravity & HORIZONTAL_MASK) == LEFT;
-    }
+    @JvmStatic
+    fun centerVertical(gravity: Int): Boolean = gravity and VERTICAL_MASK == CENTER_VERTICAL
 
-    public static boolean centerVertical(int gravity) {
-        return (gravity & VERTICAL_MASK) == CENTER_VERTICAL;
-    }
+    @JvmStatic
+    fun top(gravity: Int): Boolean = gravity and VERTICAL_MASK == TOP
 
-    public static boolean top(int gravity) {
-        return (gravity & VERTICAL_MASK) == TOP;
-    }
+    @JvmStatic
+    fun bottom(gravity: Int): Boolean = gravity and VERTICAL_MASK == BOTTOM
 
-    public static boolean bottom(int gravity) {
-        return (gravity & VERTICAL_MASK) == BOTTOM;
-    }
-
-    public static @PositionMode
-    int getPosition(int gravity, @DirectionMode int direction) {
-        if (direction == HORIZONTAL) {
-            if (right(gravity)) {
-                return POSITION_FINISH;
-            } else if (centerHorizontal(gravity)) {
-                return POSITION_CENTER;
-            } else {
-                return POSITION_BEGIN;
-            }
-        } else {
-            if (bottom(gravity)) {
-                return POSITION_FINISH;
-            } else if (centerVertical(gravity)) {
-                return POSITION_CENTER;
-            } else {
-                return POSITION_BEGIN;
-            }
+    @JvmStatic
+    @PositionMode
+    fun getPosition(gravity: Int, @DirectionMode direction: Int): Int = if (direction == HORIZONTAL) {
+        when {
+            right(gravity) -> POSITION_FINISH
+            centerHorizontal(gravity) -> POSITION_CENTER
+            else -> POSITION_BEGIN
+        }
+    } else {
+        when {
+            bottom(gravity) -> POSITION_FINISH
+            centerVertical(gravity) -> POSITION_CENTER
+            else -> POSITION_BEGIN
         }
     }
 
-    @IntDef({POSITION_BEGIN, POSITION_CENTER, POSITION_FINISH})
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface PositionMode {
-    }
+    @IntDef(POSITION_BEGIN, POSITION_CENTER, POSITION_FINISH)
+    @Retention(AnnotationRetention.SOURCE)
+    annotation class PositionMode
 
-    @IntDef({HORIZONTAL, VERTICAL})
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface DirectionMode {
-    }
+    @IntDef(HORIZONTAL, VERTICAL)
+    @Retention(AnnotationRetention.SOURCE)
+    annotation class DirectionMode
 }

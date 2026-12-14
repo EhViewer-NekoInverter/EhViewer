@@ -38,7 +38,7 @@ abstract class GalleryProvider {
         } else {
             (OSUtils.getAppMaxMemory() / 3 * 2).toInt()
         },
-        sizeOf = { _, v -> v.width * v.height * if (v.animated) 20 else 4 },
+        sizeOf = { _, v -> v.width * v.height * if (v.animated!!) 20 else 4 },
         onEntryRemoved = { _, _, o, _ -> o.release() },
     )
     private val mPreloads = MathUtils.clamp(Settings.preloadImage, 0, 100)

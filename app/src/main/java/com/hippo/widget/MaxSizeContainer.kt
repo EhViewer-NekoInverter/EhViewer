@@ -14,82 +14,65 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.Context;
-import android.content.res.TypedArray;
-import android.util.AttributeSet;
-import android.view.View;
-import android.view.ViewGroup;
+import android.content.Context
+import android.util.AttributeSet
+import android.view.View
+import android.view.ViewGroup
+import com.hippo.ehviewer.R
+import com.hippo.yorozuya.AssertUtils
 
-import com.hippo.ehviewer.R;
-import com.hippo.yorozuya.AssertUtils;
+open class MaxSizeContainer : ViewGroup {
+    private var maxWidth = 0
+    private var maxHeight = 0
 
-public class MaxSizeContainer extends ViewGroup {
-    private int mMaxWidth;
-    private int mMaxHeight;
-
-    public MaxSizeContainer(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context, attrs);
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
+        init(context, attrs)
     }
 
-    public MaxSizeContainer(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init(context, attrs);
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+        init(context, attrs)
     }
 
-    private void init(Context context, AttributeSet attrs) {
-        //noinspection resource
-        TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.MaxSizeContainer);
+    private fun init(context: Context, attrs: AttributeSet?) {
+        val attributes = context.obtainStyledAttributes(attrs, R.styleable.MaxSizeContainer)
         try {
-            mMaxWidth = a.getDimensionPixelOffset(R.styleable.MaxSizeContainer_maxWidth, -1);
-            mMaxHeight = a.getDimensionPixelOffset(R.styleable.MaxSizeContainer_maxHeight, -1);
+            maxWidth = attributes.getDimensionPixelOffset(R.styleable.MaxSizeContainer_maxWidth, -1)
+            maxHeight = attributes.getDimensionPixelOffset(R.styleable.MaxSizeContainer_maxHeight, -1)
         } finally {
-            a.recycle();
+            attributes.recycle()
         }
     }
 
-    private int getMeasureSpec(int measureSpec, int max) {
-        if (max < 0) {
-            return measureSpec;
-        }
-
-        int size = MeasureSpec.getSize(measureSpec);
-        int mode = MeasureSpec.getMode(measureSpec);
-
-        switch (mode) {
-            case MeasureSpec.AT_MOST -> size = Math.min(size, max);
-            case MeasureSpec.UNSPECIFIED -> {
-                size = max;
-                mode = MeasureSpec.AT_MOST;
+    private fun getMeasureSpec(measureSpec: Int, max: Int): Int {
+        if (max < 0) return measureSpec
+        var size = MeasureSpec.getSize(measureSpec)
+        var mode = MeasureSpec.getMode(measureSpec)
+        when (mode) {
+            MeasureSpec.AT_MOST -> size = Math.min(size, max)
+            MeasureSpec.UNSPECIFIED -> {
+                size = max
+                mode = MeasureSpec.AT_MOST
             }
-            case MeasureSpec.EXACTLY -> {}
         }
-        return MeasureSpec.makeMeasureSpec(size, mode);
+        return MeasureSpec.makeMeasureSpec(size, mode)
     }
 
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        AssertUtils.assertEquals("getChildCount() must be 1", 1, getChildCount());
-
-        View child = getChildAt(0);
-        if (child.getVisibility() != GONE) {
-            child.measure(getMeasureSpec(widthMeasureSpec, mMaxWidth),
-                    getMeasureSpec(heightMeasureSpec, mMaxHeight));
-            setMeasuredDimension(child.getMeasuredWidth(), child.getMeasuredHeight());
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        AssertUtils.assertEquals("getChildCount() must be 1", 1, childCount)
+        val child = getChildAt(0)
+        if (child.visibility != View.GONE) {
+            child.measure(getMeasureSpec(widthMeasureSpec, maxWidth), getMeasureSpec(heightMeasureSpec, maxHeight))
+            setMeasuredDimension(child.measuredWidth, child.measuredHeight)
         } else {
-            setMeasuredDimension(0, 0);
+            setMeasuredDimension(0, 0)
         }
     }
 
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        AssertUtils.assertEquals("getChildCount() must be 1", 1, getChildCount());
-
-        View child = getChildAt(0);
-        if (child.getVisibility() != GONE) {
-            child.layout(0, 0, r - l, b - t);
-        }
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        AssertUtils.assertEquals("getChildCount() must be 1", 1, childCount)
+        val child = getChildAt(0)
+        if (child.visibility != View.GONE) child.layout(0, 0, right - left, bottom - top)
     }
 }

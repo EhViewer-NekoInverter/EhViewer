@@ -156,7 +156,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         mJobMap[index]?.cancel()
     }
 
-    override fun getImageFilename(index: Int): String = FileUtils.getNameFromFilename(getImageFilenameWithExtension(index))
+    override fun getImageFilename(index: Int): String = FileUtils.getNameFromFilename(getImageFilenameWithExtension(index))!!
 
     override fun getImageFilenameWithExtension(index: Int): String = FileUtils.sanitizeFilename(getFilename(index))
 

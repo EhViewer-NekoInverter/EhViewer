@@ -14,997 +14,665 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import android.graphics.Bitmap;
-import android.graphics.Color;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.opengl.GLES20;
-import android.opengl.GLUtils;
-import android.opengl.Matrix;
-import android.util.Log;
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.RectF
+import android.opengl.GLES20 as G
+import android.opengl.GLUtils
+import android.opengl.Matrix
+import android.util.Log
+import com.hippo.glview.glrenderer.GLCanvas.Companion.SAVE_FLAG_ALL
+import com.hippo.glview.glrenderer.GLCanvas.Companion.SAVE_FLAG_ALPHA
+import com.hippo.glview.glrenderer.GLCanvas.Companion.SAVE_FLAG_MATRIX
+import com.hippo.yorozuya.MathUtils
+import com.hippo.yorozuya.collect.IntList
+import java.nio.Buffer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.Locale
 
-import com.hippo.yorozuya.MathUtils;
-import com.hippo.yorozuya.collect.IntList;
+open class GLES20Canvas : GLCanvas {
+    private val saveFlags = IntList()
+    private val projectionMatrix = FloatArray(MATRIX_SIZE)
+    private val drawProgram: Int
+    private val textureProgram: Int
+    private val meshProgram: Int
+    private val boxCoordinates: Int
+    private val unboundTextures = IntList()
+    private val deleteBuffers = IntList()
+    private val frameBuffer = IntArray(1)
+    private val targetTextures = ArrayList<RawTexture?>()
+    private val tempMatrix = FloatArray(32)
+    private val tempColor = FloatArray(4)
+    private val tempSourceRect = RectF()
+    private val tempTargetRect = RectF()
+    private val tempTextureMatrix = FloatArray(MATRIX_SIZE)
+    private val tempIntArray = IntArray(1)
+    private val drawParameters = arrayOf(
+        AttributeShaderParameter(POSITION_ATTRIBUTE),
+        UniformShaderParameter(MATRIX_UNIFORM),
+        UniformShaderParameter(COLOR_UNIFORM),
+    )
+    private val textureParameters = arrayOf(
+        AttributeShaderParameter(POSITION_ATTRIBUTE),
+        UniformShaderParameter(MATRIX_UNIFORM),
+        UniformShaderParameter(TEXTURE_MATRIX_UNIFORM),
+        UniformShaderParameter(TEXTURE_SAMPLER_UNIFORM),
+        UniformShaderParameter(ALPHA_UNIFORM),
+    )
+    private val meshParameters = arrayOf(
+        AttributeShaderParameter(POSITION_ATTRIBUTE),
+        UniformShaderParameter(MATRIX_UNIFORM),
+        AttributeShaderParameter(TEXTURE_COORD_ATTRIBUTE),
+        UniformShaderParameter(TEXTURE_SAMPLER_UNIFORM),
+        UniformShaderParameter(ALPHA_UNIFORM),
+    )
+    private var matrices = FloatArray(INITIAL_RESTORE_STATE_SIZE * MATRIX_SIZE)
+    private var alphas = FloatArray(INITIAL_RESTORE_STATE_SIZE)
+    private var currentAlphaIndex = 0
+    private var currentMatrixIndex = 0
+    private var width = 0
+    private var height = 0
+    private var screenWidth = 0
+    private var screenHeight = 0
+    private var countDrawMesh = 0
+    private var countTextureRect = 0
+    private var countFillRect = 0
+    private var countDrawLine = 0
 
-import java.nio.Buffer;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.FloatBuffer;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Locale;
-
-public class GLES20Canvas implements GLCanvas {
-    // ************** Constants **********************
-    private static final String TAG = GLES20Canvas.class.getSimpleName();
-    private static final int FLOAT_SIZE = Float.SIZE / Byte.SIZE;
-    private static final float OPAQUE_ALPHA = 0.95f;
-
-    private static final int COORDS_PER_VERTEX = 2;
-    private static final int VERTEX_STRIDE = COORDS_PER_VERTEX * FLOAT_SIZE;
-
-    private static final int COUNT_FILL_VERTEX = 4;
-    private static final int COUNT_LINE_VERTEX = 2;
-    private static final int COUNT_RECT_VERTEX = 4;
-    private static final int COUNT_CIRCLE_VERTEX = 120; // multiple of 4
-    private static final int OFFSET_FILL_RECT = 0;
-    private static final int OFFSET_DRAW_LINE = OFFSET_FILL_RECT + COUNT_FILL_VERTEX;
-    private static final int OFFSET_DRAW_RECT = OFFSET_DRAW_LINE + COUNT_LINE_VERTEX;
-    private static final int OFFSET_FILL_CIRCLE = OFFSET_DRAW_RECT + COUNT_RECT_VERTEX;
-    private static final int OFFSET_DRAW_CIRCLE = OFFSET_FILL_CIRCLE + 1;
-    private static final int OFFSET_LAST = OFFSET_DRAW_CIRCLE + COUNT_CIRCLE_VERTEX + 1;
-
-    private static final float[] BOX_COORDINATES = new float[OFFSET_LAST * 2];
-    private static final float[] BOUNDS_COORDINATES = {
-            0, 0, 0, 1,
-            1, 1, 0, 1,
-    };
-    private static final String POSITION_ATTRIBUTE = "aPosition";
-    private static final String COLOR_UNIFORM = "uColor";
-    private static final String MATRIX_UNIFORM = "uMatrix";
-    private static final String TEXTURE_MATRIX_UNIFORM = "uTextureMatrix";
-    private static final String TEXTURE_SAMPLER_UNIFORM = "uTextureSampler";
-    private static final String ALPHA_UNIFORM = "uAlpha";
-    private static final String TEXTURE_COORD_ATTRIBUTE = "aTextureCoordinate";
-    private static final String DRAW_VERTEX_SHADER = "uniform mat4 " + MATRIX_UNIFORM + ";\n"
-            + "attribute vec2 " + POSITION_ATTRIBUTE + ";\n"
-            + "void main() {\n"
-            + "  vec4 pos = vec4(" + POSITION_ATTRIBUTE + ", 0.0, 1.0);\n"
-            + "  gl_Position = " + MATRIX_UNIFORM + " * pos;\n"
-            + "}\n";
-    private static final String DRAW_FRAGMENT_SHADER = "precision mediump float;\n"
-            + "uniform vec4 " + COLOR_UNIFORM + ";\n"
-            + "void main() {\n"
-            + "  gl_FragColor = " + COLOR_UNIFORM + ";\n"
-            + "}\n";
-    private static final String TEXTURE_VERTEX_SHADER = "uniform mat4 " + MATRIX_UNIFORM + ";\n"
-            + "uniform mat4 " + TEXTURE_MATRIX_UNIFORM + ";\n"
-            + "attribute vec2 " + POSITION_ATTRIBUTE + ";\n"
-            + "varying vec2 vTextureCoord;\n"
-            + "void main() {\n"
-            + "  vec4 pos = vec4(" + POSITION_ATTRIBUTE + ", 0.0, 1.0);\n"
-            + "  gl_Position = " + MATRIX_UNIFORM + " * pos;\n"
-            + "  vTextureCoord = (" + TEXTURE_MATRIX_UNIFORM + " * pos).xy;\n"
-            + "}\n";
-    private static final String MESH_VERTEX_SHADER = "uniform mat4 " + MATRIX_UNIFORM + ";\n"
-            + "attribute vec2 " + POSITION_ATTRIBUTE + ";\n"
-            + "attribute vec2 " + TEXTURE_COORD_ATTRIBUTE + ";\n"
-            + "varying vec2 vTextureCoord;\n"
-            + "void main() {\n"
-            + "  vec4 pos = vec4(" + POSITION_ATTRIBUTE + ", 0.0, 1.0);\n"
-            + "  gl_Position = " + MATRIX_UNIFORM + " * pos;\n"
-            + "  vTextureCoord = " + TEXTURE_COORD_ATTRIBUTE + ";\n"
-            + "}\n";
-    private static final String TEXTURE_FRAGMENT_SHADER = "precision mediump float;\n"
-            + "varying vec2 vTextureCoord;\n"
-            + "uniform float " + ALPHA_UNIFORM + ";\n"
-            + "uniform sampler2D " + TEXTURE_SAMPLER_UNIFORM + ";\n"
-            + "void main() {\n"
-            + "  gl_FragColor = texture2D(" + TEXTURE_SAMPLER_UNIFORM + ", vTextureCoord);\n"
-            + "  gl_FragColor *= " + ALPHA_UNIFORM + ";\n"
-            + "}\n";
-    private static final int INITIAL_RESTORE_STATE_SIZE = 8;
-    private static final int MATRIX_SIZE = 16;
-    // Handle indices -- common
-    private static final int INDEX_POSITION = 0;
-    private static final int INDEX_MATRIX = 1;
-    // Handle indices -- draw
-    private static final int INDEX_COLOR = 2;
-    // Handle indices -- texture
-    private static final int INDEX_TEXTURE_MATRIX = 2;
-    private static final int INDEX_TEXTURE_SAMPLER = 3;
-    private static final int INDEX_ALPHA = 4;
-    // Handle indices -- mesh
-    private static final int INDEX_TEXTURE_COORD = 2;
-    private static final GLId mGLId = new GLES20IdImpl();
-
-    static {
-        float[] temp = {
-                0, 0, // Fill rectangle
-                1, 0,
-                0, 1,
-                1, 1,
-                0, 0, // Draw line
-                1, 1,
-                0, 0, // Draw rectangle outline
-                0, 1,
-                1, 1,
-                1, 0,
-                0.5f, 0.5f // Fill circle
-        };
-        System.arraycopy(temp, 0, BOX_COORDINATES, 0, temp.length);
-
-        // Draw circle
-        int arrayOffset = OFFSET_DRAW_CIRCLE * 2;
-        for (int i = 0, n = COUNT_CIRCLE_VERTEX / 4; i <= n; i++) {
-            float value = (float) Math.sin(MathUtils.radians(90f / n * i)) / 2;
-            float positive = value + 0.5f;
-            float negative = -value + 0.5f;
-            BOX_COORDINATES[arrayOffset + i * 2 + 1] = positive;
-            BOX_COORDINATES[arrayOffset + n * 2 - i * 2] = positive;
-            BOX_COORDINATES[arrayOffset + n * 2 + i * 2] = negative;
-            BOX_COORDINATES[arrayOffset + n * 4 - i * 2 + 1] = positive;
-            BOX_COORDINATES[arrayOffset + n * 4 + i * 2 + 1] = negative;
-            BOX_COORDINATES[arrayOffset + n * 6 - i * 2] = negative;
-            BOX_COORDINATES[arrayOffset + n * 6 + i * 2] = positive;
-            BOX_COORDINATES[arrayOffset + n * 8 - i * 2 + 1] = negative;
-        }
+    init {
+        Matrix.setIdentityM(tempTextureMatrix, 0)
+        Matrix.setIdentityM(matrices, currentMatrixIndex)
+        alphas[currentAlphaIndex] = 1f
+        targetTextures.add(null)
+        val boxBuffer = ByteBuffer.allocateDirect(BOX_COORDINATES.size * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer()
+        boxBuffer.put(BOX_COORDINATES, 0, BOX_COORDINATES.size).position(0)
+        boxCoordinates = uploadBuffer(boxBuffer)
+        val drawVertexShader = loadShader(G.GL_VERTEX_SHADER, DRAW_VERTEX_SHADER)
+        val textureVertexShader = loadShader(G.GL_VERTEX_SHADER, TEXTURE_VERTEX_SHADER)
+        val meshVertexShader = loadShader(G.GL_VERTEX_SHADER, MESH_VERTEX_SHADER)
+        val drawFragmentShader = loadShader(G.GL_FRAGMENT_SHADER, DRAW_FRAGMENT_SHADER)
+        val textureFragmentShader = loadShader(G.GL_FRAGMENT_SHADER, TEXTURE_FRAGMENT_SHADER)
+        drawProgram = assembleProgram(drawVertexShader, drawFragmentShader, drawParameters)
+        textureProgram = assembleProgram(textureVertexShader, textureFragmentShader, textureParameters)
+        meshProgram = assembleProgram(meshVertexShader, textureFragmentShader, meshParameters)
+        G.glBlendFunc(G.GL_ONE, G.GL_ONE_MINUS_SRC_ALPHA)
+        checkError()
     }
 
-    private final IntList mSaveFlags = new IntList();
-    // Projection matrix
-    private final float[] mProjectionMatrix = new float[MATRIX_SIZE];
-    // GL programs
-    private final int mDrawProgram;
-    private final int mTextureProgram;
-    private final int mMeshProgram;
-
-    // GL buffer containing BOX_COORDINATES
-    private final int mBoxCoordinates;
-    private final IntList mUnboundTextures = new IntList();
-    private final IntList mDeleteBuffers = new IntList();
-    // Buffer for framebuffer IDs -- we keep track so we can switch the attached
-    // texture.
-    private final int[] mFrameBuffer = new int[1];
-    // Bound textures.
-    private final ArrayList<RawTexture> mTargetTextures = new ArrayList<>();
-    // Temporary variables used within calculations
-    private final float[] mTempMatrix = new float[32];
-    private final float[] mTempColor = new float[4];
-    private final RectF mTempSourceRect = new RectF();
-    private final RectF mTempTargetRect = new RectF();
-    private final float[] mTempTextureMatrix = new float[MATRIX_SIZE];
-    private final int[] mTempIntArray = new int[1];
-    ShaderParameter[] mDrawParameters = {
-            new AttributeShaderParameter(POSITION_ATTRIBUTE), // INDEX_POSITION
-            new UniformShaderParameter(MATRIX_UNIFORM), // INDEX_MATRIX
-            new UniformShaderParameter(COLOR_UNIFORM), // INDEX_COLOR
-    };
-    ShaderParameter[] mTextureParameters = {
-            new AttributeShaderParameter(POSITION_ATTRIBUTE), // INDEX_POSITION
-            new UniformShaderParameter(MATRIX_UNIFORM), // INDEX_MATRIX
-            new UniformShaderParameter(TEXTURE_MATRIX_UNIFORM), // INDEX_TEXTURE_MATRIX
-            new UniformShaderParameter(TEXTURE_SAMPLER_UNIFORM), // INDEX_TEXTURE_SAMPLER
-            new UniformShaderParameter(ALPHA_UNIFORM), // INDEX_ALPHA
-    };
-    ShaderParameter[] mMeshParameters = {
-            new AttributeShaderParameter(POSITION_ATTRIBUTE), // INDEX_POSITION
-            new UniformShaderParameter(MATRIX_UNIFORM), // INDEX_MATRIX
-            new AttributeShaderParameter(TEXTURE_COORD_ATTRIBUTE), // INDEX_TEXTURE_COORD
-            new UniformShaderParameter(TEXTURE_SAMPLER_UNIFORM), // INDEX_TEXTURE_SAMPLER
-            new UniformShaderParameter(ALPHA_UNIFORM), // INDEX_ALPHA
-    };
-    // Keep track of restore state
-    private float[] mMatrices = new float[INITIAL_RESTORE_STATE_SIZE * MATRIX_SIZE];
-    private float[] mAlphas = new float[INITIAL_RESTORE_STATE_SIZE];
-    private int mCurrentAlphaIndex = 0;
-    private int mCurrentMatrixIndex = 0;
-    // Viewport size
-    private int mWidth;
-    private int mHeight;
-    // Screen size for when we aren't bound to a texture
-    private int mScreenWidth;
-    private int mScreenHeight;
-    // Keep track of statistics for debugging
-    private int mCountDrawMesh = 0;
-    private int mCountTextureRect = 0;
-    private int mCountFillRect = 0;
-    private int mCountDrawLine = 0;
-
-    public GLES20Canvas() {
-        Matrix.setIdentityM(mTempTextureMatrix, 0);
-        Matrix.setIdentityM(mMatrices, mCurrentMatrixIndex);
-        mAlphas[mCurrentAlphaIndex] = 1f;
-        mTargetTextures.add(null);
-
-        FloatBuffer boxBuffer = createBuffer(BOX_COORDINATES);
-        mBoxCoordinates = uploadBuffer(boxBuffer);
-
-        int drawVertexShader = loadShader(GLES20.GL_VERTEX_SHADER, DRAW_VERTEX_SHADER);
-        int textureVertexShader = loadShader(GLES20.GL_VERTEX_SHADER, TEXTURE_VERTEX_SHADER);
-        int meshVertexShader = loadShader(GLES20.GL_VERTEX_SHADER, MESH_VERTEX_SHADER);
-        int drawFragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, DRAW_FRAGMENT_SHADER);
-        int textureFragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, TEXTURE_FRAGMENT_SHADER);
-
-        mDrawProgram = assembleProgram(drawVertexShader, drawFragmentShader, mDrawParameters);
-        mTextureProgram = assembleProgram(textureVertexShader, textureFragmentShader,
-                mTextureParameters);
-        mMeshProgram = assembleProgram(meshVertexShader, textureFragmentShader, mMeshParameters);
-
-        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        checkError();
+    private fun assembleProgram(vertexShader: Int, fragmentShader: Int, params: Array<ShaderParameter>): Int {
+        var program = G.glCreateProgram()
+        checkError()
+        if (program == 0) throw RuntimeException("Cannot create GL program: " + G.glGetError())
+        G.glAttachShader(program, vertexShader)
+        checkError()
+        G.glAttachShader(program, fragmentShader)
+        checkError()
+        G.glLinkProgram(program)
+        checkError()
+        G.glGetProgramiv(program, G.GL_LINK_STATUS, tempIntArray, 0)
+        if (tempIntArray[0] != G.GL_TRUE) {
+            Log.e(TAG, "Could not link program: ")
+            Log.e(TAG, G.glGetProgramInfoLog(program))
+            G.glDeleteProgram(program)
+            program = 0
+        }
+        for (param in params) param.loadHandle(program)
+        return program
     }
 
-    private static FloatBuffer createBuffer(float[] values) {
-        // First create an nio buffer, then create a VBO from it.
-        int size = values.length * FLOAT_SIZE;
-        FloatBuffer buffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
-                .asFloatBuffer();
-        buffer.put(values, 0, values.length).position(0);
-        return buffer;
-    }
-
-    private static int loadShader(int type, String shaderCode) {
-        // create a vertex shader type (GLES20.GL_VERTEX_SHADER)
-        // or a fragment shader type (GLES20.GL_FRAGMENT_SHADER)
-        int shader = GLES20.glCreateShader(type);
-
-        // add the source code to the shader and compile it
-        GLES20.glShaderSource(shader, shaderCode);
-        checkError();
-        GLES20.glCompileShader(shader);
-        checkError();
-
-        return shader;
-    }
-
-    private static void copyTextureCoordinates(BasicTexture texture, RectF outRect) {
-        int left = 0;
-        int top = 0;
-        int right = texture.getWidth();
-        int bottom = texture.getHeight();
-        if (texture.hasBorder()) {
-            left = 1;
-            top = 1;
-            right -= 1;
-            bottom -= 1;
-        }
-        outRect.set(left, top, right, bottom);
-    }
-
-    // This function changes the source coordinate to the texture coordinates.
-    // It also clips the source and target coordinates if it is beyond the
-    // bound of the texture.
-    private static void convertCoordinate(RectF source, RectF target, BasicTexture texture) {
-        int width = texture.getWidth();
-        int height = texture.getHeight();
-        int texWidth = texture.getTextureWidth();
-        int texHeight = texture.getTextureHeight();
-        // Convert to texture coordinates
-        source.left /= texWidth;
-        source.right /= texWidth;
-        source.top /= texHeight;
-        source.bottom /= texHeight;
-
-        // Clip if the rendering range is beyond the bound of the texture.
-        float xBound = (float) width / texWidth;
-        if (source.right > xBound) {
-            target.right = target.left + target.width() * (xBound - source.left) / source.width();
-            source.right = xBound;
-        }
-        float yBound = (float) height / texHeight;
-        if (source.bottom > yBound) {
-            target.bottom = target.top + target.height() * (yBound - source.top) / source.height();
-            source.bottom = yBound;
-        }
-    }
-
-    private static void checkFramebufferStatus() {
-        int status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
-        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            String msg = switch (status) {
-                case GLES20.GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT ->
-                        "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT";
-                case GLES20.GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS ->
-                        "GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS";
-                case GLES20.GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT ->
-                        "GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT";
-                case GLES20.GL_FRAMEBUFFER_UNSUPPORTED -> "GL_FRAMEBUFFER_UNSUPPORTED";
-                default -> "";
-            };
-            throw new RuntimeException(msg + ":" + Integer.toHexString(status));
-        }
-    }
-
-    public static void checkError() {
-        int error = GLES20.glGetError();
-        if (error != 0) {
-            Throwable t = new Throwable();
-            Log.e(TAG, "GL error: " + error, t);
-        }
-    }
-
-    @SuppressWarnings("unused")
-    private static void printMatrix(String message, float[] m, int offset) {
-        StringBuilder b = new StringBuilder(message);
-        for (int i = 0; i < MATRIX_SIZE; i++) {
-            b.append(' ');
-            if (i % 4 == 0) {
-                b.append('\n');
-            }
-            b.append(m[offset + i]);
-        }
-        Log.v(TAG, b.toString());
-    }
-
-    private int assembleProgram(int vertexShader, int fragmentShader, ShaderParameter[] params) {
-        int program = GLES20.glCreateProgram();
-        checkError();
-        if (program == 0) {
-            throw new RuntimeException("Cannot create GL program: " + GLES20.glGetError());
-        }
-        GLES20.glAttachShader(program, vertexShader);
-        checkError();
-        GLES20.glAttachShader(program, fragmentShader);
-        checkError();
-        GLES20.glLinkProgram(program);
-        checkError();
-        int[] mLinkStatus = mTempIntArray;
-        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, mLinkStatus, 0);
-        if (mLinkStatus[0] != GLES20.GL_TRUE) {
-            Log.e(TAG, "Could not link program: ");
-            Log.e(TAG, GLES20.glGetProgramInfoLog(program));
-            GLES20.glDeleteProgram(program);
-            program = 0;
-        }
-        for (ShaderParameter param : params) {
-            param.loadHandle(program);
-        }
-        return program;
-    }
-
-    @Override
-    public void setSize(int width, int height) {
-        mWidth = width;
-        mHeight = height;
-        GLES20.glViewport(0, 0, mWidth, mHeight);
-        checkError();
-        Matrix.setIdentityM(mMatrices, mCurrentMatrixIndex);
-        Matrix.orthoM(mProjectionMatrix, 0, 0, width, 0, height, -1, 1);
+    override fun setSize(width: Int, height: Int) {
+        this.width = width
+        this.height = height
+        G.glViewport(0, 0, width, height)
+        checkError()
+        Matrix.setIdentityM(matrices, currentMatrixIndex)
+        Matrix.orthoM(projectionMatrix, 0, 0f, width.toFloat(), 0f, height.toFloat(), -1f, 1f)
         if (getTargetTexture() == null) {
-            mScreenWidth = width;
-            mScreenHeight = height;
-            Matrix.translateM(mMatrices, mCurrentMatrixIndex, 0, height, 0);
-            Matrix.scaleM(mMatrices, mCurrentMatrixIndex, 1, -1, 1);
+            screenWidth = width
+            screenHeight = height
+            Matrix.translateM(matrices, currentMatrixIndex, 0f, height.toFloat(), 0f)
+            Matrix.scaleM(matrices, currentMatrixIndex, 1f, -1f, 1f)
         }
     }
 
-    @Override
-    public void clearBuffer() {
-        GLES20.glClearColor(0f, 0f, 0f, 1f);
-        checkError();
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-        checkError();
+    override fun clearBuffer() {
+        G.glClearColor(0f, 0f, 0f, 1f)
+        checkError()
+        G.glClear(G.GL_COLOR_BUFFER_BIT)
+        checkError()
     }
 
-    @Override
-    public void clearBuffer(float[] argb) {
-        GLES20.glClearColor(argb[1], argb[2], argb[3], argb[0]);
-        checkError();
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-        checkError();
+    override fun clearBuffer(argb: FloatArray?) {
+        argb!!
+        G.glClearColor(argb[1], argb[2], argb[3], argb[0])
+        checkError()
+        G.glClear(G.GL_COLOR_BUFFER_BIT)
+        checkError()
     }
 
-    @Override
-    public float getAlpha() {
-        return mAlphas[mCurrentAlphaIndex];
+    override fun getAlpha(): Float = alphas[currentAlphaIndex]
+
+    override fun setAlpha(alpha: Float) {
+        alphas[currentAlphaIndex] = alpha
     }
 
-    @Override
-    public void setAlpha(float alpha) {
-        mAlphas[mCurrentAlphaIndex] = alpha;
+    override fun multiplyAlpha(alpha: Float) = setAlpha(getAlpha() * alpha)
+
+    override fun translate(x: Float, y: Float, z: Float) = Matrix.translateM(matrices, currentMatrixIndex, x, y, z)
+
+    override fun translate(x: Float, y: Float) {
+        val i = currentMatrixIndex
+        matrices[i + 12] += matrices[i] * x + matrices[i + 4] * y
+        matrices[i + 13] += matrices[i + 1] * x + matrices[i + 5] * y
+        matrices[i + 14] += matrices[i + 2] * x + matrices[i + 6] * y
+        matrices[i + 15] += matrices[i + 3] * x + matrices[i + 7] * y
     }
 
-    @Override
-    public void multiplyAlpha(float alpha) {
-        setAlpha(getAlpha() * alpha);
+    override fun scale(sx: Float, sy: Float, sz: Float) = Matrix.scaleM(matrices, currentMatrixIndex, sx, sy, sz)
+
+    override fun rotate(angle: Float, x: Float, y: Float, z: Float) {
+        if (angle == 0f) return
+        Matrix.setRotateM(tempMatrix, 0, angle, x, y, z)
+        Matrix.multiplyMM(tempMatrix, MATRIX_SIZE, matrices, currentMatrixIndex, tempMatrix, 0)
+        System.arraycopy(tempMatrix, MATRIX_SIZE, matrices, currentMatrixIndex, MATRIX_SIZE)
     }
 
-    @Override
-    public void translate(float x, float y, float z) {
-        Matrix.translateM(mMatrices, mCurrentMatrixIndex, x, y, z);
+    override fun multiplyMatrix(matrix: FloatArray, offset: Int) {
+        Matrix.multiplyMM(tempMatrix, 0, matrices, currentMatrixIndex, matrix, offset)
+        System.arraycopy(tempMatrix, 0, matrices, currentMatrixIndex, MATRIX_SIZE)
     }
 
-    // This is a faster version of translate(x, y, z) because
-    // (1) we knows z = 0, (2) we inline the Matrix.translateM call,
-    // (3) we unroll the loop
-    @Override
-    public void translate(float x, float y) {
-        int index = mCurrentMatrixIndex;
-        float[] m = mMatrices;
-        m[index + 12] += m[index] * x + m[index + 4] * y;
-        m[index + 13] += m[index + 1] * x + m[index + 5] * y;
-        m[index + 14] += m[index + 2] * x + m[index + 6] * y;
-        m[index + 15] += m[index + 3] * x + m[index + 7] * y;
-    }
+    override fun save() = save(SAVE_FLAG_ALL)
 
-    @Override
-    public void scale(float sx, float sy, float sz) {
-        Matrix.scaleM(mMatrices, mCurrentMatrixIndex, sx, sy, sz);
-    }
-
-    @Override
-    public void rotate(float angle, float x, float y, float z) {
-        if (angle == 0f) {
-            return;
+    override fun save(saveFlags: Int) {
+        if (saveFlags and SAVE_FLAG_ALPHA == SAVE_FLAG_ALPHA) {
+            val currentAlpha = getAlpha()
+            currentAlphaIndex++
+            if (alphas.size <= currentAlphaIndex) alphas = alphas.copyOf(alphas.size * 2)
+            alphas[currentAlphaIndex] = currentAlpha
         }
-        float[] temp = mTempMatrix;
-        Matrix.setRotateM(temp, 0, angle, x, y, z);
-        float[] matrix = mMatrices;
-        int index = mCurrentMatrixIndex;
-        Matrix.multiplyMM(temp, MATRIX_SIZE, matrix, index, temp, 0);
-        System.arraycopy(temp, MATRIX_SIZE, matrix, index, MATRIX_SIZE);
-    }
-
-    @Override
-    public void multiplyMatrix(float[] matrix, int offset) {
-        float[] temp = mTempMatrix;
-        float[] currentMatrix = mMatrices;
-        int index = mCurrentMatrixIndex;
-        Matrix.multiplyMM(temp, 0, currentMatrix, index, matrix, offset);
-        System.arraycopy(temp, 0, currentMatrix, index, 16);
-    }
-
-    @Override
-    public void save() {
-        save(SAVE_FLAG_ALL);
-    }
-
-    @Override
-    public void save(int saveFlags) {
-        boolean saveAlpha = (saveFlags & SAVE_FLAG_ALPHA) == SAVE_FLAG_ALPHA;
-        if (saveAlpha) {
-            float currentAlpha = getAlpha();
-            mCurrentAlphaIndex++;
-            if (mAlphas.length <= mCurrentAlphaIndex) {
-                mAlphas = Arrays.copyOf(mAlphas, mAlphas.length * 2);
-            }
-            mAlphas[mCurrentAlphaIndex] = currentAlpha;
+        if (saveFlags and SAVE_FLAG_MATRIX == SAVE_FLAG_MATRIX) {
+            val currentIndex = currentMatrixIndex
+            currentMatrixIndex += MATRIX_SIZE
+            if (matrices.size <= currentMatrixIndex) matrices = matrices.copyOf(matrices.size * 2)
+            System.arraycopy(matrices, currentIndex, matrices, currentMatrixIndex, MATRIX_SIZE)
         }
-        boolean saveMatrix = (saveFlags & SAVE_FLAG_MATRIX) == SAVE_FLAG_MATRIX;
-        if (saveMatrix) {
-            int currentIndex = mCurrentMatrixIndex;
-            mCurrentMatrixIndex += MATRIX_SIZE;
-            if (mMatrices.length <= mCurrentMatrixIndex) {
-                mMatrices = Arrays.copyOf(mMatrices, mMatrices.length * 2);
-            }
-            System.arraycopy(mMatrices, currentIndex, mMatrices, mCurrentMatrixIndex, MATRIX_SIZE);
-        }
-        mSaveFlags.add(saveFlags);
+        this.saveFlags.add(saveFlags)
     }
 
-    @Override
-    public void restore() {
-        int restoreFlags = mSaveFlags.removeAt(mSaveFlags.size() - 1);
-        boolean restoreAlpha = (restoreFlags & SAVE_FLAG_ALPHA) == SAVE_FLAG_ALPHA;
-        if (restoreAlpha) {
-            mCurrentAlphaIndex--;
-        }
-        boolean restoreMatrix = (restoreFlags & SAVE_FLAG_MATRIX) == SAVE_FLAG_MATRIX;
-        if (restoreMatrix) {
-            mCurrentMatrixIndex -= MATRIX_SIZE;
-        }
+    override fun restore() {
+        val flags = saveFlags.removeAt(saveFlags.size - 1)
+        if (flags and SAVE_FLAG_ALPHA == SAVE_FLAG_ALPHA) currentAlphaIndex--
+        if (flags and SAVE_FLAG_MATRIX == SAVE_FLAG_MATRIX) currentMatrixIndex -= MATRIX_SIZE
     }
 
-    @Override
-    public void drawLine(float x1, float y1, float x2, float y2, GLPaint paint) {
-        draw(GLES20.GL_LINE_STRIP, OFFSET_DRAW_LINE, COUNT_LINE_VERTEX, x1, y1, x2 - x1, y2 - y1,
-                paint);
-        mCountDrawLine++;
+    override fun drawLine(x1: Float, y1: Float, x2: Float, y2: Float, paint: GLPaint) {
+        draw(G.GL_LINE_STRIP, OFFSET_DRAW_LINE, COUNT_LINE_VERTEX, x1, y1, x2 - x1, y2 - y1, paint.getColor(), paint.getLineWidth())
+        countDrawLine++
     }
 
-    @Override
-    public void drawRect(float x, float y, float width, float height, GLPaint paint) {
-        draw(GLES20.GL_LINE_LOOP, OFFSET_DRAW_RECT, COUNT_RECT_VERTEX, x, y, width, height, paint);
-        mCountDrawLine++;
+    override fun drawRect(x1: Float, y1: Float, x2: Float, y2: Float, paint: GLPaint) {
+        draw(G.GL_LINE_LOOP, OFFSET_DRAW_RECT, COUNT_RECT_VERTEX, x1, y1, x2, y2, paint.getColor(), paint.getLineWidth())
+        countDrawLine++
     }
 
-    @Override
-    public void drawOval(float cx, float cy, float radiusX, float radiusY, GLPaint paint) {
-        float halfLineWidth = paint.getLineWidth() / 2;
-        fillOval(cx, cy, radiusX + halfLineWidth, radiusY + halfLineWidth, paint.getColor());
-        fillOval(cx, cy, radiusX - halfLineWidth, radiusY - halfLineWidth, paint.getBackgroundColor());
+    override fun drawOval(cx: Float, cy: Float, radiusX: Float, radiusY: Float, paint: GLPaint) {
+        val halfLineWidth = paint.getLineWidth() / 2
+        fillOval(cx, cy, radiusX + halfLineWidth, radiusY + halfLineWidth, paint.getColor())
+        fillOval(cx, cy, radiusX - halfLineWidth, radiusY - halfLineWidth, paint.getBackgroundColor())
     }
 
-    @Override
-    public void drawArc(float cx, float cy, float radiusX, float radiusY,
-                        float sweepAngle, GLPaint paint) {
-        float halfLineWidth = paint.getLineWidth() / 2;
-        fillSector(cx, cy, radiusX + halfLineWidth, radiusY + halfLineWidth, sweepAngle, paint.getColor());
-        fillOval(cx, cy, radiusX - halfLineWidth, radiusY - halfLineWidth, paint.getBackgroundColor());
+    override fun drawArc(cx: Float, cy: Float, radiusX: Float, radiusY: Float, sweepAngle: Float, paint: GLPaint) {
+        val halfLineWidth = paint.getLineWidth() / 2
+        fillSector(cx, cy, radiusX + halfLineWidth, radiusY + halfLineWidth, sweepAngle, paint.getColor())
+        fillOval(cx, cy, radiusX - halfLineWidth, radiusY - halfLineWidth, paint.getBackgroundColor())
     }
 
-    private void draw(int type, int offset, int count, float x, float y, float width, float height,
-                      GLPaint paint) {
-        draw(type, offset, count, x, y, width, height, paint.getColor(), paint.getLineWidth());
+    private fun draw(type: Int, offset: Int, count: Int, x: Float, y: Float, width: Float, height: Float, color: Int, lineWidth: Float) {
+        prepareDraw(offset, color, lineWidth)
+        draw(drawParameters, type, count, x, y, width, height)
     }
 
-    private void draw(int type, int offset, int count, float x, float y, float width, float height,
-                      int color, float lineWidth) {
-        prepareDraw(offset, color, lineWidth);
-        draw(mDrawParameters, type, count, x, y, width, height);
-    }
-
-    private void prepareDraw(int offset, int color, float lineWidth) {
-        GLES20.glUseProgram(mDrawProgram);
-        checkError();
+    private fun prepareDraw(offset: Int, color: Int, lineWidth: Float) {
+        G.glUseProgram(drawProgram)
+        checkError()
         if (lineWidth > 0) {
-            GLES20.glLineWidth(lineWidth);
-            checkError();
+            G.glLineWidth(lineWidth)
+            checkError()
         }
-        float[] colorArray = getColor(color);
-        boolean blendingEnabled = (colorArray[3] < 1f);
-        enableBlending(blendingEnabled);
+        val colorArray = getColor(color)
+        val blendingEnabled = colorArray[3] < 1f
+        enableBlending(blendingEnabled)
         if (blendingEnabled) {
-            GLES20.glBlendColor(colorArray[0], colorArray[1], colorArray[2], colorArray[3]);
-            checkError();
+            G.glBlendColor(colorArray[0], colorArray[1], colorArray[2], colorArray[3])
+            checkError()
         }
-
-        GLES20.glUniform4fv(mDrawParameters[INDEX_COLOR].handle, 1, colorArray, 0);
-        setPosition(mDrawParameters, offset);
-        checkError();
+        G.glUniform4fv(drawParameters[INDEX_COLOR].handle, 1, colorArray, 0)
+        setPosition(drawParameters, offset)
+        checkError()
     }
 
-    private float[] getColor(int color) {
-        float alpha = ((color >>> 24) & 0xFF) / 255f * getAlpha();
-        float red = ((color >>> 16) & 0xFF) / 255f * alpha;
-        float green = ((color >>> 8) & 0xFF) / 255f * alpha;
-        float blue = (color & 0xFF) / 255f * alpha;
-        mTempColor[0] = red;
-        mTempColor[1] = green;
-        mTempColor[2] = blue;
-        mTempColor[3] = alpha;
-        return mTempColor;
+    private fun getColor(color: Int): FloatArray {
+        val alpha = ((color ushr 24) and 0xff) / 255f * getAlpha()
+        tempColor[0] = ((color ushr 16) and 0xff) / 255f * alpha
+        tempColor[1] = ((color ushr 8) and 0xff) / 255f * alpha
+        tempColor[2] = (color and 0xff) / 255f * alpha
+        tempColor[3] = alpha
+        return tempColor
     }
 
-    private void enableBlending(boolean enableBlending) {
-        if (enableBlending) {
-            GLES20.glEnable(GLES20.GL_BLEND);
-            checkError();
-        } else {
-            GLES20.glDisable(GLES20.GL_BLEND);
-            checkError();
-        }
+    private fun enableBlending(enabled: Boolean) {
+        if (enabled) G.glEnable(G.GL_BLEND) else G.glDisable(G.GL_BLEND)
+        checkError()
     }
 
-    private void setPosition(ShaderParameter[] params, int offset) {
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mBoxCoordinates);
-        checkError();
-        GLES20.glVertexAttribPointer(params[INDEX_POSITION].handle, COORDS_PER_VERTEX,
-                GLES20.GL_FLOAT, false, VERTEX_STRIDE, offset * VERTEX_STRIDE);
-        checkError();
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
-        checkError();
+    private fun setPosition(params: Array<ShaderParameter>, offset: Int) {
+        G.glBindBuffer(G.GL_ARRAY_BUFFER, boxCoordinates)
+        checkError()
+        G.glVertexAttribPointer(params[INDEX_POSITION].handle, COORDS_PER_VERTEX, G.GL_FLOAT, false, VERTEX_STRIDE, offset * VERTEX_STRIDE)
+        checkError()
+        G.glBindBuffer(G.GL_ARRAY_BUFFER, 0)
+        checkError()
     }
 
-    private void draw(ShaderParameter[] params, int type, int count, float x, float y, float width,
-                      float height) {
-        setMatrix(params, x, y, width, height);
-        int positionHandle = params[INDEX_POSITION].handle;
-        GLES20.glEnableVertexAttribArray(positionHandle);
-        checkError();
-        GLES20.glDrawArrays(type, 0, count);
-        checkError();
-        GLES20.glDisableVertexAttribArray(positionHandle);
-        checkError();
+    private fun draw(params: Array<ShaderParameter>, type: Int, count: Int, x: Float, y: Float, width: Float, height: Float) {
+        setMatrix(params, x, y, width, height)
+        val positionHandle = params[INDEX_POSITION].handle
+        G.glEnableVertexAttribArray(positionHandle)
+        checkError()
+        G.glDrawArrays(type, 0, count)
+        checkError()
+        G.glDisableVertexAttribArray(positionHandle)
+        checkError()
     }
 
-    private void setMatrix(ShaderParameter[] params, float x, float y, float width, float height) {
-        Matrix.translateM(mTempMatrix, 0, mMatrices, mCurrentMatrixIndex, x, y, 0f);
-        Matrix.scaleM(mTempMatrix, 0, width, height, 1f);
-        Matrix.multiplyMM(mTempMatrix, MATRIX_SIZE, mProjectionMatrix, 0, mTempMatrix, 0);
-        GLES20.glUniformMatrix4fv(params[INDEX_MATRIX].handle, 1, false, mTempMatrix, MATRIX_SIZE);
-        checkError();
+    private fun setMatrix(params: Array<ShaderParameter>, x: Float, y: Float, width: Float, height: Float) {
+        Matrix.translateM(tempMatrix, 0, matrices, currentMatrixIndex, x, y, 0f)
+        Matrix.scaleM(tempMatrix, 0, width, height, 1f)
+        Matrix.multiplyMM(tempMatrix, MATRIX_SIZE, projectionMatrix, 0, tempMatrix, 0)
+        G.glUniformMatrix4fv(params[INDEX_MATRIX].handle, 1, false, tempMatrix, MATRIX_SIZE)
+        checkError()
     }
 
-    @Override
-    public void fillRect(float x, float y, float width, float height, int color) {
-        draw(GLES20.GL_TRIANGLE_STRIP, OFFSET_FILL_RECT, COUNT_FILL_VERTEX, x, y, width, height,
-                color, 0f);
-        mCountFillRect++;
+    override fun fillRect(x: Float, y: Float, width: Float, height: Float, color: Int) {
+        draw(G.GL_TRIANGLE_STRIP, OFFSET_FILL_RECT, COUNT_FILL_VERTEX, x, y, width, height, color, 0f)
+        countFillRect++
     }
 
-    @Override
-    public void fillOval(float cx, float cy, float radiusX, float radiusY, int color) {
-        draw(GLES20.GL_TRIANGLE_FAN, OFFSET_FILL_CIRCLE, OFFSET_LAST - OFFSET_FILL_CIRCLE,
-                cx - radiusX, cy - radiusY, radiusX * 2, radiusY * 2, color, 0f);
-        mCountFillRect++;
+    override fun fillOval(cx: Float, cy: Float, radiusX: Float, radiusY: Float, color: Int) {
+        draw(G.GL_TRIANGLE_FAN, OFFSET_FILL_CIRCLE, OFFSET_LAST - OFFSET_FILL_CIRCLE, cx - radiusX, cy - radiusY, radiusX * 2, radiusY * 2, color, 0f)
+        countFillRect++
     }
 
-    @Override
-    public void fillSector(float cx, float cy, float radiusX, float radiusY, float sweepAngle, int color) {
-        float conjugateAngle = Math.abs(360 - MathUtils.positiveModulo(sweepAngle, 360));
-        int conjugateCount = Math.round(COUNT_CIRCLE_VERTEX * conjugateAngle / 360);
+    override fun fillSector(cx: Float, cy: Float, radiusX: Float, radiusY: Float, sweepAngle: Float, color: Int) {
+        val conjugateAngle = Math.abs(360 - MathUtils.positiveModulo(sweepAngle, 360f))
+        val conjugateCount = Math.round(COUNT_CIRCLE_VERTEX * conjugateAngle / 360)
         if (conjugateCount == 0) {
-            // It is a circle
-            fillOval(cx, cy, radiusX, radiusY, color);
+            fillOval(cx, cy, radiusX, radiusY, color)
         } else if (conjugateCount < COUNT_CIRCLE_VERTEX) {
-            draw(GLES20.GL_TRIANGLE_FAN, OFFSET_FILL_CIRCLE, OFFSET_LAST - OFFSET_FILL_CIRCLE - conjugateCount,
-                    cx - radiusX, cy - radiusY, radiusX * 2, radiusY * 2, color, 0f);
-            mCountFillRect++;
+            draw(G.GL_TRIANGLE_FAN, OFFSET_FILL_CIRCLE, OFFSET_LAST - OFFSET_FILL_CIRCLE - conjugateCount, cx - radiusX, cy - radiusY, radiusX * 2, radiusY * 2, color, 0f)
+            countFillRect++
         }
     }
 
-    @Override
-    public void drawTexture(BasicTexture texture, int x, int y, int width, int height) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        copyTextureCoordinates(texture, mTempSourceRect);
-        mTempTargetRect.set(x, y, x + width, y + height);
-        convertCoordinate(mTempSourceRect, mTempTargetRect, texture);
-        drawTextureRect(texture, mTempSourceRect, mTempTargetRect);
+    override fun drawTexture(texture: BasicTexture, x: Int, y: Int, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        copyTextureCoordinates(texture, tempSourceRect)
+        tempTargetRect.set(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat())
+        TextureCoordinates.convertCoordinate(tempSourceRect, tempTargetRect, texture)
+        drawTextureRect(texture, tempSourceRect, tempTargetRect)
     }
 
-    @Override
-    public void drawTexture(BasicTexture texture, RectF source, RectF target) {
-        if (target.width() <= 0 || target.height() <= 0) {
-            return;
-        }
-        mTempSourceRect.set(source);
-        mTempTargetRect.set(target);
-
-        convertCoordinate(mTempSourceRect, mTempTargetRect, texture);
-        drawTextureRect(texture, mTempSourceRect, mTempTargetRect);
+    override fun drawTexture(texture: BasicTexture, source: RectF, target: RectF) {
+        if (target.width() <= 0 || target.height() <= 0) return
+        tempSourceRect.set(source)
+        tempTargetRect.set(target)
+        TextureCoordinates.convertCoordinate(tempSourceRect, tempTargetRect, texture)
+        drawTextureRect(texture, tempSourceRect, tempTargetRect)
     }
 
-    @Override
-    public void drawTexture(BasicTexture texture, float[] textureTransform, int x, int y, int w,
-                            int h) {
-        if (w <= 0 || h <= 0) {
-            return;
-        }
-        mTempTargetRect.set(x, y, x + w, y + h);
-        drawTextureRect(texture, textureTransform, mTempTargetRect);
+    override fun drawTexture(texture: BasicTexture, textureTransform: FloatArray, x: Int, y: Int, w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        tempTargetRect.set(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
+        drawTextureRect(texture, textureTransform, tempTargetRect)
     }
 
-    private void drawTextureRect(BasicTexture texture, RectF source, RectF target) {
-        setTextureMatrix(source);
-        drawTextureRect(texture, mTempTextureMatrix, target);
+    private fun drawTextureRect(texture: BasicTexture, source: RectF, target: RectF) {
+        tempTextureMatrix[0] = source.width()
+        tempTextureMatrix[5] = source.height()
+        tempTextureMatrix[12] = source.left
+        tempTextureMatrix[13] = source.top
+        drawTextureRect(texture, tempTextureMatrix, target)
     }
 
-    private void setTextureMatrix(RectF source) {
-        mTempTextureMatrix[0] = source.width();
-        mTempTextureMatrix[5] = source.height();
-        mTempTextureMatrix[12] = source.left;
-        mTempTextureMatrix[13] = source.top;
-    }
-
-    private void drawTextureRect(BasicTexture texture, float[] textureMatrix, RectF target) {
-        ShaderParameter[] params = mTextureParameters;
-        prepareTexture(texture, mTextureProgram, params);
-        setPosition(params, OFFSET_FILL_RECT);
-        GLES20.glUniformMatrix4fv(params[INDEX_TEXTURE_MATRIX].handle, 1, false, textureMatrix, 0);
-        checkError();
+    private fun drawTextureRect(texture: BasicTexture, textureMatrix: FloatArray, target: RectF) {
+        val params = textureParameters
+        prepareTexture(texture, textureProgram, params)
+        setPosition(params, OFFSET_FILL_RECT)
+        G.glUniformMatrix4fv(params[INDEX_TEXTURE_MATRIX].handle, 1, false, textureMatrix, 0)
+        checkError()
         if (texture.isFlippedVertically()) {
-            save(SAVE_FLAG_MATRIX);
-            translate(0, target.centerY());
-            scale(1, -1, 1);
-            translate(0, -target.centerY());
+            save(SAVE_FLAG_MATRIX)
+            translate(0f, target.centerY())
+            scale(1f, -1f, 1f)
+            translate(0f, -target.centerY())
         }
-        draw(params, GLES20.GL_TRIANGLE_STRIP, COUNT_FILL_VERTEX, target.left, target.top,
-                target.width(), target.height());
-        if (texture.isFlippedVertically()) {
-            restore();
+        draw(params, G.GL_TRIANGLE_STRIP, COUNT_FILL_VERTEX, target.left, target.top, target.width(), target.height())
+        if (texture.isFlippedVertically()) restore()
+        countTextureRect++
+    }
+
+    private fun prepareTexture(texture: BasicTexture, program: Int, params: Array<ShaderParameter>) {
+        G.glUseProgram(program)
+        checkError()
+        enableBlending(!texture.isOpaque() || getAlpha() < OPAQUE_ALPHA)
+        G.glActiveTexture(G.GL_TEXTURE0)
+        checkError()
+        texture.bindTo(this)
+        G.glBindTexture(texture.textureTarget(), texture.getId())
+        checkError()
+        G.glUniform1i(params[INDEX_TEXTURE_SAMPLER].handle, 0)
+        checkError()
+        G.glUniform1f(params[INDEX_ALPHA].handle, getAlpha())
+        checkError()
+    }
+
+    override fun drawMesh(tex: BasicTexture, x: Int, y: Int, xyBuffer: Int, uvBuffer: Int, indexBuffer: Int, indexCount: Int) {
+        prepareTexture(tex, meshProgram, meshParameters)
+        G.glBindBuffer(G.GL_ELEMENT_ARRAY_BUFFER, indexBuffer)
+        checkError()
+        G.glBindBuffer(G.GL_ARRAY_BUFFER, xyBuffer)
+        checkError()
+        val positionHandle = meshParameters[INDEX_POSITION].handle
+        G.glVertexAttribPointer(positionHandle, COORDS_PER_VERTEX, G.GL_FLOAT, false, VERTEX_STRIDE, 0)
+        checkError()
+        G.glBindBuffer(G.GL_ARRAY_BUFFER, uvBuffer)
+        checkError()
+        val texCoordHandle = meshParameters[INDEX_TEXTURE_COORD].handle
+        G.glVertexAttribPointer(texCoordHandle, COORDS_PER_VERTEX, G.GL_FLOAT, false, VERTEX_STRIDE, 0)
+        checkError()
+        G.glBindBuffer(G.GL_ARRAY_BUFFER, 0)
+        checkError()
+        G.glEnableVertexAttribArray(positionHandle)
+        checkError()
+        G.glEnableVertexAttribArray(texCoordHandle)
+        checkError()
+        setMatrix(meshParameters, x.toFloat(), y.toFloat(), 1f, 1f)
+        G.glDrawElements(G.GL_TRIANGLE_STRIP, indexCount, G.GL_UNSIGNED_BYTE, 0)
+        checkError()
+        G.glDisableVertexAttribArray(positionHandle)
+        checkError()
+        G.glDisableVertexAttribArray(texCoordHandle)
+        checkError()
+        G.glBindBuffer(G.GL_ELEMENT_ARRAY_BUFFER, 0)
+        checkError()
+        countDrawMesh++
+    }
+
+    override fun drawMixed(from: BasicTexture, toColor: Int, ratio: Float, x: Int, y: Int, w: Int, h: Int) {
+        copyTextureCoordinates(from, tempSourceRect)
+        tempTargetRect.set(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
+        drawMixed(from, toColor, ratio, tempSourceRect, tempTargetRect)
+    }
+
+    override fun drawMixed(from: BasicTexture, toColor: Int, ratio: Float, src: RectF, target: RectF) {
+        if (target.width() <= 0 || target.height() <= 0) return
+        save(SAVE_FLAG_ALPHA)
+        val currentAlpha = getAlpha()
+        val cappedRatio = Math.min(1f, Math.max(0f, ratio))
+        setAlpha((1f - cappedRatio) * currentAlpha)
+        drawTexture(from, src, target)
+        if (Color.alpha(toColor) != 0) {
+            setAlpha(cappedRatio * currentAlpha)
+            fillRect(target.left, target.top, target.width(), target.height(), toColor)
         }
-        mCountTextureRect++;
+        restore()
     }
 
-    private void prepareTexture(BasicTexture texture, int program, ShaderParameter[] params) {
-        GLES20.glUseProgram(program);
-        checkError();
-        enableBlending(!texture.isOpaque() || getAlpha() < OPAQUE_ALPHA);
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-        checkError();
-        texture.onBind(this);
-        GLES20.glBindTexture(texture.getTarget(), texture.getId());
-        checkError();
-        GLES20.glUniform1i(params[INDEX_TEXTURE_SAMPLER].handle, 0);
-        checkError();
-        GLES20.glUniform1f(params[INDEX_ALPHA].handle, getAlpha());
-        checkError();
+    override fun unloadTexture(texture: BasicTexture): Boolean {
+        val unload = texture.isLoaded()
+        if (unload) synchronized(unboundTextures) { unboundTextures.add(texture.getId()) }
+        return unload
     }
 
-    @Override
-    public void drawMesh(BasicTexture texture, int x, int y, int xyBuffer, int uvBuffer,
-                         int indexBuffer, int indexCount) {
-        prepareTexture(texture, mMeshProgram, mMeshParameters);
-
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
-        checkError();
-
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, xyBuffer);
-        checkError();
-        int positionHandle = mMeshParameters[INDEX_POSITION].handle;
-        GLES20.glVertexAttribPointer(positionHandle, COORDS_PER_VERTEX, GLES20.GL_FLOAT, false,
-                VERTEX_STRIDE, 0);
-        checkError();
-
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, uvBuffer);
-        checkError();
-        int texCoordHandle = mMeshParameters[INDEX_TEXTURE_COORD].handle;
-        GLES20.glVertexAttribPointer(texCoordHandle, COORDS_PER_VERTEX, GLES20.GL_FLOAT,
-                false, VERTEX_STRIDE, 0);
-        checkError();
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
-        checkError();
-
-        GLES20.glEnableVertexAttribArray(positionHandle);
-        checkError();
-        GLES20.glEnableVertexAttribArray(texCoordHandle);
-        checkError();
-
-        setMatrix(mMeshParameters, x, y, 1, 1);
-        GLES20.glDrawElements(GLES20.GL_TRIANGLE_STRIP, indexCount, GLES20.GL_UNSIGNED_BYTE, 0);
-        checkError();
-
-        GLES20.glDisableVertexAttribArray(positionHandle);
-        checkError();
-        GLES20.glDisableVertexAttribArray(texCoordHandle);
-        checkError();
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0);
-        checkError();
-        mCountDrawMesh++;
+    override fun deleteBuffer(bufferId: Int) {
+        synchronized(unboundTextures) { deleteBuffers.add(bufferId) }
     }
 
-    @Override
-    public void drawMixed(BasicTexture texture, int toColor, float ratio, int x, int y, int w, int h) {
-        copyTextureCoordinates(texture, mTempSourceRect);
-        mTempTargetRect.set(x, y, x + w, y + h);
-        drawMixed(texture, toColor, ratio, mTempSourceRect, mTempTargetRect);
-    }
-
-    @Override
-    public void drawMixed(BasicTexture texture, int toColor, float ratio, RectF source, RectF target) {
-        if (target.width() <= 0 || target.height() <= 0) {
-            return;
-        }
-        save(SAVE_FLAG_ALPHA);
-
-        float currentAlpha = getAlpha();
-        float cappedRatio = Math.min(1f, Math.max(0f, ratio));
-
-        float textureAlpha = (1f - cappedRatio) * currentAlpha;
-        setAlpha(textureAlpha);
-        drawTexture(texture, source, target);
-
-        if (0 != Color.alpha(toColor)) {
-            float colorAlpha = cappedRatio * currentAlpha;
-            setAlpha(colorAlpha);
-            fillRect(target.left, target.top, target.width(), target.height(), toColor);
-        }
-
-        restore();
-    }
-
-    @Override
-    public boolean unloadTexture(BasicTexture texture) {
-        boolean unload = texture.isLoaded();
-        if (unload) {
-            synchronized (mUnboundTextures) {
-                mUnboundTextures.add(texture.getId());
+    override fun deleteRecycledResources() {
+        synchronized(unboundTextures) {
+            if (!unboundTextures.isEmpty()) {
+                glId.glDeleteTextures(null, unboundTextures.size, unboundTextures.getInternalArray(), 0)
+                unboundTextures.clear()
             }
-        }
-        return unload;
-    }
-
-    @Override
-    public void deleteBuffer(int bufferId) {
-        synchronized (mUnboundTextures) {
-            mDeleteBuffers.add(bufferId);
-        }
-    }
-
-    @Override
-    public void deleteRecycledResources() {
-        synchronized (mUnboundTextures) {
-            IntList ids = mUnboundTextures;
-            if (!mUnboundTextures.isEmpty()) {
-                mGLId.glDeleteTextures(null, ids.size(), ids.getInternalArray(), 0);
-                ids.clear();
-            }
-
-            ids = mDeleteBuffers;
-            if (!ids.isEmpty()) {
-                mGLId.glDeleteBuffers(null, ids.size(), ids.getInternalArray(), 0);
-                ids.clear();
+            if (!deleteBuffers.isEmpty()) {
+                glId.glDeleteBuffers(null, deleteBuffers.size, deleteBuffers.getInternalArray(), 0)
+                deleteBuffers.clear()
             }
         }
     }
 
-    @Override
-    public void dumpStatisticsAndClear() {
-        String line = String.format(Locale.US, "MESH:%d, TEX_RECT:%d, FILL_RECT:%d, LINE:%d", mCountDrawMesh,
-                mCountTextureRect, mCountFillRect, mCountDrawLine);
-        mCountDrawMesh = 0;
-        mCountTextureRect = 0;
-        mCountFillRect = 0;
-        mCountDrawLine = 0;
-        Log.d(TAG, line);
+    override fun dumpStatisticsAndClear() {
+        val line = String.format(Locale.US, "MESH:%d, TEX_RECT:%d, FILL_RECT:%d, LINE:%d", countDrawMesh, countTextureRect, countFillRect, countDrawLine)
+        countDrawMesh = 0
+        countTextureRect = 0
+        countFillRect = 0
+        countDrawLine = 0
+        Log.d(TAG, line)
     }
 
-    @Override
-    public void endRenderTarget() {
-        //noinspection SequencedCollectionMethodCanBeUsed
-        RawTexture oldTexture = mTargetTextures.remove(mTargetTextures.size() - 1);
-        RawTexture texture = getTargetTexture();
-        setRenderTarget(oldTexture, texture);
-        restore(); // restore matrix and alpha
+    override fun endRenderTarget() {
+        val oldTexture = targetTextures.removeAt(targetTextures.lastIndex)
+        val texture = getTargetTexture()
+        setRenderTarget(oldTexture, texture)
+        restore()
     }
 
-    @Override
-    public void beginRenderTarget(RawTexture texture) {
-        save(); // save matrix and alpha and blending
-        RawTexture oldTexture = getTargetTexture();
-        mTargetTextures.add(texture);
-        setRenderTarget(oldTexture, texture);
+    override fun beginRenderTarget(texture: RawTexture?) {
+        save()
+        val oldTexture = getTargetTexture()
+        targetTextures.add(texture)
+        setRenderTarget(oldTexture, texture)
     }
 
-    private RawTexture getTargetTexture() {
-        //noinspection SequencedCollectionMethodCanBeUsed
-        return mTargetTextures.get(mTargetTextures.size() - 1);
-    }
+    private fun getTargetTexture(): RawTexture? = targetTextures[targetTextures.lastIndex]
 
-    private void setRenderTarget(BasicTexture oldTexture, RawTexture texture) {
+    private fun setRenderTarget(oldTexture: BasicTexture?, texture: RawTexture?) {
         if (oldTexture == null && texture != null) {
-            GLES20.glGenFramebuffers(1, mFrameBuffer, 0);
-            checkError();
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, mFrameBuffer[0]);
-            checkError();
+            G.glGenFramebuffers(1, frameBuffer, 0)
+            checkError()
+            G.glBindFramebuffer(G.GL_FRAMEBUFFER, frameBuffer[0])
+            checkError()
         } else if (oldTexture != null && texture == null) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
-            checkError();
-            GLES20.glDeleteFramebuffers(1, mFrameBuffer, 0);
-            checkError();
+            G.glBindFramebuffer(G.GL_FRAMEBUFFER, 0)
+            checkError()
+            G.glDeleteFramebuffers(1, frameBuffer, 0)
+            checkError()
         }
-
         if (texture == null) {
-            setSize(mScreenWidth, mScreenHeight);
+            setSize(screenWidth, screenHeight)
         } else {
-            setSize(texture.getWidth(), texture.getHeight());
+            setSize(texture.getWidth(), texture.getHeight())
+            if (!texture.isLoaded()) texture.prepareForCanvas(this)
+            G.glFramebufferTexture2D(G.GL_FRAMEBUFFER, G.GL_COLOR_ATTACHMENT0, texture.textureTarget(), texture.getId(), 0)
+            checkError()
+            checkFramebufferStatus()
+        }
+    }
 
-            if (!texture.isLoaded()) {
-                texture.prepare(this);
+    override fun setTextureParameters(texture: BasicTexture) {
+        val target = texture.textureTarget()
+        G.glBindTexture(target, texture.getId())
+        checkError()
+        G.glTexParameteri(target, G.GL_TEXTURE_WRAP_S, G.GL_CLAMP_TO_EDGE)
+        G.glTexParameteri(target, G.GL_TEXTURE_WRAP_T, G.GL_CLAMP_TO_EDGE)
+        G.glTexParameterf(target, G.GL_TEXTURE_MIN_FILTER, G.GL_LINEAR.toFloat())
+        G.glTexParameterf(target, G.GL_TEXTURE_MAG_FILTER, G.GL_LINEAR.toFloat())
+    }
+
+    override fun initializeTextureSize(texture: BasicTexture, format: Int, type: Int) {
+        val target = texture.textureTarget()
+        G.glBindTexture(target, texture.getId())
+        checkError()
+        G.glTexImage2D(target, 0, format, texture.getTextureWidth(), texture.getTextureHeight(), 0, format, type, null)
+    }
+
+    override fun initializeTexture(texture: BasicTexture, bitmap: Bitmap) {
+        val target = texture.textureTarget()
+        G.glBindTexture(target, texture.getId())
+        checkError()
+        GLUtils.texImage2D(target, 0, bitmap, 0)
+    }
+
+    override fun texSubImage2D(texture: BasicTexture, xOffset: Int, yOffset: Int, bitmap: Bitmap, format: Int, type: Int) {
+        val target = texture.textureTarget()
+        G.glBindTexture(target, texture.getId())
+        checkError()
+        GLUtils.texSubImage2D(target, 0, xOffset, yOffset, bitmap, format, type)
+    }
+
+    override fun uploadBuffer(buffer: FloatBuffer): Int = uploadBuffer(buffer, Float.SIZE_BYTES)
+
+    override fun uploadBuffer(buffer: ByteBuffer): Int = uploadBuffer(buffer, 1)
+
+    private fun uploadBuffer(buffer: Buffer, elementSize: Int): Int {
+        glId.glGenBuffers(1, tempIntArray, 0)
+        checkError()
+        val bufferId = tempIntArray[0]
+        G.glBindBuffer(G.GL_ARRAY_BUFFER, bufferId)
+        checkError()
+        G.glBufferData(G.GL_ARRAY_BUFFER, buffer.capacity() * elementSize, buffer, G.GL_STATIC_DRAW)
+        checkError()
+        return bufferId
+    }
+
+    override fun recoverFromLightCycle() {
+        G.glViewport(0, 0, width, height)
+        G.glDisable(G.GL_DEPTH_TEST)
+        G.glBlendFunc(G.GL_ONE, G.GL_ONE_MINUS_SRC_ALPHA)
+        checkError()
+    }
+
+    override fun getBounds(bounds: Rect, x: Int, y: Int, width: Int, height: Int) {
+        Matrix.translateM(tempMatrix, 0, matrices, currentMatrixIndex, x.toFloat(), y.toFloat(), 0f)
+        Matrix.scaleM(tempMatrix, 0, width.toFloat(), height.toFloat(), 1f)
+        Matrix.multiplyMV(tempMatrix, MATRIX_SIZE, tempMatrix, 0, BOUNDS_COORDINATES, 0)
+        Matrix.multiplyMV(tempMatrix, MATRIX_SIZE + 4, tempMatrix, 0, BOUNDS_COORDINATES, 4)
+        bounds.left = Math.round(tempMatrix[MATRIX_SIZE])
+        bounds.right = Math.round(tempMatrix[MATRIX_SIZE + 4])
+        bounds.top = Math.round(tempMatrix[MATRIX_SIZE + 1])
+        bounds.bottom = Math.round(tempMatrix[MATRIX_SIZE + 5])
+        bounds.sort()
+    }
+
+    override fun getGLId(): GLId = glId
+
+    private abstract class ShaderParameter(protected val name: String) {
+        var handle = 0
+        abstract fun loadHandle(program: Int)
+    }
+
+    private class UniformShaderParameter(name: String) : ShaderParameter(name) {
+        override fun loadHandle(program: Int) {
+            handle = G.glGetUniformLocation(program, name)
+            checkError()
+        }
+    }
+
+    private class AttributeShaderParameter(name: String) : ShaderParameter(name) {
+        override fun loadHandle(program: Int) {
+            handle = G.glGetAttribLocation(program, name)
+            checkError()
+        }
+    }
+
+    companion object {
+        private val TAG = GLES20Canvas::class.java.simpleName
+        private const val OPAQUE_ALPHA = 0.95f
+        private const val COORDS_PER_VERTEX = 2
+        private const val VERTEX_STRIDE = COORDS_PER_VERTEX * Float.SIZE_BYTES
+        private const val COUNT_FILL_VERTEX = 4
+        private const val COUNT_LINE_VERTEX = 2
+        private const val COUNT_RECT_VERTEX = 4
+        private const val COUNT_CIRCLE_VERTEX = 120
+        private const val OFFSET_FILL_RECT = 0
+        private const val OFFSET_DRAW_LINE = OFFSET_FILL_RECT + COUNT_FILL_VERTEX
+        private const val OFFSET_DRAW_RECT = OFFSET_DRAW_LINE + COUNT_LINE_VERTEX
+        private const val OFFSET_FILL_CIRCLE = OFFSET_DRAW_RECT + COUNT_RECT_VERTEX
+        private const val OFFSET_DRAW_CIRCLE = OFFSET_FILL_CIRCLE + 1
+        private const val OFFSET_LAST = OFFSET_DRAW_CIRCLE + COUNT_CIRCLE_VERTEX + 1
+        private val BOX_COORDINATES = CanvasGeometry.createBoxCoordinates(COUNT_CIRCLE_VERTEX, OFFSET_DRAW_CIRCLE, OFFSET_LAST)
+        private val BOUNDS_COORDINATES = floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 0f, 1f)
+        private const val POSITION_ATTRIBUTE = "aPosition"
+        private const val COLOR_UNIFORM = "uColor"
+        private const val MATRIX_UNIFORM = "uMatrix"
+        private const val TEXTURE_MATRIX_UNIFORM = "uTextureMatrix"
+        private const val TEXTURE_SAMPLER_UNIFORM = "uTextureSampler"
+        private const val ALPHA_UNIFORM = "uAlpha"
+        private const val TEXTURE_COORD_ATTRIBUTE = "aTextureCoordinate"
+        private const val DRAW_VERTEX_SHADER = "uniform mat4 uMatrix;\nattribute vec2 aPosition;\nvoid main() {\n  vec4 pos = vec4(aPosition, 0.0, 1.0);\n  gl_Position = uMatrix * pos;\n}\n"
+        private const val DRAW_FRAGMENT_SHADER = "precision mediump float;\nuniform vec4 uColor;\nvoid main() {\n  gl_FragColor = uColor;\n}\n"
+        private const val TEXTURE_VERTEX_SHADER = "uniform mat4 uMatrix;\nuniform mat4 uTextureMatrix;\nattribute vec2 aPosition;\nvarying vec2 vTextureCoord;\nvoid main() {\n  vec4 pos = vec4(aPosition, 0.0, 1.0);\n  gl_Position = uMatrix * pos;\n  vTextureCoord = (uTextureMatrix * pos).xy;\n}\n"
+        private const val MESH_VERTEX_SHADER = "uniform mat4 uMatrix;\nattribute vec2 aPosition;\nattribute vec2 aTextureCoordinate;\nvarying vec2 vTextureCoord;\nvoid main() {\n  vec4 pos = vec4(aPosition, 0.0, 1.0);\n  gl_Position = uMatrix * pos;\n  vTextureCoord = aTextureCoordinate;\n}\n"
+        private const val TEXTURE_FRAGMENT_SHADER = "precision mediump float;\nvarying vec2 vTextureCoord;\nuniform float uAlpha;\nuniform sampler2D uTextureSampler;\nvoid main() {\n  gl_FragColor = texture2D(uTextureSampler, vTextureCoord);\n  gl_FragColor *= uAlpha;\n}\n"
+        private const val INITIAL_RESTORE_STATE_SIZE = 8
+        private const val MATRIX_SIZE = 16
+        private const val INDEX_POSITION = 0
+        private const val INDEX_MATRIX = 1
+        private const val INDEX_COLOR = 2
+        private const val INDEX_TEXTURE_MATRIX = 2
+        private const val INDEX_TEXTURE_SAMPLER = 3
+        private const val INDEX_ALPHA = 4
+        private const val INDEX_TEXTURE_COORD = 2
+        private val glId: GLId = GLES20IdImpl()
+
+        private fun loadShader(type: Int, code: String): Int {
+            val shader = G.glCreateShader(type)
+            G.glShaderSource(shader, code)
+            checkError()
+            G.glCompileShader(shader)
+            checkError()
+            return shader
+        }
+
+        private fun copyTextureCoordinates(texture: BasicTexture, rect: RectF) {
+            var left = 0
+            var top = 0
+            var right = texture.getWidth()
+            var bottom = texture.getHeight()
+            if (texture.hasBorder()) {
+                left = 1
+                top = 1
+                right--
+                bottom--
             }
-
-            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
-                    texture.getTarget(), texture.getId(), 0);
-            checkError();
-
-            checkFramebufferStatus();
-        }
-    }
-
-    @Override
-    public void setTextureParameters(BasicTexture texture) {
-        int target = texture.getTarget();
-        GLES20.glBindTexture(target, texture.getId());
-        checkError();
-        GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
-        GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
-        GLES20.glTexParameterf(target, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
-        GLES20.glTexParameterf(target, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
-    }
-
-    @Override
-    public void initializeTextureSize(BasicTexture texture, int format, int type) {
-        int target = texture.getTarget();
-        GLES20.glBindTexture(target, texture.getId());
-        checkError();
-        int width = texture.getTextureWidth();
-        int height = texture.getTextureHeight();
-        GLES20.glTexImage2D(target, 0, format, width, height, 0, format, type, null);
-    }
-
-    @Override
-    public void initializeTexture(BasicTexture texture, Bitmap bitmap) {
-        int target = texture.getTarget();
-        GLES20.glBindTexture(target, texture.getId());
-        checkError();
-        GLUtils.texImage2D(target, 0, bitmap, 0);
-    }
-
-    @Override
-    public void texSubImage2D(BasicTexture texture, int xOffset, int yOffset, Bitmap bitmap,
-                              int format, int type) {
-        int target = texture.getTarget();
-        GLES20.glBindTexture(target, texture.getId());
-        checkError();
-        GLUtils.texSubImage2D(target, 0, xOffset, yOffset, bitmap, format, type);
-    }
-
-    @Override
-    public int uploadBuffer(FloatBuffer buf) {
-        return uploadBuffer(buf, FLOAT_SIZE);
-    }
-
-    @Override
-    public int uploadBuffer(ByteBuffer buf) {
-        return uploadBuffer(buf, 1);
-    }
-
-    private int uploadBuffer(Buffer buffer, int elementSize) {
-        mGLId.glGenBuffers(1, mTempIntArray, 0);
-        checkError();
-        int bufferId = mTempIntArray[0];
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bufferId);
-        checkError();
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, buffer.capacity() * elementSize, buffer,
-                GLES20.GL_STATIC_DRAW);
-        checkError();
-        return bufferId;
-    }
-
-    @Override
-    public void recoverFromLightCycle() {
-        GLES20.glViewport(0, 0, mWidth, mHeight);
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        checkError();
-    }
-
-    @Override
-    public void getBounds(Rect bounds, int x, int y, int width, int height) {
-        Matrix.translateM(mTempMatrix, 0, mMatrices, mCurrentMatrixIndex, x, y, 0f);
-        Matrix.scaleM(mTempMatrix, 0, width, height, 1f);
-        Matrix.multiplyMV(mTempMatrix, MATRIX_SIZE, mTempMatrix, 0, BOUNDS_COORDINATES, 0);
-        Matrix.multiplyMV(mTempMatrix, MATRIX_SIZE + 4, mTempMatrix, 0, BOUNDS_COORDINATES, 4);
-        bounds.left = Math.round(mTempMatrix[MATRIX_SIZE]);
-        bounds.right = Math.round(mTempMatrix[MATRIX_SIZE + 4]);
-        bounds.top = Math.round(mTempMatrix[MATRIX_SIZE + 1]);
-        bounds.bottom = Math.round(mTempMatrix[MATRIX_SIZE + 5]);
-        bounds.sort();
-    }
-
-    @Override
-    public GLId getGLId() {
-        return mGLId;
-    }
-
-    private abstract static class ShaderParameter {
-        protected final String mName;
-        public int handle;
-
-        public ShaderParameter(String name) {
-            mName = name;
+            rect.set(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
         }
 
-        public abstract void loadHandle(int program);
-    }
-
-    private static class UniformShaderParameter extends ShaderParameter {
-        public UniformShaderParameter(String name) {
-            super(name);
+        private fun checkFramebufferStatus() {
+            val status = G.glCheckFramebufferStatus(G.GL_FRAMEBUFFER)
+            if (status != G.GL_FRAMEBUFFER_COMPLETE) {
+                val message = when (status) {
+                    G.GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT -> "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT"
+                    G.GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS -> "GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS"
+                    G.GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT -> "GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT"
+                    G.GL_FRAMEBUFFER_UNSUPPORTED -> "GL_FRAMEBUFFER_UNSUPPORTED"
+                    else -> ""
+                }
+                throw RuntimeException(message + ":" + Integer.toHexString(status))
+            }
         }
 
-        @Override
-        public void loadHandle(int program) {
-            handle = GLES20.glGetUniformLocation(program, mName);
-            checkError();
-        }
-    }
-
-    private static class AttributeShaderParameter extends ShaderParameter {
-        public AttributeShaderParameter(String name) {
-            super(name);
-        }
-
-        @Override
-        public void loadHandle(int program) {
-            handle = GLES20.glGetAttribLocation(program, mName);
-            checkError();
+        @JvmStatic
+        fun checkError() {
+            val error = G.glGetError()
+            if (error != 0) Log.e(TAG, "GL error: $error", Throwable())
         }
     }
 }

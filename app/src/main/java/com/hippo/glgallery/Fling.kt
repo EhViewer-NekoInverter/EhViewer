@@ -14,118 +14,107 @@
  * limitations under the License.
  */
 
-package com.hippo.glgallery;
+package com.hippo.glgallery
 
-import android.content.Context;
-import android.hardware.SensorManager;
-import android.view.ViewConfiguration;
-import android.view.animation.Interpolator;
+import android.content.Context
+import android.hardware.SensorManager
+import android.view.ViewConfiguration
+import android.view.animation.Interpolator
+import com.hippo.glview.anim.Animation
+import kotlin.math.abs
 
-import com.hippo.glview.anim.Animation;
+internal abstract class Fling(context: Context) : Animation() {
+    private val physicalCoeff = SensorManager.GRAVITY_EARTH * 39.37f *
+        (context.resources.displayMetrics.density * 160f) * 0.84f
 
-abstract class Fling extends Animation {
-    private static final float DECELERATION_RATE = (float) (Math.log(0.78) / Math.log(0.9));
-    private static final float INFLEXION = 0.35f; // Tension lines cross at (INFLEXION, 1)
-    private static final float START_TENSION = 0.5f;
-    private static final float END_TENSION = 1.0f;
-    private static final float P1 = START_TENSION * INFLEXION;
-    private static final float P2 = 1.0f - END_TENSION * (1.0f - INFLEXION);
-    private static final float FLING_FRICTION = ViewConfiguration.getScrollFriction();
+    init {
+        setInterpolator(FLING_INTERPOLATOR)
+    }
 
-    private static final int NB_SAMPLES = 100;
-    private static final float[] SPLINE_POSITION = new float[NB_SAMPLES + 1];
-    private static final Interpolator FLING_INTERPOLATOR = input -> {
-        final int index = (int) (NB_SAMPLES * input);
-        float distanceCoef = 1.f;
-        float velocityCoef;
+    private fun getSplineDeceleration(velocity: Int): Double = Math.log((INFLEXION * abs(velocity) / (FLING_FRICTION * physicalCoeff)).toDouble())
+
+    protected open fun getSplineFlingDuration(velocity: Int): Int {
+        val deceleration = getSplineDeceleration(velocity)
+        val decelMinusOne = DECELERATION_RATE - 1.0
+        return (1000.0 * Math.exp(deceleration / decelMinusOne)).toInt()
+    }
+
+    protected open fun getSplineFlingDistance(velocity: Int): Double {
+        val deceleration = getSplineDeceleration(velocity)
+        val decelMinusOne = DECELERATION_RATE - 1.0
+        return FLING_FRICTION * physicalCoeff * Math.exp(DECELERATION_RATE / decelMinusOne * deceleration)
+    }
+
+    protected open fun adjustDuration(oldFinal: Int, newFinal: Int, duration: Int): Int {
+        val x = abs(newFinal.toFloat() / oldFinal)
+        val index = (NB_SAMPLES * x).toInt()
         if (index < NB_SAMPLES) {
-            final float t_inf = (float) index / NB_SAMPLES;
-            final float t_sup = (float) (index + 1) / NB_SAMPLES;
-            final float d_inf = SPLINE_POSITION[index];
-            final float d_sup = SPLINE_POSITION[index + 1];
-            velocityCoef = (d_sup - d_inf) / (t_sup - t_inf);
-            distanceCoef = d_inf + (input - t_inf) * velocityCoef;
+            val xInf = index.toFloat() / NB_SAMPLES
+            val xSup = (index + 1).toFloat() / NB_SAMPLES
+            val tInf = SPLINE_TIME[index]
+            val tSup = SPLINE_TIME[index + 1]
+            val timeCoef = tInf + (x - xInf) / (xSup - xInf) * (tSup - tInf)
+            // Preserve the original integer conversion before multiplication.
+            return duration * timeCoef.toInt()
         }
-        return distanceCoef;
-    };
-    private static final float[] SPLINE_TIME = new float[NB_SAMPLES + 1];
+        return duration
+    }
 
-    static {
-        float x_min = 0.0f;
-        float y_min = 0.0f;
-        for (int i = 0; i < NB_SAMPLES; i++) {
-            final float alpha = (float) i / NB_SAMPLES;
-
-            float x_max = 1.0f;
-            float x, tx, coef;
-            while (true) {
-                x = x_min + (x_max - x_min) / 2.0f;
-                coef = 3.0f * x * (1.0f - x);
-                tx = coef * ((1.0f - x) * P1 + x * P2) + x * x * x;
-                if (Math.abs(tx - alpha) < 1E-5) break;
-                if (tx > alpha) x_max = x;
-                else x_min = x;
+    companion object {
+        private val DECELERATION_RATE = (Math.log(0.78) / Math.log(0.9)).toFloat()
+        private const val INFLEXION = 0.35f
+        private const val START_TENSION = 0.5f
+        private const val END_TENSION = 1.0f
+        private const val P1 = START_TENSION * INFLEXION
+        private const val P2 = 1.0f - END_TENSION * (1.0f - INFLEXION)
+        private val FLING_FRICTION = ViewConfiguration.getScrollFriction()
+        private const val NB_SAMPLES = 100
+        private val SPLINE_POSITION = FloatArray(NB_SAMPLES + 1)
+        private val FLING_INTERPOLATOR = Interpolator { input ->
+            val index = (NB_SAMPLES * input).toInt()
+            var distanceCoef = 1f
+            if (index < NB_SAMPLES) {
+                val tInf = index.toFloat() / NB_SAMPLES
+                val tSup = (index + 1).toFloat() / NB_SAMPLES
+                val dInf = SPLINE_POSITION[index]
+                val dSup = SPLINE_POSITION[index + 1]
+                val velocityCoef = (dSup - dInf) / (tSup - tInf)
+                distanceCoef = dInf + (input - tInf) * velocityCoef
             }
-            SPLINE_POSITION[i] = coef * ((1.0f - x) * START_TENSION + x) + x * x * x;
+            distanceCoef
+        }
+        private val SPLINE_TIME = FloatArray(NB_SAMPLES + 1)
 
-            float y_max = 1.0f;
-            float y, dy;
-            while (true) {
-                y = y_min + (y_max - y_min) / 2.0f;
-                coef = 3.0f * y * (1.0f - y);
-                dy = coef * ((1.0f - y) * START_TENSION + y) + y * y * y;
-                if (Math.abs(dy - alpha) < 1E-5) break;
-                if (dy > alpha) y_max = y;
-                else y_min = y;
+        init {
+            var xMin = 0f
+            var yMin = 0f
+            for (i in 0 until NB_SAMPLES) {
+                val alpha = i.toFloat() / NB_SAMPLES
+                var xMax = 1f
+                var x: Float
+                var coefficient: Float
+                while (true) {
+                    x = xMin + (xMax - xMin) / 2f
+                    coefficient = 3f * x * (1f - x)
+                    val tx = coefficient * ((1f - x) * P1 + x * P2) + x * x * x
+                    if (abs(tx - alpha) < 1E-5) break
+                    if (tx > alpha) xMax = x else xMin = x
+                }
+                SPLINE_POSITION[i] = coefficient * ((1f - x) * START_TENSION + x) + x * x * x
+
+                var yMax = 1f
+                var y: Float
+                while (true) {
+                    y = yMin + (yMax - yMin) / 2f
+                    coefficient = 3f * y * (1f - y)
+                    val dy = coefficient * ((1f - y) * START_TENSION + y) + y * y * y
+                    if (abs(dy - alpha) < 1E-5) break
+                    if (dy > alpha) yMax = y else yMin = y
+                }
+                SPLINE_TIME[i] = coefficient * ((1f - y) * P1 + y * P2) + y * y * y
             }
-            SPLINE_TIME[i] = coef * ((1.0f - y) * P1 + y * P2) + y * y * y;
+            SPLINE_POSITION[NB_SAMPLES] = 1f
+            SPLINE_TIME[NB_SAMPLES] = 1f
         }
-        SPLINE_POSITION[NB_SAMPLES] = SPLINE_TIME[NB_SAMPLES] = 1.0f;
-    }
-
-    private final float mPhysicalCoeff;
-
-    public Fling(Context context) {
-        final float ppi = context.getResources().getDisplayMetrics().density * 160.0f;
-        mPhysicalCoeff = SensorManager.GRAVITY_EARTH // g (m/s^2)
-                * 39.37f // inch/meter
-                * ppi
-                * 0.84f; // look and feel tuning
-        setInterpolator(FLING_INTERPOLATOR);
-    }
-
-    private double getSplineDeceleration(int velocity) {
-        return Math.log(INFLEXION * Math.abs(velocity) / (FLING_FRICTION * mPhysicalCoeff));
-    }
-
-    /* Returns the duration, expressed in milliseconds */
-    protected int getSplineFlingDuration(int velocity) {
-        final double l = getSplineDeceleration(velocity);
-        final double decelMinusOne = DECELERATION_RATE - 1.0;
-        return (int) (1000.0 * Math.exp(l / decelMinusOne));
-    }
-
-    protected double getSplineFlingDistance(int velocity) {
-        final double l = getSplineDeceleration(velocity);
-        final double decelMinusOne = DECELERATION_RATE - 1.0;
-        return FLING_FRICTION * mPhysicalCoeff * Math.exp(DECELERATION_RATE / decelMinusOne * l);
-    }
-
-    /**
-     * Modifies mDuration to the duration it takes to get from start to newFinal using the
-     * spline interpolation. The previous duration was needed to get to oldFinal.
-     **/
-    protected int adjustDuration(int oldFinal, int newFinal, int duration) {
-        final float x = Math.abs((float) newFinal / oldFinal);
-        final int index = (int) (NB_SAMPLES * x);
-        if (index < NB_SAMPLES) {
-            final float x_inf = (float) index / NB_SAMPLES;
-            final float x_sup = (float) (index + 1) / NB_SAMPLES;
-            final float t_inf = SPLINE_TIME[index];
-            final float t_sup = SPLINE_TIME[index + 1];
-            final float timeCoef = t_inf + (x - x_inf) / (x_sup - x_inf) * (t_sup - t_inf);
-            duration *= (int) timeCoef;
-        }
-        return duration;
     }
 }

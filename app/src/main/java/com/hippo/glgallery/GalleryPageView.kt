@@ -14,221 +14,169 @@
  * limitations under the License.
  */
 
-package com.hippo.glgallery;
+package com.hippo.glgallery
 
-import com.hippo.glview.glrenderer.BasicTexture;
-import com.hippo.glview.glrenderer.Texture;
-import com.hippo.glview.image.GLImageMovableTextView;
-import com.hippo.glview.image.ImageMovableTextTexture;
-import com.hippo.glview.image.ImageTexture;
-import com.hippo.glview.view.Gravity;
-import com.hippo.glview.widget.GLFrameLayout;
-import com.hippo.glview.widget.GLLinearLayout;
-import com.hippo.glview.widget.GLProgressView;
-import com.hippo.glview.widget.GLTextureView;
+import com.hippo.glview.glrenderer.BasicTexture
+import com.hippo.glview.image.GLImageMovableTextView
+import com.hippo.glview.image.ImageMovableTextTexture
+import com.hippo.glview.image.ImageTexture
+import com.hippo.glview.view.Gravity
+import com.hippo.glview.widget.GLFrameLayout
+import com.hippo.glview.widget.GLLinearLayout
+import com.hippo.glview.widget.GLProgressView
+import com.hippo.glview.widget.GLTextureView
 
-public class GalleryPageView extends GLFrameLayout {
-    public static final int INVALID_INDEX = -1;
+open class GalleryPageView(
+    pageTextTexture: ImageMovableTextTexture?,
+    progressColor: Int,
+    progressBgColor: Int,
+    progressSize: Int,
+    private val minHeight: Int,
+    infoInterval: Int,
+) : GLFrameLayout() {
+    private val image = ImageView()
+    private val info = GLLinearLayout()
+    private val page = GLImageMovableTextView()
+    private val error = GLTextureView()
+    private val progress = GLProgressView()
+    private var index = INVALID_INDEX
+    private var onLoadedListener: OnLoadedListener? = null
+    private var pagePosition = 0
 
-    public static final float PROGRESS_GONE = -1.0f;
-    public static final float PROGRESS_INDETERMINATE = -2.0f;
-
-    private final ImageView mImage;
-    private final GLLinearLayout mInfo;
-    private final GLImageMovableTextView mPage;
-    private final GLTextureView mError;
-    private final GLProgressView mProgress;
-
-    private final int mMinHeight;
-
-    private int mIndex = INVALID_INDEX;
-    private OnLoadedListener mOnLoadedListener;
-
-    interface OnLoadedListener {
-        void onLoaded(GalleryPageView page);
+    fun interface OnLoadedListener {
+        fun onLoaded(page: GalleryPageView)
     }
 
-    void addOnLoadedListener(OnLoadedListener listener) {
-        mOnLoadedListener = listener;
+    init {
+        addComponent(image, GravityLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        info.setOrientation(GLLinearLayout.VERTICAL)
+        info.setInterval(infoInterval)
+        addComponent(
+            info,
+            GravityLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER
+            },
+        )
+        page.setTextTexture(pageTextTexture)
+        info.addComponent(page, infoLayoutParams())
+        info.addComponent(error, infoLayoutParams())
+        progress.setBgColor(progressBgColor)
+        progress.setColor(progressColor)
+        progress.setMinimumWidth(progressSize)
+        progress.setMinimumHeight(progressSize)
+        info.addComponent(progress, infoLayoutParams())
     }
 
-    void removeOnLoadedListener(OnLoadedListener listener) {
-        if (mOnLoadedListener == listener) mOnLoadedListener = null;
+    private fun infoLayoutParams() = GLLinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
     }
 
-    public GalleryPageView(ImageMovableTextTexture pageTextTexture,
-            int progressColor, int progressBgColor, int progressSize,
-            int minHeight, int infoInterval) {
-        // Add image
-        mImage = new ImageView();
-        GravityLayoutParams glp = new GravityLayoutParams(LayoutParams.MATCH_PARENT,
-                LayoutParams.MATCH_PARENT);
-        addComponent(mImage, glp);
-
-        // Add other panel
-        mInfo = new GLLinearLayout();
-        mInfo.setOrientation(GLLinearLayout.VERTICAL);
-        mInfo.setInterval(infoInterval);
-        glp = new GravityLayoutParams(LayoutParams.WRAP_CONTENT,
-                LayoutParams.WRAP_CONTENT);
-        glp.gravity = Gravity.CENTER;
-        addComponent(mInfo, glp);
-
-        // Add page
-        mPage = new GLImageMovableTextView();
-        mPage.setTextTexture(pageTextTexture);
-        GLLinearLayout.LayoutParams lp = new GLLinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT,
-                LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
-        mInfo.addComponent(mPage, lp);
-
-        // Add error
-        mError = new GLTextureView();
-        lp = new GLLinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT,
-                LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
-        mInfo.addComponent(mError, lp);
-
-        // Add progress
-        mProgress = new GLProgressView();
-        mProgress.setBgColor(progressBgColor);
-        mProgress.setColor(progressColor);
-        mProgress.setMinimumWidth(progressSize);
-        mProgress.setMinimumHeight(progressSize);
-        lp = new GLLinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT,
-                LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
-        mInfo.addComponent(mProgress, lp);
-
-        mMinHeight = minHeight;
+    open fun addOnLoadedListener(listener: OnLoadedListener?) {
+        onLoadedListener = listener
     }
 
-    @Override
-    protected int getSuggestedMinimumHeight() {
-        // The height of the actual image may be smaller than mPageMinHeight.
-        // Set min height as 0 when the image is visible.
-        // For PageLayoutManager, min height is useless.
-        if (mImage.getVisibility() == VISIBLE) {
-            return 0;
-        } else {
-            return mMinHeight;
+    open fun removeOnLoadedListener(listener: OnLoadedListener?) {
+        if (onLoadedListener === listener) onLoadedListener = null
+    }
+
+    override fun getSuggestedMinimumHeight(): Int = if (image.getVisibility() == VISIBLE) 0 else minHeight
+
+    open fun getIndex(): Int = index
+
+    open fun setIndex(index: Int) {
+        this.index = index
+    }
+
+    open fun showImage() {
+        image.setVisibility(VISIBLE)
+        info.setVisibility(GONE)
+    }
+
+    open fun showInfo() {
+        image.setVisibility(INVISIBLE)
+        info.setVisibility(VISIBLE)
+    }
+
+    open fun setImage(imageTexture: ImageTexture?) {
+        image.getImageTexture()?.let {
+            image.setImageTexture(null)
+            it.recycle()
         }
-    }
-
-    int getIndex() {
-        return mIndex;
-    }
-
-    void setIndex(int index) {
-        mIndex = index;
-    }
-
-    public void showImage() {
-        mImage.setVisibility(VISIBLE);
-        mInfo.setVisibility(GONE);
-    }
-
-    public void showInfo() {
-        // For image valid rect
-        mImage.setVisibility(INVISIBLE);
-        mInfo.setVisibility(VISIBLE);
-    }
-
-    private void unbindImage() {
-        ImageTexture texture = mImage.getImageTexture();
-        if (texture != null) {
-            mImage.setImageTexture(null);
-            texture.recycle();
-        }
-    }
-
-    public void setImage(ImageTexture imageTexture) {
-        unbindImage();
         if (imageTexture != null) {
-            mImage.setImageTexture(imageTexture);
-            if (mOnLoadedListener != null) mOnLoadedListener.onLoaded(this);
+            image.setImageTexture(imageTexture)
+            onLoadedListener?.onLoaded(this)
         }
     }
 
-    public void setPage(int page) {
-        mPage.setVisibility(VISIBLE);
-        mPage.setText(Integer.toString(page));
+    open fun setPage(page: Int) {
+        this.page.setVisibility(VISIBLE)
+        this.page.setText(page.toString())
     }
 
-    public void setProgress(float progress) {
-        if (progress == PROGRESS_GONE) {
-            mProgress.setVisibility(GONE);
-        } else if (progress == PROGRESS_INDETERMINATE) {
-            mProgress.setVisibility(VISIBLE);
-            mProgress.setIndeterminate(true);
-        } else {
-            mProgress.setVisibility(VISIBLE);
-            mProgress.setIndeterminate(false);
-            mProgress.setProgress(progress);
-        }
-    }
-
-    private void unbindError() {
-        Texture texture = mError.getTexture();
-        if (texture != null) {
-            mError.setTexture(null);
-            if (texture instanceof BasicTexture) {
-                ((BasicTexture) texture).recycle();
+    open fun setProgress(progress: Float) {
+        when (progress) {
+            PROGRESS_GONE -> this.progress.setVisibility(GONE)
+            PROGRESS_INDETERMINATE -> {
+                this.progress.setVisibility(VISIBLE)
+                this.progress.setIndeterminate(true)
+            }
+            else -> {
+                this.progress.setVisibility(VISIBLE)
+                this.progress.setIndeterminate(false)
+                this.progress.setProgress(progress)
             }
         }
     }
 
-    public void setError(String error, GalleryView galleryView) {
-        unbindError();
+    open fun setError(error: String?, galleryView: GalleryView?) {
+        this.error.getTexture()?.let {
+            this.error.setTexture(null)
+            if (it is BasicTexture) it.recycle()
+        }
         if (error == null) {
-            mError.setVisibility(GONE);
+            this.error.setVisibility(GONE)
         } else {
-            mError.setVisibility(VISIBLE);
-            galleryView.bindErrorView(mError, error);
+            this.error.setVisibility(VISIBLE)
+            galleryView!!.bindErrorView(this.error, error)
         }
     }
 
-    ImageView getImageView() {
-        return mImage;
-    }
+    @JvmName("getImageView")
+    internal fun getImageView(): ImageView = image
 
-    boolean isLoaded() {
-        return mImage.getVisibility() == VISIBLE;
-    }
+    open fun isLoaded(): Boolean = image.getVisibility() == VISIBLE
 
-    boolean isError() {
-        return mError.getVisibility() == VISIBLE;
-    }
+    open fun isError(): Boolean = error.getVisibility() == VISIBLE
 
-    private int mPagePosition = 0; // 0: Center, 1: Left 1/4, 2: Right 1/4
-
-    public void setPagePosition(int position) {
-        if (mPagePosition != position) {
-            mPagePosition = position;
-            requestLayout();
+    open fun setPagePosition(position: Int) {
+        if (pagePosition != position) {
+            pagePosition = position
+            requestLayout()
         }
     }
 
-    @Override
-    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        super.onLayout(changed, left, top, right, bottom);
-        if (mPagePosition != 0) {
-            int width = right - left;
-            int centerX = switch (mPagePosition) {
-                case 1 -> width / 4;
-                case 2 -> width * 3 / 4;
-                case 3 -> width / 8;
-                default -> width * 7 / 8;
-            };
-            int infoWidth = mInfo.getWidth();
-            int infoHeight = mInfo.getHeight();
-            int centerY = (bottom - top) / 2;
-            mInfo.layout(centerX - infoWidth / 2, centerY - infoHeight / 2,
-                    centerX + infoWidth / 2, centerY + infoHeight / 2);
+    override fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changeSize, left, top, right, bottom)
+        if (pagePosition != 0) {
+            val width = right - left
+            val centerX = when (pagePosition) {
+                1 -> width / 4
+                2 -> width * 3 / 4
+                3 -> width / 8
+                else -> width * 7 / 8
+            }
+            val infoWidth = info.getWidth()
+            val infoHeight = info.getHeight()
+            val centerY = (bottom - top) / 2
+            info.layout(centerX - infoWidth / 2, centerY - infoHeight / 2, centerX + infoWidth / 2, centerY + infoHeight / 2)
         }
     }
 
-    boolean isUnderInfo(float x, float y) {
-        return mInfo.bounds().contains((int) x, (int) y);
+    open fun isUnderInfo(x: Float, y: Float): Boolean = info.bounds().contains(x.toInt(), y.toInt())
+
+    companion object {
+        const val INVALID_INDEX = -1
+        const val PROGRESS_GONE = -1f
+        const val PROGRESS_INDETERMINATE = -2f
     }
 }

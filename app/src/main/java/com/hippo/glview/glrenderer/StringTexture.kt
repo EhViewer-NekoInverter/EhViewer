@@ -14,74 +14,58 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint.FontMetricsInt;
-import android.graphics.Typeface;
-import android.text.TextPaint;
-import android.text.TextUtils;
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint.FontMetricsInt
+import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
+import kotlin.math.ceil
 
-// StringTexture is a texture shows the content of a specified String.
-//
-// To create a StringTexture, use the newInstance() method and specify
-// the String, the font size, and the color.
-public class StringTexture extends CanvasTexture {
-    private final String mText;
-    private final TextPaint mPaint;
-    private final FontMetricsInt mMetrics;
-
-    private StringTexture(String text, TextPaint paint,
-                          FontMetricsInt metrics, int width, int height) {
-        super(width, height);
-        mText = text;
-        mPaint = paint;
-        mMetrics = metrics;
+class StringTexture private constructor(
+    private val text: String,
+    private val paint: TextPaint,
+    private val metrics: FontMetricsInt,
+    width: Int,
+    height: Int,
+) : CanvasTexture(width, height) {
+    override fun onDraw(canvas: Canvas, backing: Bitmap) {
+        canvas.translate(0f, (-metrics.ascent).toFloat())
+        canvas.drawText(text, 0f, 0f, paint)
     }
 
-    public static TextPaint getDefaultPaint(float textSize, int color) {
-        TextPaint paint = new TextPaint();
-        paint.setTextSize(textSize);
-        paint.setAntiAlias(true);
-        paint.setColor(color);
-        paint.setShadowLayer(2f, 0f, 0f, Color.BLACK);
-        return paint;
-    }
-
-    public static StringTexture newInstance(
-            String text, float textSize, int color) {
-        return newInstance(text, getDefaultPaint(textSize, color));
-    }
-
-    public static StringTexture newInstance(
-            String text, float textSize, int color,
-            float lengthLimit, boolean isBold) {
-        TextPaint paint = getDefaultPaint(textSize, color);
-        if (isBold) {
-            paint.setTypeface(Typeface.defaultFromStyle(Typeface.BOLD));
+    companion object {
+        @JvmStatic
+        fun getDefaultPaint(textSize: Float, color: Int): TextPaint = TextPaint().apply {
+            this.textSize = textSize
+            isAntiAlias = true
+            this.color = color
+            setShadowLayer(2f, 0f, 0f, Color.BLACK)
         }
-        if (lengthLimit > 0) {
-            text = TextUtils.ellipsize(
-                    text, paint, lengthLimit, TextUtils.TruncateAt.END).toString();
+
+        @JvmStatic
+        fun newInstance(text: String, textSize: Float, color: Int): StringTexture = newInstance(text, getDefaultPaint(textSize, color))
+
+        @JvmStatic
+        fun newInstance(text: String, textSize: Float, color: Int, lengthLimit: Float, isBold: Boolean): StringTexture {
+            val paint = getDefaultPaint(textSize, color)
+            if (isBold) paint.typeface = Typeface.defaultFromStyle(Typeface.BOLD)
+            val result = if (lengthLimit > 0) {
+                TextUtils.ellipsize(text, paint, lengthLimit, TextUtils.TruncateAt.END).toString()
+            } else {
+                text
+            }
+            return newInstance(result, paint)
         }
-        return newInstance(text, paint);
-    }
 
-    private static StringTexture newInstance(String text, TextPaint paint) {
-        FontMetricsInt metrics = paint.getFontMetricsInt();
-        int width = (int) Math.ceil(paint.measureText(text));
-        int height = metrics.bottom - metrics.top;
-        // The texture size needs to be at least 1x1.
-        if (width <= 0) width = 1;
-        if (height <= 0) height = 1;
-        return new StringTexture(text, paint, metrics, width, height);
-    }
-
-    @Override
-    protected void onDraw(Canvas canvas, Bitmap backing) {
-        canvas.translate(0, -mMetrics.ascent);
-        canvas.drawText(mText, 0, 0, mPaint);
+        private fun newInstance(text: String, paint: TextPaint): StringTexture {
+            val metrics = paint.fontMetricsInt
+            val width = ceil(paint.measureText(text).toDouble()).toInt().coerceAtLeast(1)
+            val height = (metrics.bottom - metrics.top).coerceAtLeast(1)
+            return StringTexture(text, paint, metrics, width, height)
+        }
     }
 }

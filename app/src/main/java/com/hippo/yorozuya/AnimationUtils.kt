@@ -14,19 +14,20 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.view.animation.Interpolator;
+import android.view.animation.Interpolator
+import androidx.interpolator.view.animation.FastOutLinearInInterpolator
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
+import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 
-import androidx.interpolator.view.animation.FastOutLinearInInterpolator;
-import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
-import androidx.interpolator.view.animation.LinearOutSlowInInterpolator;
+object AnimationUtils {
+    @JvmField
+    val FAST_SLOW_INTERPOLATOR: Interpolator = LinearOutSlowInInterpolator()
 
-public final class AnimationUtils {
-    public static final Interpolator FAST_SLOW_INTERPOLATOR = new LinearOutSlowInInterpolator();
-    public static final Interpolator SLOW_FAST_INTERPOLATOR = new FastOutLinearInInterpolator();
-    public static final Interpolator SLOW_FAST_SLOW_INTERPOLATOR = new FastOutSlowInInterpolator();
+    @JvmField
+    val SLOW_FAST_INTERPOLATOR: Interpolator = FastOutLinearInInterpolator()
 
-    private AnimationUtils() {
-    }
+    @JvmField
+    val SLOW_FAST_SLOW_INTERPOLATOR: Interpolator = FastOutSlowInInterpolator()
 }

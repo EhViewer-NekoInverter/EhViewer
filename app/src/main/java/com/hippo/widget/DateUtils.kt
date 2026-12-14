@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014 Hippo Seven
+ * Copyright (C) 2014 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,64 +14,44 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-final class DateUtils {
-    public static final char QUOTE = '\'';
-    public static final char SECONDS = 's';
+internal object DateUtils {
+    const val QUOTE = '\''
+    const val SECONDS = 's'
 
-    public static boolean hasSeconds(CharSequence inFormat) {
-        return hasDesignator(inFormat, SECONDS);
+    @JvmStatic
+    fun hasSeconds(inFormat: CharSequence?): Boolean = hasDesignator(inFormat, SECONDS)
+
+    @JvmStatic
+    fun hasDesignator(inFormat: CharSequence?, designator: Char): Boolean {
+        if (inFormat == null) return false
+        var index = 0
+        while (index < inFormat.length) {
+            val char = inFormat[index]
+            if (char == designator && char != QUOTE) return true
+            index += if (char == QUOTE) skipQuotedText(inFormat, index) else 1
+        }
+        return false
     }
 
-    public static boolean hasDesignator(CharSequence inFormat, char designator) {
-        if (inFormat == null) return false;
-
-        final int length = inFormat.length();
-
-        int c;
-        int count;
-
-        for (int i = 0; i < length; i += count) {
-            count = 1;
-            c = inFormat.charAt(i);
-
-            if (c == QUOTE) {
-                count = skipQuotedText(inFormat, i, length);
-            } else if (c == designator) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static int skipQuotedText(CharSequence s, int i, int len) {
-        if (i + 1 < len && s.charAt(i + 1) == QUOTE) {
-            return 2;
-        }
-
-        int count = 1;
-        // skip leading quote
-        i++;
-
-        while (i < len) {
-            char c = s.charAt(i);
-
-            if (c == QUOTE) {
-                count++;
-                //  QUOTEQUOTE -> QUOTE
-                if (i + 1 < len && s.charAt(i + 1) == QUOTE) {
-                    i++;
+    private fun skipQuotedText(text: CharSequence, start: Int): Int {
+        if (start + 1 < text.length && text[start + 1] == QUOTE) return 2
+        var count = 1
+        var index = start + 1
+        while (index < text.length) {
+            if (text[index] == QUOTE) {
+                count++
+                if (index + 1 < text.length && text[index + 1] == QUOTE) {
+                    index++
                 } else {
-                    break;
+                    break
                 }
             } else {
-                i++;
-                count++;
+                index++
+                count++
             }
         }
-
-        return count;
+        return count
     }
 }

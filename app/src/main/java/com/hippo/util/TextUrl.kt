@@ -14,45 +14,27 @@
  * limitations under the License.
  */
 
-package com.hippo.util;
+package com.hippo.util
 
-import android.text.Spannable;
-import android.text.SpannableString;
-import android.text.style.URLSpan;
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.URLSpan
+import java.util.regex.Pattern
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+object TextUrl {
+    private val urlPattern = Pattern.compile("(http|https)://[a-z0-9A-Z%-]+(\\.[a-z0-9A-Z%-]+)+(:\\d{1,5})?(/[a-zA-Z0-9-_~:#@!&',;=%/*.?+$\\[\\]()]+)?/?")
 
-public final class TextUrl {
-    private static final Pattern URL_PATTERN = Pattern.compile("(http|https)://[a-z0-9A-Z%-]+(\\.[a-z0-9A-Z%-]+)+(:\\d{1,5})?(/[a-zA-Z0-9-_~:#@!&',;=%/*.?+$\\[\\]()]+)?/?");
-
-    public static CharSequence handleTextUrl(CharSequence content) {
-        Matcher m = URL_PATTERN.matcher(content);
-
-        Spannable spannable = null;
-        while (m.find()) {
-            // Ensure spannable
-            if (spannable == null) {
-                if (content instanceof Spannable) {
-                    spannable = (Spannable) content;
-                } else {
-                    spannable = new SpannableString(content);
-                }
-            }
-
-            int start = m.start();
-            int end = m.end();
-
-            URLSpan[] links = spannable.getSpans(start, end, URLSpan.class);
-            if (links.length > 0) {
-                // There has been URLSpan already, leave it alone
-                continue;
-            }
-
-            URLSpan urlSpan = new URLSpan(m.group(0));
-            spannable.setSpan(urlSpan, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    @JvmStatic
+    fun handleTextUrl(content: CharSequence): CharSequence {
+        val matcher = urlPattern.matcher(content)
+        var spannable: Spannable? = null
+        while (matcher.find()) {
+            val text = spannable ?: (content as? Spannable ?: SpannableString(content)).also { spannable = it }
+            val start = matcher.start()
+            val end = matcher.end()
+            if (text.getSpans(start, end, URLSpan::class.java).isNotEmpty()) continue
+            text.setSpan(URLSpan(matcher.group(0)), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-
-        return spannable == null ? content : spannable;
+        return spannable ?: content
     }
 }

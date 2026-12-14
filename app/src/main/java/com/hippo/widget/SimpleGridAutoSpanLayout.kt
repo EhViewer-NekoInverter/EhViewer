@@ -14,77 +14,66 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.Context;
-import android.util.AttributeSet;
+import android.content.Context
+import android.util.AttributeSet
 
-public class SimpleGridAutoSpanLayout extends SimpleGridLayout {
-    public static final int STRATEGY_SUITABLE_SIZE = 1;
+internal fun suitableGridSpanCount(total: Int, single: Int): Int {
+    val span = total / single
+    if (span <= 0) return 1
+    val span2 = span + 1
+    val deviation = Math.abs(1 - total.toFloat() / span / single.toFloat())
+    val deviation2 = Math.abs(1 - total.toFloat() / span2 / single.toFloat())
+    return if (deviation < deviation2) span else span2
+}
 
-    private int mColumnSize = -1;
-    private boolean mColumnSizeChanged = true;
-    private int mStrategy;
+internal fun minGridSpanCount(total: Int, single: Int): Int = Math.max(1, total / single)
 
-    public SimpleGridAutoSpanLayout(Context context) {
-        super(context);
+open class SimpleGridAutoSpanLayout : SimpleGridLayout {
+    private var columnSize = -1
+    private var columnSizeChanged = true
+    private var strategy = 0
+
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle)
+
+    open fun setColumnSize(columnSize: Int) {
+        if (columnSize == this.columnSize) return
+        this.columnSize = columnSize
+        columnSizeChanged = true
     }
 
-    public SimpleGridAutoSpanLayout(Context context, AttributeSet attrs) {
-        super(context, attrs);
+    open fun setStrategy(strategy: Int) {
+        if (strategy == this.strategy) return
+        this.strategy = strategy
+        columnSizeChanged = true
     }
 
-    public SimpleGridAutoSpanLayout(Context context, AttributeSet attrs, int defStyle) {
-        super(context, attrs, defStyle);
-    }
-
-    public static int getSpanCountForSuitableSize(int total, int single) {
-        int span = total / single;
-        if (span <= 0) {
-            return 1;
-        }
-        int span2 = span + 1;
-        float deviation = Math.abs(1 - ((float) total / span / (float) single));
-        float deviation2 = Math.abs(1 - ((float) total / span2 / (float) single));
-        return deviation < deviation2 ? span : span2;
-    }
-
-    public static int getSpanCountForMinSize(int total, int single) {
-        return Math.max(1, total / single);
-    }
-
-    public void setColumnSize(int columnSize) {
-        if (columnSize == mColumnSize) {
-            return;
-        }
-        mColumnSize = columnSize;
-        mColumnSizeChanged = true;
-    }
-
-    public void setStrategy(int strategy) {
-        if (strategy == mStrategy) {
-            return;
-        }
-        mStrategy = strategy;
-        mColumnSizeChanged = true;
-    }
-
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int widthMode = MeasureSpec.getMode(widthMeasureSpec);
-        int widthSize = MeasureSpec.getSize(widthMeasureSpec);
-
-        if (mColumnSizeChanged && mColumnSize > 0 && widthMode == MeasureSpec.EXACTLY) {
-            int totalSpace = widthSize - getPaddingRight() - getPaddingLeft();
-            int spanCount;
-            if (mStrategy == STRATEGY_SUITABLE_SIZE) {
-                spanCount = getSpanCountForSuitableSize(totalSpace, mColumnSize);
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+        val widthSize = MeasureSpec.getSize(widthMeasureSpec)
+        if (columnSizeChanged && columnSize > 0 && widthMode == MeasureSpec.EXACTLY) {
+            val totalSpace = widthSize - paddingRight - paddingLeft
+            val spanCount = if (strategy == STRATEGY_SUITABLE_SIZE) {
+                getSpanCountForSuitableSize(totalSpace, columnSize)
             } else {
-                spanCount = getSpanCountForMinSize(totalSpace, mColumnSize);
+                getSpanCountForMinSize(totalSpace, columnSize)
             }
-            setColumnCount(spanCount);
-            mColumnSizeChanged = false;
+            setColumnCount(spanCount)
+            columnSizeChanged = false
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    companion object {
+        const val STRATEGY_SUITABLE_SIZE = 1
+
+        @JvmStatic
+        fun getSpanCountForSuitableSize(total: Int, single: Int): Int = suitableGridSpanCount(total, single)
+
+        @JvmStatic
+        fun getSpanCountForMinSize(total: Int, single: Int): Int = minGridSpanCount(total, single)
     }
 }

@@ -14,481 +14,227 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+@file:Suppress("ktlint:standard:function-naming")
 
-import android.app.Activity;
-import android.app.Dialog;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.ViewParent;
-import android.view.ViewTreeObserver;
+package com.hippo.yorozuya
 
-import androidx.annotation.IdRes;
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import androidx.annotation.IdRes
+import java.io.PrintWriter
+import java.util.concurrent.atomic.AtomicInteger
 
-import java.io.PrintWriter;
-import java.util.concurrent.atomic.AtomicInteger;
+object ViewUtils {
+    const val MAX_SIZE = Int.MAX_VALUE and (0x3 shl 30).inv()
+    private val nextGeneratedId = AtomicInteger(1)
 
-public final class ViewUtils {
-    public static final int MAX_SIZE = Integer.MAX_VALUE & ~(0x3 << 30);
-    private static final AtomicInteger sNextGeneratedId = new AtomicInteger(1);
-
-    private ViewUtils() {
+    @JvmStatic
+    fun getCenterInWindows(view: View, location: IntArray?) {
+        getLocationInWindow(view, location)
+        location!![0] += view.width / 2
+        location[1] += view.height / 2
     }
 
-    /**
-     * Get view center location in window
-     *
-     * @param view     the view to check
-     * @param location an array of two integers in which to hold the coordinates
-     */
-    public static void getCenterInWindows(View view, int[] location) {
-        getLocationInWindow(view, location);
-        location[0] += view.getWidth() / 2;
-        location[1] += view.getHeight() / 2;
+    @JvmStatic
+    fun getLocationInWindow(view: View, location: IntArray?) {
+        getLocationInAncestor(view, location, android.R.id.content)
     }
 
-    /**
-     * Get view location in window
-     *
-     * @param view     the view to check
-     * @param location an array of two integers in which to hold the coordinates
-     */
-    public static void getLocationInWindow(View view, int[] location) {
-        getLocationInAncestor(view, location, android.R.id.content);
+    @JvmStatic
+    fun getCenterInAncestor(view: View, location: IntArray?, ancestorId: Int) {
+        getLocationInAncestor(view, location, ancestorId)
+        location!![0] += view.width / 2
+        location[1] += view.height / 2
     }
 
-    /**
-     * Get view center in ths ancestor
-     *
-     * @param view       the view to start with
-     * @param location   the container of result
-     * @param ancestorId the ancestor id
-     */
-    public static void getCenterInAncestor(View view, int[] location, int ancestorId) {
-        getLocationInAncestor(view, location, ancestorId);
-        location[0] += view.getWidth() / 2;
-        location[1] += view.getHeight() / 2;
+    @JvmStatic
+    fun getLocationInAncestor(view: View, location: IntArray?, ancestorId: Int) {
+        getLocationInAncestor(view, location) { it.id == ancestorId }
     }
 
-    /**
-     * Get view location in ths ancestor
-     *
-     * @param view       the view to start with
-     * @param location   the container of result
-     * @param ancestorId the ancestor id
-     */
-    public static void getLocationInAncestor(View view, int[] location, int ancestorId) {
-        if (location == null || location.length < 2) {
-            throw new IllegalArgumentException(
-                    "location must be an array of two integers");
+    @JvmStatic
+    fun getCenterInAncestor(view: View, location: IntArray?, ancestor: View?) {
+        getLocationInAncestor(view, location, ancestor)
+        location!![0] += view.width / 2
+        location[1] += view.height / 2
+    }
+
+    @JvmStatic
+    fun getLocationInAncestor(view: View, location: IntArray?, ancestor: View?) {
+        getLocationInAncestor(view, location) { it === ancestor }
+    }
+
+    private inline fun getLocationInAncestor(view: View, location: IntArray?, isAncestor: (View) -> Boolean) {
+        require(location != null && location.size >= 2) { "location must be an array of two integers" }
+        var x = view.left.toFloat()
+        var y = view.top.toFloat()
+        var parent = view.parent
+        while (parent is View) {
+            if (isAncestor(parent)) break
+            x -= parent.scrollX
+            y -= parent.scrollY
+            x += parent.left
+            y += parent.top
+            parent = parent.parent
         }
-
-        float[] position = new float[2];
-
-        position[0] = view.getLeft();
-        position[1] = view.getTop();
-
-        ViewParent viewParent = view.getParent();
-        while (viewParent instanceof View) {
-            view = (View) viewParent;
-            if (view.getId() == ancestorId) {
-                break;
-            }
-
-            position[0] -= view.getScrollX();
-            position[1] -= view.getScrollY();
-
-            position[0] += view.getLeft();
-            position[1] += view.getTop();
-
-            viewParent = view.getParent();
-        }
-
-        location[0] = (int) (position[0] + 0.5f);
-        location[1] = (int) (position[1] + 0.5f);
+        location[0] = (x + 0.5f).toInt()
+        location[1] = (y + 0.5f).toInt()
     }
 
-    /**
-     * Get view center in ths ancestor
-     *
-     * @param view     the view to start with
-     * @param location the container of result
-     * @param ancestor the ancestor
-     */
-    public static void getCenterInAncestor(View view, int[] location, View ancestor) {
-        getLocationInAncestor(view, location, ancestor);
-        location[0] += view.getWidth() / 2;
-        location[1] += view.getHeight() / 2;
+    @JvmStatic
+    fun getAncestor(view: View, id: Int): View? {
+        var current = view
+        while (true) {
+            if (current.id == id) return current
+            current = current.parent as? View ?: return null
+        }
     }
 
-    /**
-     * Get view location in ths ancestor
-     *
-     * @param view     the view to start with
-     * @param location the container of result
-     * @param ancestor the ancestor
-     */
-    public static void getLocationInAncestor(View view, int[] location, View ancestor) {
-        if (location == null || location.length < 2) {
-            throw new IllegalArgumentException(
-                    "location must be an array of two integers");
+    @JvmStatic
+    fun getChild(view: View, id: Int): View? {
+        if (view.id == id) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) getChild(view.getChildAt(i), id)?.let { return it }
         }
-
-        float[] position = new float[2];
-
-        position[0] = view.getLeft();
-        position[1] = view.getTop();
-
-        ViewParent viewParent = view.getParent();
-        while (viewParent instanceof View) {
-            view = (View) viewParent;
-            if (viewParent == ancestor) {
-                break;
-            }
-
-            position[0] -= view.getScrollX();
-            position[1] -= view.getScrollY();
-
-            position[0] += view.getLeft();
-            position[1] += view.getTop();
-
-            viewParent = view.getParent();
-        }
-
-        location[0] = (int) (position[0] + 0.5f);
-        location[1] = (int) (position[1] + 0.5f);
+        return null
     }
 
-    /**
-     * Look for a ancestor view with the given id. If this view has the given
-     * id, return this view.
-     *
-     * @param view the view to start with
-     * @param id   The id to search for.
-     * @return The view that has the given id in the hierarchy or null
-     */
-    public static View getAncestor(View view, int id) {
-        if (view.getId() == id) {
-            return view;
-        }
-
-        ViewParent viewParent = view.getParent();
-        while (viewParent instanceof View) {
-            view = (View) viewParent;
-            if (view.getId() == id) {
-                return view;
-            }
-            viewParent = view.getParent();
-        }
-        return null;
-    }
-
-    /**
-     * Look for a child view with the given id. If this view has the given
-     * id, return this view.
-     *
-     * @param view the view to start with
-     * @param id   the id to search for
-     * @return the view that has the given id in the hierarchy or null
-     */
-    public static View getChild(View view, int id) {
-        if (view.getId() == id) {
-            return view;
-        }
-
-        if (view instanceof ViewGroup viewGroup) {
-            for (int i = 0, n = viewGroup.getChildCount(); i < n; i++) {
-                View child = viewGroup.getChildAt(i);
-                View result = getChild(child, id);
-                if (result != null) {
-                    return result;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Returns a bitmap showing a screenshot of the view passed in.
-     *
-     * @param v The view to get screenshot
-     * @return The screenshot
-     */
-    public static Bitmap getBitmapFromView(View v) {
-        int width = v.getWidth();
-        int height = v.getHeight();
+    @JvmStatic
+    fun getBitmapFromView(view: View): Bitmap {
+        var width = view.width
+        var height = view.height
         if (width == 0 && height == 0) {
-            width = v.getMeasuredWidth();
-            height = v.getMeasuredHeight();
+            width = view.measuredWidth
+            height = view.measuredHeight
         }
-        Bitmap bitmap = Bitmap.createBitmap(width, height,
-                Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        canvas.translate(-v.getScrollX(), -v.getScrollY());
-        v.draw(canvas);
-        return bitmap;
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate((-view.scrollX).toFloat(), (-view.scrollY).toFloat())
+        view.draw(canvas)
+        return bitmap
     }
 
-    /**
-     * Remove view from its parent
-     *
-     * @param view the view to remove
-     */
-    public static void removeFromParent(View view) {
-        ViewParent vp = view.getParent();
-        if (vp instanceof ViewGroup)
-            ((ViewGroup) vp).removeView(view);
+    @JvmStatic
+    fun removeFromParent(view: View?) {
+        (view!!.parent as? ViewGroup)?.removeView(view)
     }
 
-    /**
-     * Method that removes the support for HardwareAcceleration from a
-     * {@link View}.<br/>
-     * <br/>
-     * Check AOSP notice:<br/>
-     *
-     * <pre>
-     * 'ComposeShader can only contain shaders of different types (a BitmapShader and a
-     * LinearGradient for instance, but not two instances of BitmapShader)'. But, 'If your
-     * application is affected by any of these missing features or limitations, you can turn
-     * off hardware acceleration for just the affected portion of your application by calling
-     * setLayerType(View.LAYER_TYPE_SOFTWARE, null).'
-     * </pre>
-     *
-     * @param v The view
-     */
-    public static void removeHardwareAccelerationSupport(View v) {
-        if (v.getLayerType() != View.LAYER_TYPE_SOFTWARE) {
-            v.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-        }
+    @JvmStatic
+    fun removeHardwareAccelerationSupport(view: View) {
+        if (view.layerType != View.LAYER_TYPE_SOFTWARE) view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
     }
 
-    public static void addHardwareAccelerationSupport(View v) {
-        if (v.getLayerType() != View.LAYER_TYPE_HARDWARE) {
-            v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        }
+    @JvmStatic
+    fun addHardwareAccelerationSupport(view: View) {
+        if (view.layerType != View.LAYER_TYPE_HARDWARE) view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
     }
 
-    public static void measureView(View v, int width, int height) {
-        int widthMeasureSpec;
-        int heightMeasureSpec;
-        if (width == ViewGroup.LayoutParams.WRAP_CONTENT)
-            widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(0,
-                    View.MeasureSpec.UNSPECIFIED);
-        else
-            widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(Math.max(width, 0),
-                    View.MeasureSpec.EXACTLY);
-        if (height == ViewGroup.LayoutParams.WRAP_CONTENT)
-            heightMeasureSpec = View.MeasureSpec.makeMeasureSpec(0,
-                    View.MeasureSpec.UNSPECIFIED);
-        else
-            heightMeasureSpec = View.MeasureSpec.makeMeasureSpec(Math.max(height, 0),
-                    View.MeasureSpec.EXACTLY);
-
-        v.measure(widthMeasureSpec, heightMeasureSpec);
-    }
-
-    /**
-     * Determine if the supplied view is under the given point in the
-     * parent view's coordinate system.
-     *
-     * @param view Child view of the parent to hit test
-     * @param x    X position to test in the parent's coordinate system
-     * @param y    Y position to test in the parent's coordinate system
-     * @param slop the slop out of the view, or negative for inside
-     * @return true if the supplied view is under the given point, false otherwise
-     */
-    public static boolean isViewUnder(@Nullable View view, int x, int y, int slop) {
-        if (view == null) {
-            return false;
+    @JvmStatic
+    fun measureView(view: View, width: Int, height: Int) {
+        fun spec(size: Int): Int = if (size == ViewGroup.LayoutParams.WRAP_CONTENT) {
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         } else {
-            float translationX = view.getTranslationX();
-            float translationY = view.getTranslationY();
-            return x >= view.getLeft() + translationX - slop &&
-                    x < view.getRight() + translationX + slop &&
-                    y >= view.getTop() + translationY - slop &&
-                    y < view.getBottom() + translationY + slop;
+            View.MeasureSpec.makeMeasureSpec(Math.max(size, 0), View.MeasureSpec.EXACTLY)
+        }
+        view.measure(spec(width), spec(height))
+    }
+
+    @JvmStatic
+    fun isViewUnder(view: View?, x: Int, y: Int, slop: Int): Boolean {
+        if (view == null) return false
+        val tx = view.translationX
+        val ty = view.translationY
+        return x >= view.left + tx - slop && x < view.right + tx + slop &&
+            y >= view.top + ty - slop && y < view.bottom + ty + slop
+    }
+
+    @JvmStatic
+    fun getSuitableSize(size: Int, measureSpec: Int): Int {
+        val specSize = View.MeasureSpec.getSize(measureSpec)
+        return when (View.MeasureSpec.getMode(measureSpec)) {
+            View.MeasureSpec.EXACTLY -> specSize
+            View.MeasureSpec.AT_MOST -> if (size == 0) specSize else Math.min(size, specSize)
+            else -> size
         }
     }
 
-    /**
-     * Utility to return a default size. Uses the supplied size if the
-     * MeasureSpec imposed no constraints. Will get suitable if allowed
-     * by the MeasureSpec.
-     *
-     * @param size        Default size for this view
-     * @param measureSpec Constraints imposed by the parent
-     * @return The size this view should be.
-     */
-    public static int getSuitableSize(int size, int measureSpec) {
-        int result = size;
-        int specMode = View.MeasureSpec.getMode(measureSpec);
-        int specSize = View.MeasureSpec.getSize(measureSpec);
+    @JvmStatic
+    fun removeOnGlobalLayoutListener(observer: ViewTreeObserver, listener: ViewTreeObserver.OnGlobalLayoutListener) {
+        observer.removeOnGlobalLayoutListener(listener)
+    }
 
-        switch (specMode) {
-            case View.MeasureSpec.UNSPECIFIED:
-                break;
-            case View.MeasureSpec.EXACTLY:
-                result = specSize;
-                break;
-            case View.MeasureSpec.AT_MOST:
-                return size == 0 ? specSize : Math.min(size, specSize);
+    @JvmStatic
+    fun getIndexInParent(view: View): Int {
+        val parent = view.parent as? ViewGroup ?: return -1
+        for (i in 0 until parent.childCount) if (parent.getChildAt(i) === view) return i
+        return -1
+    }
+
+    @JvmStatic
+    fun transformPointToViewLocal(point: FloatArray, parent: View, child: View) {
+        point[0] += parent.scrollX - child.left
+        point[1] += parent.scrollY - child.top
+    }
+
+    @JvmStatic
+    fun setEnabledRecursively(view: View, enabled: Boolean) {
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) setEnabledRecursively(view.getChildAt(i), enabled)
         }
-        return result;
+        view.isEnabled = enabled
     }
 
-    /**
-     * removeOnGlobalLayoutListener
-     *
-     * @param viewTreeObserver the ViewTreeObserver
-     * @param l                the OnGlobalLayoutListener
-     */
-    public static void removeOnGlobalLayoutListener(ViewTreeObserver viewTreeObserver,
-                                                    ViewTreeObserver.OnGlobalLayoutListener l) {
-        viewTreeObserver.removeOnGlobalLayoutListener(l);
+    @JvmStatic
+    fun dumpViewHierarchy(view: View, writer: PrintWriter) {
+        dumpViewHierarchy(view, writer, "")
     }
 
-    /**
-     * Get index in parent
-     *
-     * @param view The view
-     * @return The index
-     */
-    public static int getIndexInParent(View view) {
-        ViewParent parent = view.getParent();
-        if (parent instanceof ViewGroup viewParent) {
-            int count = viewParent.getChildCount();
-            for (int i = 0; i < count; i++) {
-                View v = viewParent.getChildAt(i);
-                if (v == view) {
-                    return i;
-                }
-            }
+    private fun dumpViewHierarchy(view: View, writer: PrintWriter, prefix: String) {
+        writer.write(prefix)
+        writer.write(view.javaClass.name)
+        writer.write('\n'.code)
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) dumpViewHierarchy(view.getChildAt(i), writer, "$prefix    ")
         }
-        return -1;
+        writer.flush()
     }
 
-    /**
-     * Transform point from parent to child
-     *
-     * @param point  the point
-     * @param parent the parent
-     * @param child  the child
-     */
-    public static void transformPointToViewLocal(float[] point, View parent, View child) {
-        point[0] += parent.getScrollX() - child.getLeft();
-        point[1] += parent.getScrollY() - child.getTop();
-    }
-
-    public static void setEnabledRecursively(View view, boolean enabled) {
-        if (view instanceof ViewGroup viewGroup) {
-            for (int i = 0, n = viewGroup.getChildCount(); i < n; i++) {
-                setEnabledRecursively(viewGroup.getChildAt(i), enabled);
-            }
-        }
-        view.setEnabled(enabled);
-    }
-
-    public static void dumpViewHierarchy(View view, PrintWriter writer) {
-        dumpViewHierarchy(view, writer, "");
-    }
-
-    private static void dumpViewHierarchy(View view, PrintWriter writer, String prefix) {
-        writer.write(prefix);
-        writer.write(view.getClass().getName());
-        writer.write('\n');
-        if (view instanceof ViewGroup viewGroup) {
-            String newPrefix = prefix + "    ";
-            for (int i = 0, count = viewGroup.getChildCount(); i < count; i++) {
-                View child = viewGroup.getChildAt(i);
-                dumpViewHierarchy(child, writer, newPrefix);
-            }
-        }
-        writer.flush();
-    }
-
-    /**
-     * Generate a value suitable for use in {@link View#setId(int)}.
-     * This value will not collide with ID values generated at build time by aapt for R.id.
-     *
-     * @return a generated ID value
-     */
-    public static int generateViewId() {
-        for (; ; ) {
-            final int result = sNextGeneratedId.get();
-            // aapt-generated IDs have the high byte nonzero; clamp to the range under that.
-            int newValue = result + 1;
-            if (newValue > 0x00FFFFFF) newValue = 1; // Roll over to 1, not 0.
-            if (sNextGeneratedId.compareAndSet(result, newValue)) {
-                return result;
-            }
+    @JvmStatic
+    fun generateViewId(): Int {
+        while (true) {
+            val result = nextGeneratedId.get()
+            val next = if (result + 1 > 0x00ffffff) 1 else result + 1
+            if (nextGeneratedId.compareAndSet(result, next)) return result
         }
     }
 
-    /**
-     * Offset this view translationX
-     */
-    public static void translationXBy(View view, float offset) {
-        view.setTranslationX(view.getTranslationX() + offset);
+    @JvmStatic
+    fun translationXBy(view: View, offset: Float) {
+        view.translationX += offset
     }
 
-    /**
-     * Offset this view translationY
-     */
-    public static void translationYBy(View view, float offset) {
-        view.setTranslationY(view.getTranslationY() + offset);
+    @JvmStatic
+    fun translationYBy(view: View, offset: Float) {
+        view.translationY += offset
     }
 
-    /**
-     * The visual right position of this view, in pixels. This is equivalent to the
-     * {@link View#setTranslationX(float) translationX} property plus the current
-     * {@link View#getRight() right} property.
-     *
-     * @return The visual right position of this view, in pixels.
-     */
-    public static float getX2(View view) {
-        return view.getRight() + view.getTranslationX();
-    }
+    @JvmStatic
+    fun getX2(view: View): Float = view.right + view.translationX
 
-    /**
-     * The visual bottom position of this view, in pixels. This is equivalent to the
-     * {@link View#setTranslationY(float) translationY} property plus the current
-     * {@link View#getBottom()} () bottom} property.
-     *
-     * @return The visual bottom position of this view, in pixels.
-     */
-    public static float getY2(View view) {
-        return view.getBottom() + view.getTranslationY();
-    }
+    @JvmStatic
+    fun getY2(view: View): Float = view.bottom + view.translationY
 
-    @NonNull
-    public static View $$(Activity activity, @IdRes int id) {
-        View result = activity.findViewById(id);
-        if (null == result) {
-            throw new NullPointerException("Can't find view with id: " + id);
-        }
-        return result;
-    }
+    @JvmStatic
+    fun `$$`(activity: Activity, @IdRes id: Int): View = activity.findViewById(id) ?: throw NullPointerException("Can't find view with id: $id")
 
-    @NonNull
-    public static View $$(Dialog dialog, @IdRes int id) {
-        View result = dialog.findViewById(id);
-        if (null == result) {
-            throw new NullPointerException("Can't find view with id: " + id);
-        }
-        return result;
-    }
+    @JvmStatic
+    fun `$$`(dialog: Dialog?, @IdRes id: Int): View = dialog!!.findViewById(id) ?: throw NullPointerException("Can't find view with id: $id")
 
-    @NonNull
-    public static View $$(View view, @IdRes int id) {
-        View result = view.findViewById(id);
-        if (null == result) {
-            throw new NullPointerException("Can't find view with id: " + id);
-        }
-        return result;
-    }
+    @JvmStatic
+    fun `$$`(view: View?, @IdRes id: Int): View = view!!.findViewById(id) ?: throw NullPointerException("Can't find view with id: $id")
 }

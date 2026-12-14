@@ -14,36 +14,29 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-public class Pool<T> {
-    private final T[] mArray;
-    private final int mMaxSize;
-    private int mSize;
+open class Pool<T>(private val maxSize: Int) {
+    private val items: ArrayList<T>
 
-    @SuppressWarnings("unchecked")
-    public Pool(int size) {
-        if (size <= 0) {
-            throw new IllegalStateException("Pool size must > 0, it is " + size);
-        }
-        mArray = (T[]) new Object[size];
-        mMaxSize = size;
-        mSize = 0;
+    init {
+        check(maxSize > 0) { "Pool size must > 0, it is $maxSize" }
+        items = ArrayList(maxSize)
     }
 
-    public void push(T t) {
-        if (t != null && mSize < mMaxSize) {
-            mArray[mSize++] = t;
-        }
+    open fun push(item: T?) {
+        if (item != null && items.size < maxSize) items.add(item)
     }
 
-    public T pop() {
-        if (mSize > 0) {
-            T t = mArray[--mSize];
-            mArray[mSize] = null;
-            return t;
-        } else {
-            return null;
-        }
+    open fun pop(): T? = if (items.isEmpty()) null else items.removeAt(items.lastIndex)
+}
+
+open class ConcurrentPool<T>(size: Int) : Pool<T>(size) {
+    @Synchronized
+    override fun push(item: T?) {
+        super.push(item)
     }
+
+    @Synchronized
+    override fun pop(): T? = super.pop()
 }

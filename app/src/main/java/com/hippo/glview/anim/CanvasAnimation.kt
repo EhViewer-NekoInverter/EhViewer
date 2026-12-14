@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.anim;
+package com.hippo.glview.anim
 
-import com.hippo.glview.glrenderer.GLCanvas;
+import com.hippo.glview.glrenderer.GLCanvas
 
-public abstract class CanvasAnimation extends Animation {
-    public abstract int getCanvasSaveFlags();
+abstract class CanvasAnimation : Animation() {
+    abstract fun getCanvasSaveFlags(): Int
 
-    public abstract void apply(GLCanvas canvas);
+    abstract fun apply(canvas: GLCanvas)
 }

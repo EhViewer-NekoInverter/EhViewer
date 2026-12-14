@@ -14,317 +14,150 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.text.TextUtils;
-import android.util.Log;
+import android.util.Log
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.Locale
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
+object FileUtils {
+    private val forbiddenFilenameCharacters = charArrayOf('\\', '/', ':', '*', '?', '"', '<', '>', '|')
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
+    @JvmStatic
+    fun ensureFile(file: File?): Boolean = file != null && (!file.exists() || file.isFile)
 
-public final class FileUtils {
-    private static final char[] FORBIDDEN_FILENAME_CHARACTERS = {
-            '\\',
-            '/',
-            ':',
-            '*',
-            '?',
-            '"',
-            '<',
-            '>',
-            '|',
-    };
+    @JvmStatic
+    fun ensureDirectory(file: File?): Boolean = file != null && if (file.exists()) file.isDirectory else file.mkdirs()
 
-    private FileUtils() {
+    @JvmStatic
+    fun humanReadableByteCount(bytes: Long, si: Boolean): String {
+        val unit = if (si) 1000 else 1024
+        if (bytes < unit) return "$bytes B"
+        val exp = (Math.log(bytes.toDouble()) / Math.log(unit.toDouble())).toInt()
+        val prefix = (if (si) "kMGTPE" else "KMGTPE")[exp - 1] + if (si) "" else "i"
+        return String.format(Locale.US, "%.1f %sB", bytes / Math.pow(unit.toDouble(), exp.toDouble()), prefix)
     }
 
-    public static boolean ensureFile(File file) {
-        return file != null && (!file.exists() || file.isFile());
+    @JvmStatic
+    fun delete(file: File?): Boolean {
+        if (file == null) return false
+        var success = true
+        file.listFiles()?.forEach { success = delete(it) and success }
+        return file.delete() and success
     }
 
-    public static boolean ensureDirectory(File file) {
-        if (file != null) {
-            if (file.exists()) {
-                return file.isDirectory();
-            } else {
-                return file.mkdirs();
+    @JvmStatic
+    fun deleteContent(file: File?): Boolean {
+        if (file == null) return false
+        var success = true
+        file.listFiles()?.forEach { success = delete(it) and success }
+        return success
+    }
+
+    @JvmStatic
+    fun read(file: File?): String? {
+        if (file == null) return null
+        return try {
+            FileInputStream(file).use { IOUtils.readString(it, "utf-8") }
+        } catch (e: IOException) {
+            Log.e("FileUtils", "Error reading file", e)
+            null
+        }
+    }
+
+    @JvmStatic
+    fun write(file: File?, str: String?): Boolean {
+        if (file == null) return false
+        if (str == null) return true
+        return try {
+            FileOutputStream(file).use { it.write(str.toByteArray(Charsets.UTF_8)) }
+            true
+        } catch (e: IOException) {
+            Log.e("FileUtils", "Error writing file", e)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun sanitizeFilename(filename: String): String {
+        var sanitized = StringUtils.remove(filename, forbiddenFilenameCharacters)!!
+        var byteCount = 0
+        var length = 0
+        while (length < sanitized.length) {
+            val ch = sanitized[length]
+            when {
+                ch <= '\u007f' -> byteCount++
+                ch <= '\u07ff' -> byteCount += 2
+                Character.isHighSurrogate(ch) -> {
+                    byteCount += 4
+                    length++
+                }
+                else -> byteCount += 3
             }
-        } else {
-            return false;
-        }
-    }
-
-    /**
-     * Convert byte to human readable string.<br/>
-     * <a href="http://stackoverflow.com/questions/3758606/">...</a>
-     *
-     * @param bytes the bytes to convert
-     * @param si    si units
-     * @return the human readable string
-     */
-    public static String humanReadableByteCount(long bytes, boolean si) {
-        int unit = si ? 1000 : 1024;
-        if (bytes < unit) return bytes + " B";
-        int exp = (int) (Math.log(bytes) / Math.log(unit));
-        String pre = (si ? "kMGTPE" : "KMGTPE").charAt(exp - 1) + (si ? "" : "i");
-        return String.format(Locale.US, "%.1f %sB", bytes / Math.pow(unit, exp), pre);
-    }
-
-    /**
-     * Try to delete file, dir and it's children
-     *
-     * @param file the file to delete
-     *             The dir to deleted
-     */
-    public static boolean delete(File file) {
-        if (file == null) {
-            return false;
-        }
-        boolean success = true;
-        File[] files = file.listFiles();
-        if (files != null) {
-            for (File f : files) {
-                success &= delete(f);
-            }
-        }
-        /*
-        final File to = new File(file.getAbsolutePath()
-                + System.currentTimeMillis());
-        if (file.renameTo(to)) {
-            success &= to.delete();
-        } else
-            success &= file.delete();
-        }
-        */
-        success &= file.delete();
-        return success;
-    }
-
-    public static boolean deleteContent(File file) {
-        if (file == null) {
-            return false;
-        }
-
-        boolean success = true;
-        File[] files = file.listFiles();
-        if (files != null) {
-            for (File f : files) {
-                success &= delete(f);
-            }
-        }
-        return success;
-    }
-
-    /**
-     * @return {@code null} for get exception
-     */
-    @Nullable
-    public static String read(File file) {
-        if (file == null) {
-            return null;
-        }
-
-        InputStream is = null;
-        try {
-            is = new FileInputStream(file);
-            return IOUtils.readString(is, "utf-8");
-        } catch (IOException e) {
-            Log.e("FileUtils", "Error reading file", e);
-            return null;
-        } finally {
-            IOUtils.closeQuietly(is);
-        }
-    }
-
-    public static boolean write(File file, String str) {
-        if (file == null) {
-            return false;
-        }
-        if (str == null) {
-            return true;
-        }
-
-        OutputStream os = null;
-        try {
-            os = new FileOutputStream(file);
-            os.write(str.getBytes(StandardCharsets.UTF_8));
-            return true;
-        } catch (IOException e) {
-            Log.e("FileUtils", "Error writing file", e);
-            return false;
-        } finally {
-            IOUtils.closeQuietly(os);
-        }
-    }
-
-    public static String sanitizeFilename(@NonNull String filename) {
-        // Remove forbidden_filename_characters
-        filename = StringUtils.remove(filename, FORBIDDEN_FILENAME_CHARACTERS);
-
-        // Ensure utf-8 byte count <= 255
-        int byteCount = 0;
-        int length = 0;
-        for (int len = filename.length(); length < len; length++) {
-            char ch = filename.charAt(length);
-            if (ch <= 0x7F) {
-                byteCount++;
-            } else if (ch <= 0x7FF) {
-                byteCount += 2;
-            } else if (Character.isHighSurrogate(ch)) {
-                byteCount += 4;
-                ++length;
-            } else {
-                byteCount += 3;
-            }
-            // Meet max byte count
             if (byteCount > 255) {
-                filename = filename.substring(0, length);
-                break;
+                sanitized = sanitized.substring(0, length)
+                break
             }
+            length++
         }
-
-        // Trim
-        return StringUtils.trim(filename);
+        return StringUtils.trim(sanitized)
     }
 
-    /**
-     * Get extension from filename
-     *
-     * @param filename the complete filename
-     * @return null for can't find extension, "" empty String for ending with . dot
-     */
-    public static String getExtensionFromFilename(@Nullable String filename) {
-        if (null == filename) {
-            return null;
-        }
-
-        int index = filename.lastIndexOf('.');
-        if (index != -1) {
-            return filename.substring(index + 1);
-        } else {
-            return null;
-        }
+    @JvmStatic
+    fun getExtensionFromFilename(filename: String?): String? {
+        if (filename == null) return null
+        val index = filename.lastIndexOf('.')
+        return if (index != -1) filename.substring(index + 1) else null
     }
 
-    /**
-     * Get name from filename
-     *
-     * @param filename the complete filename
-     * @return null for start with . dot
-     */
-    public static String getNameFromFilename(@Nullable String filename) {
-        if (null == filename) {
-            return null;
-        }
-
-        int index = filename.lastIndexOf('.');
-        if (index != -1) {
-            String name = filename.substring(0, index);
-            return TextUtils.isEmpty(name) ? null : name;
-        } else {
-            return filename;
-        }
+    @JvmStatic
+    fun getNameFromFilename(filename: String?): String? {
+        if (filename == null) return null
+        val index = filename.lastIndexOf('.')
+        if (index == -1) return filename
+        return filename.substring(0, index).takeUnless { it.isEmpty() }
     }
 
-    /**
-     * Create a temp file, you need to delete it by you self.
-     *
-     * @param parent    The temp file's parent
-     * @param extension The extension of temp file
-     * @return The temp file or null
-     */
-    @Nullable
-    public static File createTempFile(@Nullable File parent, @Nullable String extension) {
-        if (parent == null) {
-            return null;
+    @JvmStatic
+    fun createTempFile(parent: File?, extension: String?): File? {
+        if (parent == null) return null
+        val now = System.currentTimeMillis()
+        for (i in 0 until 100) {
+            val filename = (now + i).toString() + if (extension != null) ".$extension" else ""
+            val file = File(parent, filename)
+            if (!file.exists()) return file
         }
-
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < 100; i++) {
-            String filename = Long.toString(now + i);
-            if (extension != null) {
-                filename = filename + '.' + extension;
-            }
-            File tempFile = new File(parent, filename);
-            if (!tempFile.exists()) {
-                return tempFile;
-            }
-        }
-
-        // Unbelievable
-        return null;
+        return null
     }
 
-    /**
-     * Create a temp dir, you need to delete it by you self.
-     *
-     * @param parent The temp file's parent
-     * @return The temp dir or null
-     */
-    @Nullable
-    public static File createTempDir(@Nullable File parent) {
-        if (parent == null) {
-            return null;
+    @JvmStatic
+    fun createTempDir(parent: File?): File? {
+        if (parent == null) return null
+        val now = System.currentTimeMillis()
+        for (i in 0 until 100) {
+            val file = File(parent, (now + i).toString())
+            if (!file.exists() && file.mkdirs()) return file
         }
-
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < 100; i++) {
-            String filename = Long.toString(now + i);
-            File tempFile = new File(parent, filename);
-            if (!tempFile.exists() && tempFile.mkdirs()) {
-                return tempFile;
-            }
-        }
-
-        // Unbelievable
-        return null;
+        return null
     }
 
-    /**
-     * Only support file now
-     * @noinspection ResultOfMethodCallIgnored
-     */
-    public static boolean rename(@NonNull File from, @NonNull File to) {
-        if (!from.isFile() || to.exists()) {
-            return false;
-        }
-
-        boolean ok = from.renameTo(to);
-        if (ok && !from.exists() && to.isFile()) {
-            return true;
-        }
-
-        // Copy content
-        InputStream is = null;
-        OutputStream os = null;
+    @JvmStatic
+    fun rename(from: File, to: File): Boolean {
+        if (!from.isFile || to.exists()) return false
+        if (from.renameTo(to) && !from.exists() && to.isFile) return true
         try {
-            is = new FileInputStream(from);
-            os = new FileOutputStream(to);
-            IOUtils.copy(is, os);
-            ok = true;
-        } catch (IOException e) {
-            IOUtils.closeQuietly(is);
-            IOUtils.closeQuietly(os);
-            ok = false;
+            FileInputStream(from).use { input ->
+                FileOutputStream(to).use { output -> IOUtils.copy(input, output) }
+            }
+        } catch (e: IOException) {
+            Log.e("FileUtils", "Error copying file during rename", e)
+            to.delete()
+            return false
         }
-
-        if (!ok) {
-            to.delete();
-            return false;
-        }
-
-        // delete old one
-        from.delete();
-
-        return true;
+        from.delete()
+        return true
     }
 }

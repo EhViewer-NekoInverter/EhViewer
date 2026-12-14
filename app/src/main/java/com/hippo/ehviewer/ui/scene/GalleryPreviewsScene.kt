@@ -106,11 +106,11 @@ class GalleryPreviewsScene : ToolbarScene() {
         mRecyclerView!!.adapter = mAdapter
         val columnWidth = Settings.previewSize
         val layoutManager =
-            AutoGridLayoutManager(context, columnWidth, LayoutUtils.dp2pix(context, 16f))
+            AutoGridLayoutManager(requireContext(), columnWidth, LayoutUtils.dp2pix(requireContext(), 16f))
         layoutManager.setStrategy(AutoGridLayoutManager.STRATEGY_SUITABLE_SIZE)
         mRecyclerView!!.layoutManager = layoutManager
         mRecyclerView!!.clipToPadding = false
-        val padding = LayoutUtils.dp2pix(context, 4f)
+        val padding = LayoutUtils.dp2pix(requireContext(), 4f)
         val decoration = MarginItemDecoration(padding, padding, padding, padding, padding)
         mRecyclerView!!.addItemDecoration(decoration)
         mHelper = GalleryPreviewHelper()

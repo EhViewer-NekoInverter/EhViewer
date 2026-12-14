@@ -14,223 +14,123 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-import android.content.Context;
-import android.view.MotionEvent;
-import android.view.ViewConfiguration;
+import android.content.Context
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import com.hippo.yorozuya.LayoutUtils
+import com.hippo.yorozuya.SimpleHandler
 
-import androidx.annotation.NonNull;
+open class TouchHelper(private val owner: TouchOwner) {
+    private var prePressed = false
+    private var hasPerformedLongPress = false
+    private var pendingLongPress: Runnable? = null
+    private var pendingTap: CheckForTap? = null
+    private var performClick: Runnable? = null
+    private var unsetPressedState: Runnable? = null
 
-import com.hippo.yorozuya.LayoutUtils;
-import com.hippo.yorozuya.SimpleHandler;
-
-public class TouchHelper {
-    /**
-     * Cache the touch slop from the context that created the view.
-     */
-    private static int sTouchSlop = 8;
-    private final TouchOwner mOwner;
-    private boolean mPrePressed = false;
-    private boolean mHasPerformedLongPress = false;
-    private CheckForLongPress mPendingCheckForLongPress = null;
-    private CheckForTap mPendingCheckForTap = null;
-    private PerformClick mPerformClick = null;
-    private UnsetPressedState mUnsetPressedState = null;
-
-    public TouchHelper(@NonNull TouchOwner owner) {
-        mOwner = owner;
-    }
-
-    public static void initialize(Context context) {
-        sTouchSlop = LayoutUtils.dp2pix(context, 8); // 8dp
-    }
-
-    public boolean onTouch(MotionEvent event) {
-        TouchOwner owner = mOwner;
-        final float x = event.getX();
-        final float y = event.getY();
-
-        if (event.getAction() == MotionEvent.ACTION_DOWN ||
-                event.getAction() == MotionEvent.ACTION_MOVE)
-            owner.setHotspot(x, y);
-
+    open fun onTouch(event: MotionEvent): Boolean {
+        val x = event.x
+        val y = event.y
+        if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
+            owner.setHotspot(x, y)
+        }
         if (!owner.isEnabled()) {
-            if (event.getAction() == MotionEvent.ACTION_UP && owner.isPressed()) {
-                owner.setPressed(false);
+            if (event.action == MotionEvent.ACTION_UP && owner.isPressed()) owner.setPressed(false)
+            return owner.isClickable() || owner.isLongClickable()
+        }
+        if (!owner.isClickable() && !owner.isLongClickable()) return false
+
+        when (event.action) {
+            MotionEvent.ACTION_UP -> if (owner.isPressed() || prePressed) {
+                if (prePressed) setPressed(true, x, y)
+                if (!hasPerformedLongPress) {
+                    removeLongPressCallback()
+                    val click = performClick ?: Runnable { owner.performClick() }.also { performClick = it }
+                    if (!SimpleHandler.getInstance().post(click)) owner.performClick()
+                }
+                val unset = unsetPressedState ?: Runnable { owner.setPressed(false) }.also { unsetPressedState = it }
+                if (prePressed) {
+                    SimpleHandler.getInstance().postDelayed(unset, ViewConfiguration.getPressedStateDuration().toLong())
+                } else if (!SimpleHandler.getInstance().post(unset)) {
+                    unset.run()
+                }
+                removeTapCallback()
             }
-            // A disabled view that is clickable still consumes the touch
-            // events, it just doesn't respond to them.
-            return (owner.isClickable() || owner.isLongClickable());
-        }
-
-        if (owner.isClickable() || owner.isLongClickable()) {
-            switch (event.getAction()) {
-                case MotionEvent.ACTION_UP:
-                    if (owner.isPressed() || mPrePressed) {
-                        if (mPrePressed) {
-                            // The button is being released before we actually
-                            // showed it as pressed.  Make it show the pressed
-                            // state now (before scheduling the click) to ensure
-                            // the user sees it.
-                            setPressed(true, x, y);
-                        }
-
-                        if (!mHasPerformedLongPress) {
-                            // This is a tap, so remove the longpress check
-                            removeLongPressCallback();
-
-                            // Use a Runnable and post this rather than calling
-                            // performClick directly. This lets other visual state
-                            // of the view update before click actions start.
-                            if (mPerformClick == null) {
-                                mPerformClick = new PerformClick();
-                            }
-                            if (!SimpleHandler.getInstance().post(mPerformClick)) {
-                                owner.performClick();
-                            }
-                        }
-
-                        if (mUnsetPressedState == null) {
-                            mUnsetPressedState = new UnsetPressedState();
-                        }
-
-                        if (mPrePressed) {
-                            SimpleHandler.getInstance().postDelayed(mUnsetPressedState,
-                                    ViewConfiguration.getPressedStateDuration());
-                        } else if (!SimpleHandler.getInstance().post(mUnsetPressedState)) {
-                            // If the post failed, unpress right now
-                            mUnsetPressedState.run();
-                        }
-
-                        removeTapCallback();
-                    }
-                    break;
-
-                case MotionEvent.ACTION_DOWN:
-                    mHasPerformedLongPress = false;
-
-                    mPrePressed = true;
-                    if (mPendingCheckForTap == null) {
-                        mPendingCheckForTap = new CheckForTap();
-                    }
-                    mPendingCheckForTap.x = event.getX();
-                    mPendingCheckForTap.y = event.getY();
-                    SimpleHandler.getInstance().postDelayed(mPendingCheckForTap, ViewConfiguration.getTapTimeout());
-                    break;
-
-                case MotionEvent.ACTION_CANCEL:
-                    owner.setPressed(false);
-                    removeTapCallback();
-                    removeLongPressCallback();
-                    break;
-
-                case MotionEvent.ACTION_MOVE:
-                    owner.setHotspot(x, y);
-
-                    // Be lenient about moving outside of buttons
-                    if (!pointInView(x, y, sTouchSlop)) {
-                        // Outside button
-                        removeTapCallback();
-                        if (owner.isPressed()) {
-                            // Remove any future long press/tap checks
-                            removeLongPressCallback();
-
-                            owner.setPressed(false);
-                        }
-                    }
-                    break;
+            MotionEvent.ACTION_DOWN -> {
+                hasPerformedLongPress = false
+                prePressed = true
+                val tap = pendingTap ?: CheckForTap().also { pendingTap = it }
+                tap.x = event.x
+                tap.y = event.y
+                SimpleHandler.getInstance().postDelayed(tap, ViewConfiguration.getTapTimeout().toLong())
             }
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private void setPressed(boolean pressed, float x, float y) {
-        mOwner.setPressed(pressed);
-        if (pressed) {
-            mOwner.setHotspot(x, y);
-        }
-    }
-
-    /**
-     * Utility method to determine whether the given point, in local coordinates,
-     * is inside the view, where the area of the view is expanded by the slop factor.
-     * This method is called while processing touch-move events to determine if the event
-     * is still within the view.
-     */
-    public boolean pointInView(float localX, float localY, float slop) {
-        return localX >= -slop && localY >= -slop && localX < (mOwner.getWidth() + slop) &&
-                localY < (mOwner.getHeight() + slop);
-    }
-
-    /**
-     * Remove the longpress detection timer.
-     */
-    private void removeLongPressCallback() {
-        if (mPendingCheckForLongPress != null) {
-            SimpleHandler.getInstance().removeCallbacks(mPendingCheckForLongPress);
-        }
-    }
-
-    /**
-     * Remove the tap detection timer.
-     */
-    private void removeTapCallback() {
-        if (mPendingCheckForTap != null) {
-            mPrePressed = false;
-            SimpleHandler.getInstance().removeCallbacks(mPendingCheckForTap);
-        }
-    }
-
-    private void checkForLongClick(int delayOffset) {
-        if (mOwner.isLongClickable()) {
-            mHasPerformedLongPress = false;
-
-            if (mPendingCheckForLongPress == null) {
-                mPendingCheckForLongPress = new CheckForLongPress();
+            MotionEvent.ACTION_CANCEL -> {
+                owner.setPressed(false)
+                removeTapCallback()
+                removeLongPressCallback()
             }
-            SimpleHandler.getInstance().postDelayed(mPendingCheckForLongPress,
-                    ViewConfiguration.getLongPressTimeout() - delayOffset);
-        }
-    }
-
-    private final class CheckForLongPress implements Runnable {
-        @Override
-        public void run() {
-            if (mOwner.isPressed()) {
-                if (mOwner.performLongClick()) {
-                    mHasPerformedLongPress = true;
+            MotionEvent.ACTION_MOVE -> {
+                owner.setHotspot(x, y)
+                if (!pointInView(x, y, touchSlop.toFloat())) {
+                    removeTapCallback()
+                    if (owner.isPressed()) {
+                        removeLongPressCallback()
+                        owner.setPressed(false)
+                    }
                 }
             }
         }
+        return true
     }
 
-    private final class CheckForTap implements Runnable {
-        public float x;
-        public float y;
+    private fun setPressed(pressed: Boolean, x: Float, y: Float) {
+        owner.setPressed(pressed)
+        if (pressed) owner.setHotspot(x, y)
+    }
 
-        @Override
-        public void run() {
-            mPrePressed = false;
-            setPressed(true, x, y);
-            checkForLongClick(ViewConfiguration.getTapTimeout());
+    open fun pointInView(localX: Float, localY: Float, slop: Float): Boolean = localX >= -slop && localY >= -slop &&
+        localX < owner.getWidth() + slop && localY < owner.getHeight() + slop
+
+    private fun removeLongPressCallback() {
+        pendingLongPress?.let { SimpleHandler.getInstance().removeCallbacks(it) }
+    }
+
+    private fun removeTapCallback() {
+        pendingTap?.let {
+            prePressed = false
+            SimpleHandler.getInstance().removeCallbacks(it)
         }
     }
 
-    private final class PerformClick implements Runnable {
-        @Override
-        public void run() {
-            mOwner.performClick();
+    private fun checkForLongClick(delayOffset: Int) {
+        if (owner.isLongClickable()) {
+            hasPerformedLongPress = false
+            val check = pendingLongPress ?: Runnable {
+                if (owner.isPressed() && owner.performLongClick()) hasPerformedLongPress = true
+            }.also { pendingLongPress = it }
+            SimpleHandler.getInstance().postDelayed(check, (ViewConfiguration.getLongPressTimeout() - delayOffset).toLong())
         }
     }
 
-    private final class UnsetPressedState implements Runnable {
-        @Override
-        public void run() {
-            mOwner.setPressed(false);
+    private inner class CheckForTap : Runnable {
+        var x = 0f
+        var y = 0f
+
+        override fun run() {
+            prePressed = false
+            setPressed(true, x, y)
+            checkForLongClick(ViewConfiguration.getTapTimeout())
+        }
+    }
+
+    companion object {
+        private var touchSlop = 8
+
+        @JvmStatic
+        fun initialize(context: Context) {
+            touchSlop = LayoutUtils.dp2pix(context, 8f)
         }
     }
 }

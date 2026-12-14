@@ -14,34 +14,20 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import android.graphics.RectF;
+import android.graphics.RectF
 
-// Texture is a rectangular image which can be drawn on GLCanvas.
-// The isOpaque() function gives a hint about whether the texture is opaque,
-// so the drawing can be done faster.
-//
-// This is the current texture hierarchy:
-//
-// Texture
-// -- BasicTexture
-//    -- UploadedTexture
-//       -- BitmapTexture
-//       -- Tile
-//       -- CanvasTexture
-//          -- StringTexture
-//
-public interface Texture {
-    int getWidth();
+interface Texture {
+    fun getWidth(): Int
 
-    int getHeight();
+    fun getHeight(): Int
 
-    void draw(GLCanvas canvas, int x, int y);
+    fun draw(canvas: GLCanvas, x: Int, y: Int)
 
-    void draw(GLCanvas canvas, int x, int y, int w, int h);
+    fun draw(canvas: GLCanvas, x: Int, y: Int, w: Int, h: Int)
 
-    void draw(GLCanvas canvas, RectF source, RectF target);
+    fun draw(canvas: GLCanvas, source: RectF, target: RectF)
 
-    boolean isOpaque();
+    fun isOpaque(): Boolean
 }

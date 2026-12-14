@@ -14,248 +14,150 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.BroadcastReceiver;
-import android.content.ContentResolver;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.database.ContentObserver;
-import android.net.Uri;
-import android.os.Handler;
-import android.os.SystemClock;
-import android.provider.Settings;
-import android.text.format.DateFormat;
-import android.util.AttributeSet;
-import android.view.ViewDebug.ExportedProperty;
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.SystemClock
+import android.provider.Settings
+import android.text.format.DateFormat
+import android.util.AttributeSet
+import android.view.ViewDebug.ExportedProperty
+import androidx.appcompat.widget.AppCompatTextView
+import java.util.Calendar
+import java.util.TimeZone
 
-import androidx.appcompat.widget.AppCompatTextView;
+class TextClock @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null, defStyle: Int = 0) :
+    AppCompatTextView(context, attrs, defStyle) {
+    private var format12: CharSequence? = DEFAULT_FORMAT_12_HOUR
+    private var format24: CharSequence? = DEFAULT_FORMAT_24_HOUR
 
-import java.util.Calendar;
-import java.util.TimeZone;
+    @field:ExportedProperty
+    private var format: CharSequence? = null
 
-public class TextClock extends AppCompatTextView {
-    public static final CharSequence DEFAULT_FORMAT_12_HOUR = "hh:mm a";
-    public static final CharSequence DEFAULT_FORMAT_24_HOUR;
+    @field:ExportedProperty
+    private var hasSeconds = false
+    private var attached = false
+    private lateinit var time: Calendar
+    private var timeZoneId: String? = TimeZone.getDefault().id
 
-    static {
-        DEFAULT_FORMAT_24_HOUR = "HH:mm";
-    }
-
-    private CharSequence mFormat12;
-    private CharSequence mFormat24;
-
-    @ExportedProperty
-    private CharSequence mFormat;
-    @ExportedProperty
-    private boolean mHasSeconds;
-
-    private boolean mAttached;
-
-    private Calendar mTime;
-    private String mTimeZone;
-    private final BroadcastReceiver mIntentReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (mTimeZone == null && Intent.ACTION_TIMEZONE_CHANGED.equals(intent.getAction())) {
-                final String timeZone = intent.getStringExtra("time-zone");
-                createTime(timeZone);
+    private val intentReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (timeZoneId == null && intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+                createTime(intent.getStringExtra("time-zone"))
             }
-            onTimeChanged();
-        }
-    };
-
-    public TextClock(Context context) {
-        this(context, null);
-    }
-
-    public TextClock(Context context, AttributeSet attrs) {
-        this(context, attrs, 0);
-    }
-
-    public TextClock(Context context, AttributeSet attrs, int defStyle) {
-        super(context, attrs, defStyle);
-
-        mFormat12 = DEFAULT_FORMAT_12_HOUR;
-        mFormat24 = DEFAULT_FORMAT_24_HOUR;
-        mTimeZone = TimeZone.getDefault().getID();
-
-        init();
-    }
-
-    private void init() {
-        createTime(mTimeZone);
-        // Wait until onAttachedToWindow() to handle the ticker
-        chooseFormat(false);
-    }
-
-    private void createTime(String timeZone) {
-        if (timeZone != null) {
-            mTime = Calendar.getInstance(TimeZone.getTimeZone(timeZone));
-        } else {
-            mTime = Calendar.getInstance();
+            onTimeChanged()
         }
     }
 
-    public CharSequence getFormat12Hour() {
-        return mFormat12;
-    }
-
-    public void setFormat12Hour(CharSequence format) {
-        mFormat12 = format;
-
-        chooseFormat();
-        onTimeChanged();
-    }
-
-    public CharSequence getFormat24Hour() {
-        return mFormat24;
-    }    private final Runnable mTicker = new Runnable() {
-        @Override
-        public void run() {
-            onTimeChanged();
-
-            long now = SystemClock.uptimeMillis();
-            long next = now + (1000 - now % 1000);
-
-            getHandler().postAtTime(mTicker, next);
-        }
-    };
-
-    public void setFormat24Hour(CharSequence format) {
-        mFormat24 = format;
-
-        chooseFormat();
-        onTimeChanged();
-    }
-
-    public boolean is24HourModeEnabled() {
-        return DateFormat.is24HourFormat(getContext());
-    }
-
-    public String getTimeZone() {
-        return mTimeZone;
-    }
-
-    public void setTimeZone(String timeZone) {
-        mTimeZone = timeZone;
-
-        createTime(timeZone);
-        onTimeChanged();
-    }
-
-    /**
-     * Selects either one of {@link #getFormat12Hour()} or {@link #getFormat24Hour()}
-     * depending on whether the user has selected 24-hour format.
-     * <p>
-     * Calling this method does not schedule or unschedule the time ticker.
-     */
-    private void chooseFormat() {
-        chooseFormat(true);
-    }
-
-    public CharSequence getFormat() {
-        return mFormat;
-    }
-
-    /**
-     * Selects either one of {@link #getFormat12Hour()} or {@link #getFormat24Hour()}
-     * depending on whether the user has selected 24-hour format.
-     *
-     * @param handleTicker true if calling this method should schedule/unschedule the
-     *                     time ticker, false otherwise
-     */
-    private void chooseFormat(boolean handleTicker) {
-        final boolean format24Requested = is24HourModeEnabled();
-
-        if (format24Requested) {
-            mFormat = mFormat24;
-        } else {
-            mFormat = mFormat12;
-        }
-
-        boolean hadSeconds = mHasSeconds;
-        mHasSeconds = DateUtils.hasSeconds(mFormat);
-
-        if (handleTicker && mAttached && hadSeconds != mHasSeconds) {
-            if (hadSeconds) getHandler().removeCallbacks(mTicker);
-            else mTicker.run();
+    private val ticker = object : Runnable {
+        override fun run() {
+            onTimeChanged()
+            val now = SystemClock.uptimeMillis()
+            handler.postAtTime(this, now + (1000 - now % 1000))
         }
     }
 
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
+    @Suppress("DEPRECATION")
+    private val formatChangeObserver = object : ContentObserver(Handler()) {
+        override fun onChange(selfChange: Boolean) {
+            chooseFormat()
+            onTimeChanged()
+        }
 
-        if (!mAttached) {
-            mAttached = true;
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            chooseFormat()
+            onTimeChanged()
+        }
+    }
 
-            registerReceiver();
-            registerObserver();
+    init {
+        createTime(timeZoneId)
+        chooseFormat(false)
+    }
 
-            createTime(mTimeZone);
+    private fun createTime(timeZone: String?) {
+        time = if (timeZone != null) Calendar.getInstance(TimeZone.getTimeZone(timeZone)) else Calendar.getInstance()
+    }
 
-            if (mHasSeconds) {
-                mTicker.run();
-            } else {
-                onTimeChanged();
+    fun getFormat12Hour(): CharSequence? = format12
+
+    fun setFormat12Hour(format: CharSequence?) {
+        format12 = format
+        chooseFormat()
+        onTimeChanged()
+    }
+
+    fun getFormat24Hour(): CharSequence? = format24
+
+    fun setFormat24Hour(format: CharSequence?) {
+        format24 = format
+        chooseFormat()
+        onTimeChanged()
+    }
+
+    fun is24HourModeEnabled(): Boolean = DateFormat.is24HourFormat(context)
+
+    fun getTimeZone(): String? = timeZoneId
+
+    fun setTimeZone(timeZone: String?) {
+        timeZoneId = timeZone
+        createTime(timeZone)
+        onTimeChanged()
+    }
+
+    fun getFormat(): CharSequence? = format
+
+    private fun chooseFormat(handleTicker: Boolean = true) {
+        format = if (is24HourModeEnabled()) format24 else format12
+        val hadSeconds = hasSeconds
+        hasSeconds = DateUtils.hasSeconds(format)
+        if (handleTicker && attached && hadSeconds != hasSeconds) {
+            if (hadSeconds) handler.removeCallbacks(ticker) else ticker.run()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!attached) {
+            attached = true
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
             }
+            context.registerReceiver(intentReceiver, filter, null, handler)
+            context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, formatChangeObserver)
+            createTime(timeZoneId)
+            if (hasSeconds) ticker.run() else onTimeChanged()
         }
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-
-        if (mAttached) {
-            unregisterReceiver();
-            unregisterObserver();
-
-            getHandler().removeCallbacks(mTicker);
-
-            mAttached = false;
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        if (attached) {
+            context.unregisterReceiver(intentReceiver)
+            context.contentResolver.unregisterContentObserver(formatChangeObserver)
+            handler.removeCallbacks(ticker)
+            attached = false
         }
     }
 
-    private void registerReceiver() {
-        final IntentFilter filter = new IntentFilter();
-
-        filter.addAction(Intent.ACTION_TIME_TICK);
-        filter.addAction(Intent.ACTION_TIME_CHANGED);
-        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-
-        getContext().registerReceiver(mIntentReceiver, filter, null, getHandler());
-    }    private final ContentObserver mFormatChangeObserver = new ContentObserver(new Handler()) {
-        @Override
-        public void onChange(boolean selfChange) {
-            chooseFormat();
-            onTimeChanged();
-        }
-
-        @Override
-        public void onChange(boolean selfChange, Uri uri) {
-            chooseFormat();
-            onTimeChanged();
-        }
-    };
-
-    private void registerObserver() {
-        final ContentResolver resolver = getContext().getContentResolver();
-        resolver.registerContentObserver(Settings.System.CONTENT_URI, true, mFormatChangeObserver);
+    private fun onTimeChanged() {
+        time.timeInMillis = System.currentTimeMillis()
+        text = DateFormat.format(format, time)
     }
 
-    private void unregisterReceiver() {
-        getContext().unregisterReceiver(mIntentReceiver);
-    }
+    companion object {
+        @JvmField
+        val DEFAULT_FORMAT_12_HOUR: CharSequence = "hh:mm a"
 
-    private void unregisterObserver() {
-        final ContentResolver resolver = getContext().getContentResolver();
-        resolver.unregisterContentObserver(mFormatChangeObserver);
-    }
-
-    private void onTimeChanged() {
-        mTime.setTimeInMillis(System.currentTimeMillis());
-        setText(DateFormat.format(mFormat, mTime));
+        @JvmField
+        val DEFAULT_FORMAT_24_HOUR: CharSequence = "HH:mm"
     }
 }

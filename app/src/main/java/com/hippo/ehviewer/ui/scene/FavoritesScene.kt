@@ -240,7 +240,7 @@ class FavoritesScene :
         mSearchBar!!.setAllowEmptySearch(false)
         updateSearchBar()
         updateJumpFab()
-        mSearchBarMover = SearchBarMover(this, mSearchBar, mRecyclerView)
+        mSearchBarMover = SearchBarMover(this, mSearchBar!!, mRecyclerView!!)
         mActionFabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
         mFabLayout!!.primaryFab!!.setImageDrawable(mActionFabDrawable)
         mFabLayout!!.setExpanded(expanded = false, animation = false)

@@ -14,206 +14,104 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.animation.Animator;
-import android.animation.ValueAnimator;
-import android.view.View;
+import android.animation.Animator
+import android.animation.ValueAnimator
+import android.view.View
+import androidx.recyclerview.widget.RecyclerView
+import com.hippo.yorozuya.MathUtils
+import com.hippo.yorozuya.SimpleAnimatorListener
+import com.hippo.yorozuya.ViewUtils
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
-import androidx.recyclerview.widget.RecyclerView;
+class SearchBarMover(private val helper: Helper, private val searchBar: View, vararg recyclerViews: RecyclerView) :
+    RecyclerView.OnScrollListener() {
+    private var show = false
+    private var animator: ValueAnimator? = null
 
-import com.hippo.yorozuya.MathUtils;
-import com.hippo.yorozuya.SimpleAnimatorListener;
-import com.hippo.yorozuya.ViewUtils;
+    init {
+        recyclerViews.forEach { it.addOnScrollListener(this) }
+    }
 
-public class SearchBarMover extends RecyclerView.OnScrollListener {
-    private static final long ANIMATE_TIME = 300L;
-    private final Helper mHelper;
-    private final View mSearchBar;
-    private boolean mShow;
-    private ValueAnimator mSearchBarMoveAnimator;
+    fun cancelAnimation() {
+        animator?.cancel()
+    }
 
-    public SearchBarMover(Helper helper, View searchBar, RecyclerView... recyclerViews) {
-        mHelper = helper;
-        mSearchBar = searchBar;
-        for (RecyclerView recyclerView : recyclerViews) {
-            recyclerView.addOnScrollListener(this);
+    override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+        if (newState == RecyclerView.SCROLL_STATE_IDLE && helper.isValidView(recyclerView)) {
+            returnSearchBarPosition()
         }
     }
 
-    public void cancelAnimation() {
-        if (mSearchBarMoveAnimator != null) {
-            mSearchBarMoveAnimator.cancel();
+    override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+        if (helper.isValidView(recyclerView)) {
+            val oldBottom = ViewUtils.getY2(searchBar).toInt()
+            val offset = MathUtils.clamp(-dy, -oldBottom, -searchBar.translationY.toInt())
+            if (offset != 0) ViewUtils.translationYBy(searchBar, offset.toFloat())
         }
     }
 
-    @Override
-    public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-        if (newState == RecyclerView.SCROLL_STATE_IDLE && mHelper.isValidView(recyclerView)) {
-            returnSearchBarPosition();
-        }
-    }
-
-    @Override
-    public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-        if (mHelper.isValidView(recyclerView)) {
-            int oldBottom = (int) ViewUtils.getY2(mSearchBar);
-            int offsetYStep = MathUtils.clamp(-dy, -oldBottom, -(int) mSearchBar.getTranslationY());
-            if (offsetYStep != 0) {
-                ViewUtils.translationYBy(mSearchBar, offsetYStep);
-            }
-        }
-    }
-
-    public void returnSearchBarPosition() {
-        returnSearchBarPosition(true);
-    }
-
-    @SuppressWarnings("SimplifiableIfStatement")
-    public void returnSearchBarPosition(boolean animation) {
-        if (mSearchBar.getHeight() == 0) {
-            // Layout not called
-            return;
-        }
-
-        boolean show;
-        if (mHelper.forceShowSearchBar()) {
-            show = true;
+    @JvmOverloads
+    fun returnSearchBarPosition(animation: Boolean = true) {
+        if (searchBar.height == 0) return
+        val show = if (helper.forceShowSearchBar()) {
+            true
         } else {
-            RecyclerView recyclerView = mHelper.getValidRecyclerView();
-            if (recyclerView == null) {
-                return;
-            }
-            if (!recyclerView.isShown()) {
-                show = true;
-            } else if (recyclerView.computeVerticalScrollOffset() < mSearchBar.getBottom()) {
-                show = true;
+            val recyclerView = helper.getValidRecyclerView() ?: return
+            if (!recyclerView.isShown) {
+                true
+            } else if (recyclerView.computeVerticalScrollOffset() < searchBar.bottom) {
+                true
             } else {
-                show = (int) ViewUtils.getY2(mSearchBar) > (mSearchBar.getHeight()) / 2;
+                ViewUtils.getY2(searchBar).toInt() > searchBar.height / 2
             }
         }
+        val offset = if (show) -searchBar.translationY.toInt() else -ViewUtils.getY2(searchBar).toInt()
+        move(show, offset, animation)
+    }
 
-        int offset;
-        if (show) {
-            offset = -(int) mSearchBar.getTranslationY();
-        } else {
-            offset = -(int) ViewUtils.getY2(mSearchBar);
-        }
+    @JvmOverloads
+    fun showSearchBar(animation: Boolean = true) {
+        if (searchBar.height == 0) return
+        move(true, -searchBar.translationY.toInt(), animation)
+    }
 
-        if (offset == 0) {
-            // No need to scroll
-            return;
-        }
-
+    private fun move(show: Boolean, offset: Int, animation: Boolean) {
+        if (offset == 0) return
         if (animation) {
-            if (mSearchBarMoveAnimator != null) {
-                if (mShow == show) {
-                    // The same target, no need to do animation
-                    return;
-                } else {
-                    // Cancel it
-                    mSearchBarMoveAnimator.cancel();
-                    mSearchBarMoveAnimator = null;
-                }
+            if (animator != null) {
+                if (this.show == show) return
+                animator?.cancel()
+                animator = null
             }
-
-            mShow = show;
-            final ValueAnimator va = ValueAnimator.ofInt(0, offset);
-            va.setDuration(ANIMATE_TIME);
-            va.addListener(new SimpleAnimatorListener() {
-                @Override
-                public void onAnimationEnd(@NonNull Animator animation) {
-                    mSearchBarMoveAnimator = null;
+            this.show = show
+            val nextAnimator = ValueAnimator.ofInt(0, offset)
+            nextAnimator.duration = 300L
+            nextAnimator.addListener(object : SimpleAnimatorListener() {
+                override fun onAnimationEnd(animation: Animator) {
+                    animator = null
                 }
-            });
-            va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                int lastValue;
-
-                @Override
-                public void onAnimationUpdate(@NonNull ValueAnimator animation) {
-                    int value = (Integer) animation.getAnimatedValue();
-                    int offsetStep = value - lastValue;
-                    lastValue = value;
-                    ViewUtils.translationYBy(mSearchBar, offsetStep);
-                }
-            });
-            mSearchBarMoveAnimator = va;
-            va.start();
+            })
+            var lastValue = 0
+            nextAnimator.addUpdateListener { animationValue ->
+                val value = animationValue.animatedValue as Int
+                val offsetStep = value - lastValue
+                lastValue = value
+                ViewUtils.translationYBy(searchBar, offsetStep.toFloat())
+            }
+            animator = nextAnimator
+            nextAnimator.start()
         } else {
-            if (mSearchBarMoveAnimator != null) {
-                mSearchBarMoveAnimator.cancel();
-            }
-            ViewUtils.translationYBy(mSearchBar, offset);
+            animator?.cancel()
+            ViewUtils.translationYBy(searchBar, offset.toFloat())
         }
     }
 
-    public void showSearchBar() {
-        showSearchBar(true);
-    }
+    interface Helper {
+        fun isValidView(recyclerView: RecyclerView): Boolean
 
-    public void showSearchBar(boolean animation) {
-        if (mSearchBar.getHeight() == 0) {
-            // Layout not called
-            return;
-        }
+        fun getValidRecyclerView(): RecyclerView?
 
-        final int offset = -(int) mSearchBar.getTranslationY();
-
-        if (offset == 0) {
-            // No need to scroll
-            return;
-        }
-
-        if (animation) {
-            if (mSearchBarMoveAnimator != null) {
-                if (mShow) {
-                    // The same target, no need to do animation
-                    return;
-                } else {
-                    // Cancel it
-                    mSearchBarMoveAnimator.cancel();
-                    mSearchBarMoveAnimator = null;
-                }
-            }
-
-            mShow = true;
-            final ValueAnimator va = ValueAnimator.ofInt(0, offset);
-            va.setDuration(ANIMATE_TIME);
-            va.addListener(new SimpleAnimatorListener() {
-                @Override
-                public void onAnimationEnd(@NonNull Animator animation) {
-                    mSearchBarMoveAnimator = null;
-                }
-            });
-            va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                int lastValue;
-
-                @Override
-                public void onAnimationUpdate(@NonNull ValueAnimator animation) {
-                    int value = (Integer) animation.getAnimatedValue();
-                    int offsetStep = value - lastValue;
-                    lastValue = value;
-                    ViewUtils.translationYBy(mSearchBar, offsetStep);
-                }
-            });
-            mSearchBarMoveAnimator = va;
-            va.start();
-        } else {
-            if (mSearchBarMoveAnimator != null) {
-                mSearchBarMoveAnimator.cancel();
-            }
-            ViewUtils.translationYBy(mSearchBar, offset);
-        }
-    }
-
-    public interface Helper {
-        boolean isValidView(RecyclerView recyclerView);
-
-        @Nullable
-        RecyclerView getValidRecyclerView();
-
-        boolean forceShowSearchBar();
+        fun forceShowSearchBar(): Boolean
     }
 }

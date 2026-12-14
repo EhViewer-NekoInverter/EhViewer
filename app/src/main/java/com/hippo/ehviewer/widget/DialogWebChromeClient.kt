@@ -14,65 +14,55 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.content.Context;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.webkit.JsPromptResult;
-import android.webkit.JsResult;
-import android.webkit.WebChromeClient;
-import android.webkit.WebView;
-import android.widget.EditText;
-import android.widget.TextView;
+import android.content.Context
+import android.view.LayoutInflater
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.widget.EditText
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.hippo.ehviewer.R
 
-import androidx.appcompat.app.AlertDialog;
-
-import com.hippo.ehviewer.R;
-
-public class DialogWebChromeClient extends WebChromeClient {
-    private final Context context;
-
-    public DialogWebChromeClient(Context context) {
-        this.context = context;
+class DialogWebChromeClient(private val context: Context) : WebChromeClient() {
+    override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+        AlertDialog.Builder(view.context)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+            .setOnCancelListener { result.cancel() }
+            .show()
+        return true
     }
 
-    @Override
-    public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
-        new AlertDialog.Builder(view.getContext())
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> result.confirm())
-                .setOnCancelListener(dialog -> result.cancel())
-                .show();
-        return true;
+    override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+        AlertDialog.Builder(view.context)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+            .setOnCancelListener { result.cancel() }
+            .show()
+        return true
     }
 
-    @Override
-    public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
-        new AlertDialog.Builder(view.getContext())
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> result.confirm())
-                .setNegativeButton(android.R.string.cancel, (dialog, which) -> result.cancel())
-                .setOnCancelListener(dialog -> result.cancel())
-                .show();
-        return true;
-    }
-
-    @Override
-    public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) {
-        LayoutInflater inflater = LayoutInflater.from(context);
-        View promptView = inflater.inflate(R.layout.dialog_js_prompt, null, false);
-        TextView messageView = promptView.findViewById(R.id.message);
-        messageView.setText(message);
-        final EditText valueView = promptView.findViewById(R.id.value);
-        valueView.setText(defaultValue);
-
-        new AlertDialog.Builder(context)
-                .setView(promptView)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> result.confirm(valueView.getText().toString()))
-                .setOnCancelListener(dialog -> result.cancel())
-                .show();
-
-        return true;
+    override fun onJsPrompt(
+        view: WebView,
+        url: String?,
+        message: String?,
+        defaultValue: String?,
+        result: JsPromptResult,
+    ): Boolean {
+        val promptView = LayoutInflater.from(context).inflate(R.layout.dialog_js_prompt, null, false)
+        promptView.findViewById<TextView>(R.id.message).text = message
+        val valueView = promptView.findViewById<EditText>(R.id.value)
+        valueView.setText(defaultValue)
+        AlertDialog.Builder(context)
+            .setView(promptView)
+            .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm(valueView.text.toString()) }
+            .setOnCancelListener { result.cancel() }
+            .show()
+        return true
     }
 }

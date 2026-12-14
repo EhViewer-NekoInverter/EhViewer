@@ -389,7 +389,7 @@ class GalleryCommentsScene :
     @SuppressLint("InflateParams")
     fun showVoteStatusDialog(context: Context?, voteStatus: String?) {
         var mContext = context
-        val temp = StringUtils.split(voteStatus, ',')
+        val temp = StringUtils.split(voteStatus, ',')!!
         val length = temp.size
         val userArray = arrayOfNulls<String>(length)
         val voteArray = arrayOfNulls<String>(length)
@@ -491,7 +491,7 @@ class GalleryCommentsScene :
         val activity = mainActivity ?: return false
         val holder = parent!!.getChildViewHolder(view2!!)
         if (holder is ActualCommentHolder) {
-            val span = holder.comment.currentSpan
+            val span = holder.comment.getCurrentSpan()
             holder.comment.clearCurrentSpan()
             if (span is URLSpan) {
                 UrlOpener.openUrl(activity, span.url, true, mGalleryDetail)
@@ -571,7 +571,7 @@ class GalleryCommentsScene :
                         hypot(halfW.toDouble(), halfH.toDouble()).toFloat(),
                     ).setDuration(300L)
                     animator.addListener(object : SimpleAnimatorListener() {
-                        override fun onAnimationEnd(a: Animator) {
+                        override fun onAnimationEnd(animation: Animator) {
                             mInAnimation = false
                         }
                     })
@@ -599,7 +599,7 @@ class GalleryCommentsScene :
             0.0f,
         ).setDuration(300L)
         animator.addListener(object : SimpleAnimatorListener() {
-            override fun onAnimationEnd(a: Animator) {
+            override fun onAnimationEnd(animation: Animator) {
                 if (null == mFab || null == mEditPanel) {
                     return
                 }

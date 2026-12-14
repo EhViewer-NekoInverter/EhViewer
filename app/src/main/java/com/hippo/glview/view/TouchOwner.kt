@@ -14,26 +14,26 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-public interface TouchOwner {
-    void setHotspot(float x, float y);
+interface TouchOwner {
+    fun setHotspot(x: Float, y: Float)
 
-    boolean isEnabled();
+    fun isEnabled(): Boolean
 
-    boolean isPressed();
+    fun isPressed(): Boolean
 
-    void setPressed(boolean pressed);
+    fun setPressed(pressed: Boolean)
 
-    boolean isClickable();
+    fun isClickable(): Boolean
 
-    boolean isLongClickable();
+    fun isLongClickable(): Boolean
 
-    void performClick();
+    fun performClick()
 
-    boolean performLongClick();
+    fun performLongClick(): Boolean
 
-    int getWidth();
+    fun getWidth(): Int
 
-    int getHeight();
+    fun getHeight(): Int
 }

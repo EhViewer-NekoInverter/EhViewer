@@ -31,13 +31,13 @@ object GalleryPageParser {
     fun parse(body: String): Result {
         var m = PATTERN_IMAGE_URL.matcher(body)
         val imageUrl = if (m.find()) {
-            StringUtils.unescapeXml(StringUtils.trim(m.group(1)))
+            StringUtils.unescapeXml(m.group(1)?.let { StringUtils.trim(it) })
         } else {
             null
         }
         m = PATTERN_SKIP_HATH_KEY.matcher(body)
         val skipHathKey = if (m.find()) {
-            StringUtils.unescapeXml(StringUtils.trim(m.group(1)))
+            StringUtils.unescapeXml(m.group(1)?.let { StringUtils.trim(it) })
         } else {
             null
         }

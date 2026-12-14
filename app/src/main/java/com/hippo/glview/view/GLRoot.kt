@@ -14,54 +14,51 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-import android.content.Context;
-import android.graphics.Matrix;
+import android.content.Context
+import android.graphics.Matrix
+import com.hippo.glview.anim.CanvasAnimation
+import com.hippo.glview.glrenderer.GLCanvas
 
-import com.hippo.glview.anim.CanvasAnimation;
-import com.hippo.glview.glrenderer.GLCanvas;
+interface GLRoot {
+    fun addOnGLIdleListener(listener: OnGLIdleListener)
 
-public interface GLRoot {
-    void addOnGLIdleListener(OnGLIdleListener listener);
+    fun registerLaunchedAnimation(animation: CanvasAnimation)
 
-    void registerLaunchedAnimation(CanvasAnimation animation);
+    fun requestRenderForced()
 
-    void requestRenderForced();
+    fun requestRender()
 
-    void requestRender();
+    fun requestLayoutContentPane()
 
-    void requestLayoutContentPane();
+    fun lockRenderThread()
 
-    void lockRenderThread();
+    fun unlockRenderThread()
 
-    void unlockRenderThread();
+    fun setContentPane(content: GLView?)
 
-    void setContentPane(GLView content);
+    fun setOrientationSource(source: OrientationSource?)
 
-    void setOrientationSource(OrientationSource source);
+    fun getDisplayRotation(): Int
 
-    int getDisplayRotation();
+    fun getCompensation(): Int
 
-    int getCompensation();
+    fun getCompensationMatrix(): Matrix
 
-    Matrix getCompensationMatrix();
+    fun freeze()
 
-    void freeze();
+    fun unfreeze()
 
-    void unfreeze();
+    fun setLightsOutMode(enabled: Boolean)
 
-    void setLightsOutMode(boolean enabled);
+    fun getContext(): Context
 
-    Context getContext();
+    fun getWidth(): Int
 
-    int getWidth();
+    fun getHeight(): Int
 
-    int getHeight();
-
-    // Listener will be called when GL is idle AND before each frame.
-    // Mainly used for uploading textures.
-    interface OnGLIdleListener {
-        boolean onGLIdle(GLCanvas canvas, boolean renderRequested);
+    fun interface OnGLIdleListener {
+        fun onGLIdle(canvas: GLCanvas, renderRequested: Boolean): Boolean
     }
 }

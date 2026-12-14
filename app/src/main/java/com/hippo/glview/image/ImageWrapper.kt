@@ -14,145 +14,76 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.image;
+package com.hippo.glview.image
 
-import android.graphics.Rect;
-import android.util.Log;
+import android.graphics.Rect
+import android.util.Log
+import com.hippo.image.Image
+import kotlin.math.max
+import kotlin.math.min
 
-import androidx.annotation.NonNull;
+/** Shares an image and recycles it when its references are released. */
+open class ImageWrapper(private val image: Image) {
+    private val cut = Rect(0, 0, image.width, image.height)
+    private var references = 0
 
-import com.hippo.image.Image;
-
-/**
- * A wrapper for {@link Image}. It is useful for multi-usage.
- * It handles image recycle automatically.
- */
-public class ImageWrapper {
-    private static final String LOG_TAG = "ImageWrapper";
-
-    private final Image mImage;
-    private final Rect mCut;
-    private int mReferences;
-
-    /**
-     * Create ImageWrapper
-     *
-     * @param image the image should not be obtained or recycled.
-     */
-    public ImageWrapper(@NonNull Image image) {
-        mImage = image;
-        mCut = new Rect(0, 0, image.getWidth(), image.getHeight());
-    }
-
-    /**
-     * Cuts this image to a specified region.
-     * If the region is out of the image size, clamp the region.
-     */
-    public void setCutRect(int left, int top, int right, int bottom) {
-        mCut.left = Math.max(0, left);
-        mCut.top = Math.max(0, top);
-        mCut.right = Math.min(mImage.getWidth(), right);
-        mCut.bottom = Math.min(mImage.getHeight(), bottom);
-
-        if (mCut.isEmpty()) {
-            // Empty mCut has unspecified behavior
-            Log.e(LOG_TAG, "Cut rect is empty");
-            mCut.set(0, 0, mImage.getWidth(), mImage.getHeight());
+    open fun setCutRect(left: Int, top: Int, right: Int, bottom: Int) {
+        cut.left = max(0, left)
+        cut.top = max(0, top)
+        cut.right = min(image.width, right)
+        cut.bottom = min(image.height, bottom)
+        if (cut.isEmpty) {
+            Log.e("ImageWrapper", "Cut rect is empty")
+            cut.set(0, 0, image.width, image.height)
         }
     }
 
-    /**
-     * Cuts this image to a specified region.
-     * The region is described in percent, {@code [0.0f, 1.0f]}.
-     * If the region is out of the image size, clamp the region.
-     */
-    public void setCutPercent(float left, float top, float right, float bottom) {
-        setCutRect((int) (getWidth() * left), (int) (getHeight() * top),
-                (int) (getWidth() * right), (int) (getHeight() * bottom));
+    open fun setCutPercent(left: Float, top: Float, right: Float, bottom: Float) {
+        setCutRect(
+            (width * left).toInt(),
+            (height * top).toInt(),
+            (width * right).toInt(),
+            (height * bottom).toInt(),
+        )
     }
 
-    /**
-     * Obtain the image
-     *
-     * @return false for the image is recycled and obtain failed
-     */
-    public synchronized boolean obtain() {
-        if (mImage.isRecycled()) {
-            return false;
-        } else {
-            ++mReferences;
-            return true;
-        }
+    @Synchronized
+    open fun obtain(): Boolean {
+        if (image.isRecycled) return false
+        references++
+        return true
     }
 
-    /**
-     * Release the image
-     */
-    public synchronized void release() {
-        --mReferences;
-        if (mReferences <= 0 && !mImage.isRecycled()) {
-            mImage.recycle();
-        }
+    @Synchronized
+    open fun release() {
+        references--
+        if (references <= 0 && !image.isRecycled) image.recycle()
     }
 
-    public boolean isImageRecycled() {
-        return mImage.isRecycled();
+    open fun isImageRecycled(): Boolean = image.isRecycled
+
+    open val animated: Boolean?
+        get() = image.animated
+
+    open val width: Int
+        get() = cut.width()
+
+    open val height: Int
+        get() = cut.height()
+
+    open fun prepareFrame(): Long = image.prepareFrame()
+
+    open fun isAnimationRunning(): Boolean = image.isAnimationRunning
+
+    open fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
+        image.texImage(init, offsetX + cut.left, offsetY + cut.top, width, height)
     }
 
-    /**
-     * @see Image#getAnimated()
-     */
-    public Boolean getAnimated() {
-        return mImage.getAnimated();
+    open fun start() {
+        image.start()
     }
 
-    /**
-     * @see Image#getAnimated()
-     */
-    public int getWidth() {
-        return mCut.width();
-    }
+    open fun isOpaque(): Boolean = image.isOpaque
 
-    /**
-     * @see Image#getHeight()
-     */
-    public int getHeight() {
-        return mCut.height();
-    }
-
-    public long prepareFrame() {
-        return mImage.prepareFrame();
-    }
-
-    public boolean isAnimationRunning() {
-        return mImage.isAnimationRunning();
-    }
-
-    /**
-     * @see Image#texImage(boolean, int, int, int, int)
-     */
-    public void texImage(boolean init, int offsetX, int offsetY, int width, int height) {
-        mImage.texImage(init, offsetX + mCut.left, offsetY + mCut.top, width, height);
-    }
-
-    /**
-     * @see Image#start()
-     */
-    public void start() {
-        mImage.start();
-    }
-
-    /**
-     * @see Image#isOpaque()
-     */
-    public boolean isOpaque() {
-        return mImage.isOpaque();
-    }
-
-    /**
-     * @see Image#isRecycled()
-     */
-    public boolean isRecycled() {
-        return mImage.isRecycled();
-    }
+    open fun isRecycled(): Boolean = image.isRecycled
 }

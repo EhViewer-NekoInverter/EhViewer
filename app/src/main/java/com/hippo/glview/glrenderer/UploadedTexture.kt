@@ -14,284 +14,179 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.glrenderer;
+package com.hippo.glview.glrenderer
 
-import android.graphics.Bitmap;
-import android.graphics.Bitmap.Config;
-import android.opengl.GLUtils;
+import android.graphics.Bitmap
+import android.opengl.GLUtils
+import javax.microedition.khronos.opengles.GL11
 
-import androidx.annotation.NonNull;
+/** A texture whose content is supplied by a bitmap and uploaded to the GPU. */
+abstract class UploadedTexture protected constructor(hasBorder: Boolean) : BasicTexture(null, 0, STATE_UNLOADED) {
+    @JvmField
+    protected var mBitmap: Bitmap? = null
 
-import java.util.HashMap;
+    private var contentValid = true
+    private var uploading = false
+    private var opaque = true
+    private var throttled = false
+    private var border = 0
 
-import javax.microedition.khronos.opengles.GL11;
-
-// UploadedTextures use a Bitmap for the content of the texture.
-//
-// Subclasses should implement onGetBitmap() to provide the Bitmap and
-// implement onFreeBitmap(mBitmap) which will be called when the Bitmap
-// is not needed anymore.
-//
-// isContentValid() is meaningful only when the isLoaded() returns true.
-// It means whether the content needs to be updated.
-//
-// The user of this class should call recycle() when the texture is not
-// needed anymore.
-//
-// By default an UploadedTexture is opaque (so it can be drawn faster without
-// blending). The user or subclass can override it using setOpaque().
-public abstract class UploadedTexture extends BasicTexture {
-    // To prevent keeping allocation the borders, we store those used borders here.
-    // Since the length will be power of two, it won't use too much memory.
-    private static final HashMap<BorderKey, Bitmap> sBorderLines =
-            new HashMap<>();
-    private static final BorderKey sBorderKey = new BorderKey();
-
-    @SuppressWarnings("unused")
-    private static final String TAG = "Texture";
-    private static final int UPLOAD_LIMIT = 100;
-    private static int sUploadedCount;
-    protected Bitmap mBitmap;
-    private boolean mContentValid = true;
-    // indicate this textures is being uploaded in background
-    private boolean mIsUploading = false;
-    private boolean mOpaque = true;
-    private boolean mThrottled = false;
-    private int mBorder;
-
-    protected UploadedTexture() {
-        this(false);
-    }
-
-    protected UploadedTexture(boolean hasBorder) {
-        super(null, 0, STATE_UNLOADED);
+    init {
         if (hasBorder) {
-            setBorder(true);
-            mBorder = 1;
+            setBorder(true)
+            border = 1
         }
     }
 
-    private static Bitmap getBorderLine(
-            boolean vertical, Config config, int length) {
-        BorderKey key = sBorderKey;
-        key.vertical = vertical;
-        key.config = config;
-        key.length = length;
-        Bitmap bitmap = sBorderLines.get(key);
-        if (bitmap == null) {
-            bitmap = vertical
-                    ? Bitmap.createBitmap(1, length, config)
-                    : Bitmap.createBitmap(length, 1, config);
-            sBorderLines.put(key.clone(), bitmap);
-        }
-        return bitmap;
+    protected constructor() : this(false)
+
+    protected open fun setIsUploading(uploading: Boolean) {
+        this.uploading = uploading
     }
 
-    public static void resetUploadLimit() {
-        sUploadedCount = 0;
+    open fun isUploading(): Boolean = uploading
+
+    protected open fun setThrottled(throttled: Boolean) {
+        this.throttled = throttled
     }
 
-    public static boolean uploadLimitReached() {
-        return sUploadedCount > UPLOAD_LIMIT;
-    }
-
-    protected void setIsUploading(boolean uploading) {
-        mIsUploading = uploading;
-    }
-
-    public boolean isUploading() {
-        return mIsUploading;
-    }
-
-    protected void setThrottled(boolean throttled) {
-        mThrottled = throttled;
-    }
-
-    private Bitmap getBitmap() {
+    private fun getBitmap(): Bitmap? {
         if (mBitmap == null) {
-            mBitmap = onGetBitmap();
+            mBitmap = onGetBitmap()
             if (mWidth == UNSPECIFIED) {
-                int w = mBitmap.getWidth() + mBorder * 2;
-                int h = mBitmap.getHeight() + mBorder * 2;
-                setSize(w, h);
+                val bitmap = mBitmap!!
+                setSize(bitmap.width + border * 2, bitmap.height + border * 2)
             }
         }
-        return mBitmap;
+        return mBitmap
     }
 
-    private void freeBitmap() {
-        if (mBitmap == null) {
-            throw new IllegalStateException("mBitmap == null");
-        }
-        onFreeBitmap(mBitmap);
-        mBitmap = null;
+    private fun freeBitmap() {
+        val bitmap = mBitmap ?: throw IllegalStateException("mBitmap == null")
+        onFreeBitmap(bitmap)
+        mBitmap = null
     }
 
-    @Override
-    public int getWidth() {
-        if (mWidth == UNSPECIFIED) getBitmap();
-        return mWidth;
+    override fun getWidth(): Int {
+        if (mWidth == UNSPECIFIED) getBitmap()
+        return mWidth
     }
 
-    @Override
-    public int getHeight() {
-        if (mWidth == UNSPECIFIED) getBitmap();
-        return mHeight;
+    override fun getHeight(): Int {
+        if (mWidth == UNSPECIFIED) getBitmap()
+        return mHeight
     }
 
-    protected abstract Bitmap onGetBitmap();
+    protected abstract fun onGetBitmap(): Bitmap?
 
-    protected abstract void onFreeBitmap(Bitmap bitmap);
+    protected abstract fun onFreeBitmap(bitmap: Bitmap)
 
-    public void invalidateContent() {
-        if (mBitmap != null) freeBitmap();
-        mContentValid = false;
-        mWidth = UNSPECIFIED;
-        mHeight = UNSPECIFIED;
+    open fun invalidateContent() {
+        if (mBitmap != null) freeBitmap()
+        contentValid = false
+        mWidth = UNSPECIFIED
+        mHeight = UNSPECIFIED
     }
 
-    /**
-     * Whether the content on GPU is valid.
-     */
-    public boolean isContentValid() {
-        return isLoaded() && mContentValid;
-    }
+    open fun isContentValid(): Boolean = isLoaded() && contentValid
 
-    /**
-     * Updates the content on GPU's memory.
-     *
-     * @param canvas canvas
-     */
-    public void updateContent(GLCanvas canvas) {
+    open fun updateContent(canvas: GLCanvas) {
         if (!isLoaded()) {
-            if (mThrottled && ++sUploadedCount > UPLOAD_LIMIT) {
-                return;
-            }
-            uploadToCanvas(canvas);
-        } else if (!mContentValid) {
-            Bitmap bitmap = getBitmap();
-            int format = GLUtils.getInternalFormat(bitmap);
-            int type = GLUtils.getType(bitmap);
-            canvas.texSubImage2D(this, mBorder, mBorder, bitmap, format, type);
-            freeBitmap();
-            mContentValid = true;
+            if (throttled && ++uploadedCount > UPLOAD_LIMIT) return
+            uploadToCanvas(canvas)
+        } else if (!contentValid) {
+            val bitmap = getBitmap()
+            val format = GLUtils.getInternalFormat(bitmap)
+            val type = GLUtils.getType(bitmap)
+            canvas.texSubImage2D(this, border, border, bitmap!!, format, type)
+            freeBitmap()
+            contentValid = true
         }
     }
 
-    private void uploadToCanvas(GLCanvas canvas) {
-        Bitmap bitmap = getBitmap();
-        if (bitmap != null) {
-            try {
-                int bWidth = bitmap.getWidth();
-                int bHeight = bitmap.getHeight();
-                int texWidth = getTextureWidth();
-                int texHeight = getTextureHeight();
+    private fun uploadToCanvas(canvas: GLCanvas) {
+        val bitmap = getBitmap()
+        if (bitmap == null) {
+            mState = STATE_ERROR
+            throw RuntimeException("Texture load fail, no bitmap")
+        }
 
-                if (bWidth > texWidth || bHeight > texHeight) {
-                    throw new IllegalStateException("bWidth > texWidth || bHeight > texHeight");
+        try {
+            val bitmapWidth = bitmap.width
+            val bitmapHeight = bitmap.height
+            val textureWidth = getTextureWidth()
+            val textureHeight = getTextureHeight()
+            check(bitmapWidth <= textureWidth && bitmapHeight <= textureHeight) {
+                "bWidth > texWidth || bHeight > texHeight"
+            }
+
+            mId = canvas.getGLId().generateTexture()
+            canvas.setTextureParameters(this)
+            if (bitmapWidth == textureWidth && bitmapHeight == textureHeight) {
+                canvas.initializeTexture(this, bitmap)
+            } else {
+                val format = GLUtils.getInternalFormat(bitmap)
+                val type = GLUtils.getType(bitmap)
+                val config = bitmap.config
+                canvas.initializeTextureSize(this, format, type)
+                canvas.texSubImage2D(this, border, border, bitmap, format, type)
+                if (border > 0) {
+                    canvas.texSubImage2D(this, 0, 0, getBorderLine(true, config, textureHeight), format, type)
+                    canvas.texSubImage2D(this, 0, 0, getBorderLine(false, config, textureWidth), format, type)
                 }
-
-                // Upload the bitmap to a new texture.
-                mId = canvas.getGLId().generateTexture();
-                canvas.setTextureParameters(this);
-
-                if (bWidth == texWidth && bHeight == texHeight) {
-                    canvas.initializeTexture(this, bitmap);
-                } else {
-                    int format = GLUtils.getInternalFormat(bitmap);
-                    int type = GLUtils.getType(bitmap);
-                    Config config = bitmap.getConfig();
-
-                    canvas.initializeTextureSize(this, format, type);
-                    canvas.texSubImage2D(this, mBorder, mBorder, bitmap, format, type);
-
-                    if (mBorder > 0) {
-                        // Left border
-                        Bitmap line = getBorderLine(true, config, texHeight);
-                        canvas.texSubImage2D(this, 0, 0, line, format, type);
-
-                        // Top border
-                        line = getBorderLine(false, config, texWidth);
-                        canvas.texSubImage2D(this, 0, 0, line, format, type);
-                    }
-
-                    // Right border
-                    if (mBorder + bWidth < texWidth) {
-                        Bitmap line = getBorderLine(true, config, texHeight);
-                        canvas.texSubImage2D(this, mBorder + bWidth, 0, line, format, type);
-                    }
-
-                    // Bottom border
-                    if (mBorder + bHeight < texHeight) {
-                        Bitmap line = getBorderLine(false, config, texWidth);
-                        canvas.texSubImage2D(this, 0, mBorder + bHeight, line, format, type);
-                    }
+                if (border + bitmapWidth < textureWidth) {
+                    canvas.texSubImage2D(this, border + bitmapWidth, 0, getBorderLine(true, config, textureHeight), format, type)
                 }
-            } finally {
-                freeBitmap();
+                if (border + bitmapHeight < textureHeight) {
+                    canvas.texSubImage2D(this, 0, border + bitmapHeight, getBorderLine(false, config, textureWidth), format, type)
+                }
             }
-            // Update texture state.
-            setAssociatedCanvas(canvas);
-            mState = STATE_LOADED;
-            mContentValid = true;
-        } else {
-            mState = STATE_ERROR;
-            throw new RuntimeException("Texture load fail, no bitmap");
+        } finally {
+            freeBitmap()
         }
+        setAssociatedCanvas(canvas)
+        mState = STATE_LOADED
+        contentValid = true
     }
 
-    @Override
-    protected boolean onBind(GLCanvas canvas) {
-        updateContent(canvas);
-        return isContentValid();
+    override fun onBind(canvas: GLCanvas): Boolean {
+        updateContent(canvas)
+        return isContentValid()
     }
 
-    @Override
-    protected int getTarget() {
-        return GL11.GL_TEXTURE_2D;
+    override fun getTarget(): Int = GL11.GL_TEXTURE_2D
+
+    override fun isOpaque(): Boolean = opaque
+
+    open fun setOpaque(isOpaque: Boolean) {
+        opaque = isOpaque
     }
 
-    @Override
-    public boolean isOpaque() {
-        return mOpaque;
+    override fun recycle() {
+        super.recycle()
+        if (mBitmap != null) freeBitmap()
     }
 
-    public void setOpaque(boolean isOpaque) {
-        mOpaque = isOpaque;
-    }
+    private data class BorderKey(val vertical: Boolean, val config: Bitmap.Config, val length: Int)
 
-    @Override
-    public void recycle() {
-        super.recycle();
-        if (mBitmap != null) freeBitmap();
-    }
+    companion object {
+        private const val UPLOAD_LIMIT = 100
+        private var uploadedCount = 0
+        private val borderLines = HashMap<BorderKey, Bitmap>()
 
-    private static class BorderKey implements Cloneable {
-        public boolean vertical;
-        public Config config;
-        public int length;
-
-        @Override
-        public int hashCode() {
-            int x = config.hashCode() ^ length;
-            return vertical ? x : -x;
-        }
-
-        @Override
-        public boolean equals(Object object) {
-            if (!(object instanceof BorderKey o)) return false;
-            return vertical == o.vertical
-                    && config == o.config && length == o.length;
-        }
-
-        @NonNull
-        @Override
-        public BorderKey clone() {
-            try {
-                return (BorderKey) super.clone();
-            } catch (CloneNotSupportedException e) {
-                throw new AssertionError(e);
+        private fun getBorderLine(vertical: Boolean, config: Bitmap.Config?, length: Int): Bitmap {
+            val key = BorderKey(vertical, config!!, length)
+            return borderLines.getOrPut(key) {
+                if (vertical) Bitmap.createBitmap(1, length, config) else Bitmap.createBitmap(length, 1, config)
             }
         }
+
+        @JvmStatic
+        fun resetUploadLimit() {
+            uploadedCount = 0
+        }
+
+        @JvmStatic
+        fun uploadLimitReached(): Boolean = uploadedCount > UPLOAD_LIMIT
     }
 }

@@ -14,688 +14,458 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-import android.content.Context;
-import android.graphics.Matrix;
-import android.graphics.PixelFormat;
-import android.opengl.GLSurfaceView;
-import android.opengl.GLUtils;
-import android.os.Parcelable;
-import android.os.Process;
-import android.os.SystemClock;
-import android.util.AttributeSet;
-import android.util.Log;
-import android.util.SparseArray;
-import android.view.MotionEvent;
-import android.view.SurfaceHolder;
+import android.content.Context
+import android.graphics.Matrix
+import android.graphics.PixelFormat
+import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
+import android.os.Parcelable
+import android.os.Process
+import android.os.SystemClock
+import android.util.AttributeSet
+import android.util.Log
+import android.util.SparseArray
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import com.hippo.glview.anim.CanvasAnimation
+import com.hippo.glview.glrenderer.BasicTexture
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.glrenderer.GLES11Canvas
+import com.hippo.glview.glrenderer.GLES20Canvas
+import com.hippo.glview.glrenderer.UploadedTexture
+import com.hippo.glview.util.GalleryUtils
+import com.hippo.yorozuya.AssertUtils
+import java.util.ArrayDeque
+import java.util.concurrent.locks.ReentrantLock
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLContext
+import javax.microedition.khronos.egl.EGLDisplay
+import javax.microedition.khronos.opengles.GL10
+import javax.microedition.khronos.opengles.GL11
+import kotlin.concurrent.withLock
 
-import androidx.annotation.NonNull;
+// Rendering runs on the GL thread; entry points shared with the UI use renderLock.
+open class GLRootView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
+    GLSurfaceView(context, attrs), GLRoot {
+    private val compensationMatrix = Matrix()
+    private val animations = ArrayList<CanvasAnimation>()
+    private val idleListeners = ArrayDeque<GLRoot.OnGLIdleListener>()
+    private val idleRunner = IdleRunner()
+    private val renderLock = ReentrantLock()
+    private val freezeCondition = renderLock.newCondition()
+    private val requestRenderOnAnimationFrame = Runnable { superRequestRender() }
+    private var frameCount = 0
+    private var frameCountingStart = 0L
+    private var invalidateColor = 0
+    private var gl: GL11? = null
+    private var canvas: GLCanvas? = null
+    private var contentView: GLView? = null
+    private var orientationSource: OrientationSource? = null
+    private var compensation = 0
+    private var displayRotation = 0
+    private var flags = FLAG_NEED_LAYOUT
 
-import com.hippo.glview.anim.CanvasAnimation;
-import com.hippo.glview.glrenderer.BasicTexture;
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.glrenderer.GLES11Canvas;
-import com.hippo.glview.glrenderer.GLES20Canvas;
-import com.hippo.glview.glrenderer.UploadedTexture;
-import com.hippo.glview.util.GalleryUtils;
-import com.hippo.yorozuya.AssertUtils;
+    @Volatile
+    private var renderRequested = false
+    private var freeze = false
+    private var inDownState = false
+    private var eglContextClientVersion = 0
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.ReentrantLock;
-
-import javax.microedition.khronos.egl.EGL10;
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.egl.EGLContext;
-import javax.microedition.khronos.egl.EGLDisplay;
-import javax.microedition.khronos.opengles.GL10;
-import javax.microedition.khronos.opengles.GL11;
-
-// TODO Call attachToRoot and detachFromRoot in render thread
-// The root component of all <code>GLView</code>s. The rendering is done in GL
-// thread while the event handling is done in the main thread.  To synchronize
-// the two threads, the entry points of this package need to synchronize on the
-// <code>GLRootView</code> instance unless it can be proved that the rendering
-// thread won't access the same thing as the method. The entry points include:
-// (1) The public methods of HeadUpDisplay
-// (2) The public methods of CameraHeadUpDisplay
-// (3) The overridden methods in GLRootView.
-public class GLRootView extends GLSurfaceView
-        implements GLRoot {
-    private static final String TAG = "GLRootView";
-
-    private static final boolean DEBUG_FPS = false;
-    private static final boolean DEBUG_INVALIDATE = false;
-    private static final boolean DEBUG_DRAWING_STAT = false;
-    private static final int FLAG_INITIALIZED = 1;
-    private static final int FLAG_NEED_LAYOUT = 2;
-    // mCompensationMatrix maps the coordinates of touch events. It is kept sync
-    // with mCompensation.
-    private final Matrix mCompensationMatrix = new Matrix();
-    private final ArrayList<CanvasAnimation> mAnimations =
-            new ArrayList<>();
-    private final ArrayDeque<OnGLIdleListener> mIdleListeners =
-            new ArrayDeque<>();
-    private final IdleRunner mIdleRunner = new IdleRunner();
-    private final ReentrantLock mRenderLock = new ReentrantLock();
-    private final Condition mFreezeCondition =
-            mRenderLock.newCondition();
-    private final Runnable mRequestRenderOnAnimationFrame = this::superRequestRender;
-    private int mFrameCount = 0;
-    private long mFrameCountingStart = 0;
-    private int mInvalidateColor = 0;
-    private GL11 mGL;
-    private GLCanvas mCanvas;
-    private GLView mContentView;
-    private OrientationSource mOrientationSource;
-    // mCompensation is the difference between the UI orientation on GLCanvas
-    // and the framework orientation. See OrientationManager for details.
-    private int mCompensation;
-    private int mDisplayRotation;
-    private int mFlags = FLAG_NEED_LAYOUT;
-    private volatile boolean mRenderRequested = false;
-    private boolean mFreeze;
-    private boolean mInDownState = false;
-    private int mEGLContextClientVersion;
-
-    public GLRootView(Context context) {
-        this(context, null);
+    init {
+        flags = flags or FLAG_INITIALIZED
+        background = null
+        setEGLConfigChooser(ConfigChooser())
+        setEGLContextFactory(ContextFactory())
+        setRenderer(GLRootRenderer())
+        holder.setFormat(PixelFormat.RGB_888)
     }
 
-    @SuppressWarnings("deprecation")
-    public GLRootView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        mFlags |= FLAG_INITIALIZED;
-        setBackgroundDrawable(null);
-
-        setEGLConfigChooser(new ConfigChooser());
-        setEGLContextFactory(new ContextFactory());
-        setRenderer(new GLRootRenderer());
-        getHolder().setFormat(PixelFormat.RGB_888);
-
-        // Uncomment this to enable gl error check.
-        // setDebugFlags(DEBUG_CHECK_GL_ERROR);
+    override fun registerLaunchedAnimation(animation: CanvasAnimation) {
+        animations.add(animation)
     }
 
-    @Override
-    public void registerLaunchedAnimation(CanvasAnimation animation) {
-        // Register the newly launched animation so that we can set the start
-        // time more precisely. (Usually, it takes much longer for first
-        // rendering, so we set the animation start time as the time we
-        // complete rendering)
-        mAnimations.add(animation);
-    }
-
-    @Override
-    public void addOnGLIdleListener(OnGLIdleListener listener) {
-        synchronized (mIdleListeners) {
-            mIdleListeners.addLast(listener);
-            if (mCanvas != null) {
-                // Wait for onSurfaceCreated
-                mIdleRunner.enable();
-            }
+    override fun addOnGLIdleListener(listener: GLRoot.OnGLIdleListener) {
+        synchronized(idleListeners) {
+            idleListeners.addLast(listener)
+            if (canvas != null) idleRunner.enable()
         }
     }
 
-    @Override
-    public void setContentPane(GLView content) {
-        if (mContentView == content) return;
-        if (mContentView != null) {
-            if (mInDownState) {
-                long now = SystemClock.uptimeMillis();
-                MotionEvent cancelEvent = MotionEvent.obtain(
-                        now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
-                mContentView.dispatchTouchEvent(cancelEvent);
-                cancelEvent.recycle();
-                mInDownState = false;
+    override fun setContentPane(content: GLView?) {
+        if (contentView === content) return
+        contentView?.let {
+            if (inDownState) {
+                val now = SystemClock.uptimeMillis()
+                val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+                it.dispatchRootTouchEvent(cancel)
+                cancel.recycle()
+                inDownState = false
             }
-            mContentView.detachFromRoot();
-            BasicTexture.yieldAllTextures();
+            it.detachFromRoot()
+            BasicTexture.yieldAllTextures()
         }
-        mContentView = content;
+        contentView = content
         if (content != null) {
-            content.attachToRoot(this);
-            requestLayoutContentPane();
+            content.attachToRoot(this)
+            requestLayoutContentPane()
         }
     }
 
-    @Override
-    public void requestRenderForced() {
-        superRequestRender();
+    override fun requestRenderForced() {
+        superRequestRender()
     }
 
-    @Override
-    public void requestRender() {
+    override fun requestRender() {
         if (DEBUG_INVALIDATE) {
-            StackTraceElement e = Thread.currentThread().getStackTrace()[4];
-            String caller = e.getFileName() + ":" + e.getLineNumber() + " ";
-            Log.d(TAG, "invalidate: " + caller);
+            val caller = Thread.currentThread().stackTrace[4]
+            Log.d(TAG, "invalidate: ${caller.fileName}:${caller.lineNumber} ")
         }
-        if (mRenderRequested) return;
-        mRenderRequested = true;
-        postOnAnimation(mRequestRenderOnAnimationFrame);
+        if (renderRequested) return
+        renderRequested = true
+        postOnAnimation(requestRenderOnAnimationFrame)
     }
 
-    private void superRequestRender() {
-        super.requestRender();
+    private fun superRequestRender() {
+        super.requestRender()
     }
 
-    @Override
-    public void requestLayoutContentPane() {
-        mRenderLock.lock();
-        try {
-            if (mContentView == null || (mFlags & FLAG_NEED_LAYOUT) != 0) return;
-
-            // "View" system will invoke onLayout() for initialization(bug ?), we
-            // have to ignore it since the GLThread is not ready yet.
-            if ((mFlags & FLAG_INITIALIZED) == 0) return;
-
-            mFlags |= FLAG_NEED_LAYOUT;
-            requestRender();
-        } finally {
-            mRenderLock.unlock();
+    override fun requestLayoutContentPane() {
+        renderLock.withLock {
+            if (contentView == null || flags and FLAG_NEED_LAYOUT != 0) return
+            if (flags and FLAG_INITIALIZED == 0) return
+            flags = flags or FLAG_NEED_LAYOUT
+            requestRender()
         }
     }
 
-    private void layoutContentPane() {
-        mFlags &= ~FLAG_NEED_LAYOUT;
-
-        int w = getWidth();
-        int h = getHeight();
-        int displayRotation;
-        int compensation;
-
-        // Get the new orientation values
-        if (mOrientationSource != null) {
-            displayRotation = mOrientationSource.getDisplayRotation();
-            compensation = mOrientationSource.getCompensation();
-        } else {
-            displayRotation = 0;
-            compensation = 0;
-        }
-
-        if (mCompensation != compensation) {
-            mCompensation = compensation;
-            if (mCompensation % 180 != 0) {
-                mCompensationMatrix.setRotate(mCompensation);
-                // move center to origin before rotation
-                mCompensationMatrix.preTranslate((float) -w / 2, (float) -h / 2);
-                // align with the new origin after rotation
-                mCompensationMatrix.postTranslate((float) h / 2, (float) w / 2);
+    private fun layoutContentPane() {
+        flags = flags and FLAG_NEED_LAYOUT.inv()
+        var width = getWidth()
+        var height = getHeight()
+        val source = orientationSource
+        val rotation = source?.getDisplayRotation() ?: 0
+        val newCompensation = source?.getCompensation() ?: 0
+        if (compensation != newCompensation) {
+            compensation = newCompensation
+            if (compensation % 180 != 0) {
+                compensationMatrix.setRotate(compensation.toFloat())
+                compensationMatrix.preTranslate((-width).toFloat() / 2, (-height).toFloat() / 2)
+                compensationMatrix.postTranslate(height.toFloat() / 2, width.toFloat() / 2)
             } else {
-                mCompensationMatrix.setRotate(mCompensation, (float) w / 2, (float) h / 2);
+                compensationMatrix.setRotate(compensation.toFloat(), width.toFloat() / 2, height.toFloat() / 2)
             }
         }
-        mDisplayRotation = displayRotation;
-
-        // Do the actual layout.
-        if (mCompensation % 180 != 0) {
-            int tmp = w;
-            w = h;
-            h = tmp;
+        displayRotation = rotation
+        if (compensation % 180 != 0) {
+            val oldWidth = width
+            width = height
+            height = oldWidth
         }
-        Log.i(TAG, "layout content pane " + w + "x" + h + " (compensation " + mCompensation + ")");
-        if (mContentView != null && w != 0 && h != 0) {
-            mContentView.measure(GLView.MeasureSpec.makeMeasureSpec(w, GLView.MeasureSpec.EXACTLY),
-                    GLView.MeasureSpec.makeMeasureSpec(h, GLView.MeasureSpec.EXACTLY));
-            mContentView.layout(0, 0, w, h);
+        Log.i(TAG, "layout content pane ${width}x$height (compensation $compensation)")
+        val content = contentView
+        if (content != null && width != 0 && height != 0) {
+            content.measure(
+                GLView.MeasureSpec.makeMeasureSpec(width, GLView.MeasureSpec.EXACTLY),
+                GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.EXACTLY),
+            )
+            content.layout(0, 0, width, height)
         }
-        // Uncomment this to dump the view hierarchy.
-        //mContentView.dumpTree("");
     }
 
-    @Override
-    protected void onLayout(
-            boolean changed, int left, int top, int right, int bottom) {
-        if (changed) requestLayoutContentPane();
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (changed) requestLayoutContentPane()
     }
 
-    private void outputFps() {
-        long now = System.nanoTime();
-        if (mFrameCountingStart == 0) {
-            mFrameCountingStart = now;
-        } else if ((now - mFrameCountingStart) > 1000000000) {
-            Log.d(TAG, "fps: " + (double) mFrameCount
-                    * 1000000000 / (now - mFrameCountingStart));
-            mFrameCountingStart = now;
-            mFrameCount = 0;
+    private fun outputFps() {
+        val now = System.nanoTime()
+        if (frameCountingStart == 0L) {
+            frameCountingStart = now
+        } else if (now - frameCountingStart > 1_000_000_000L) {
+            Log.d(TAG, "fps: ${frameCount.toDouble() * 1_000_000_000 / (now - frameCountingStart)}")
+            frameCountingStart = now
+            frameCount = 0
         }
-        ++mFrameCount;
+        frameCount++
     }
 
-    private void onDrawFrameLocked() {
-        if (DEBUG_FPS) outputFps();
-        // release the unbound textures and deleted buffers.
-        mCanvas.deleteRecycledResources();
-
-        // reset texture upload limit
-        UploadedTexture.resetUploadLimit();
-
-        mRenderRequested = false;
-
-        if ((mOrientationSource != null
-                && mDisplayRotation != mOrientationSource.getDisplayRotation())
-                || (mFlags & FLAG_NEED_LAYOUT) != 0) {
-            layoutContentPane();
+    private fun onDrawFrameLocked() {
+        if (DEBUG_FPS) outputFps()
+        val currentCanvas = canvas!!
+        currentCanvas.deleteRecycledResources()
+        UploadedTexture.resetUploadLimit()
+        renderRequested = false
+        if ((orientationSource != null && displayRotation != orientationSource!!.getDisplayRotation()) ||
+            flags and FLAG_NEED_LAYOUT != 0
+        ) {
+            layoutContentPane()
         }
-
-        mCanvas.save(GLCanvas.SAVE_FLAG_ALL);
-        rotateCanvas(-mCompensation);
-        if (mContentView != null) {
-            mContentView.render(mCanvas);
-        } else {
-            // Make sure we always draw something to prevent displaying garbage
-            mCanvas.clearBuffer();
+        currentCanvas.save(GLCanvas.SAVE_FLAG_ALL)
+        rotateCanvas(-compensation)
+        val content = contentView
+        if (content != null) content.render(currentCanvas) else currentCanvas.clearBuffer()
+        currentCanvas.restore()
+        if (animations.isNotEmpty()) {
+            val now = AnimationTime.get()
+            for (i in 0 until animations.size) animations[i].setStartTime(now)
+            animations.clear()
         }
-        mCanvas.restore();
-
-        if (!mAnimations.isEmpty()) {
-            long now = AnimationTime.get();
-            for (int i = 0, n = mAnimations.size(); i < n; i++) {
-                mAnimations.get(i).setStartTime(now);
-            }
-            mAnimations.clear();
+        if (UploadedTexture.uploadLimitReached()) requestRender()
+        synchronized(idleListeners) {
+            if (idleListeners.isNotEmpty()) idleRunner.enable()
         }
-
-        if (UploadedTexture.uploadLimitReached()) {
-            requestRender();
-        }
-
-        synchronized (mIdleListeners) {
-            if (!mIdleListeners.isEmpty()) mIdleRunner.enable();
-        }
-
         if (DEBUG_INVALIDATE) {
-            mCanvas.fillRect(10, 10, 5, 5, mInvalidateColor);
-            mInvalidateColor = ~mInvalidateColor;
+            currentCanvas.fillRect(10f, 10f, 5f, 5f, invalidateColor)
+            invalidateColor = invalidateColor.inv()
         }
-
-        if (DEBUG_DRAWING_STAT) {
-            mCanvas.dumpStatisticsAndClear();
-        }
+        if (DEBUG_DRAWING_STAT) currentCanvas.dumpStatisticsAndClear()
     }
 
-    private void rotateCanvas(int degrees) {
-        if (degrees == 0) return;
-        int w = getWidth();
-        int h = getHeight();
-        int cx = w / 2;
-        int cy = h / 2;
-        mCanvas.translate(cx, cy);
-        mCanvas.rotate(degrees, 0, 0, 1);
+    private fun rotateCanvas(degrees: Int) {
+        if (degrees == 0) return
+        val centerX = getWidth() / 2
+        val centerY = getHeight() / 2
+        val currentCanvas = canvas!!
+        currentCanvas.translate(centerX.toFloat(), centerY.toFloat())
+        currentCanvas.rotate(degrees.toFloat(), 0f, 0f, 1f)
         if (degrees % 180 != 0) {
-            mCanvas.translate(-cy, -cx);
+            currentCanvas.translate((-centerY).toFloat(), (-centerX).toFloat())
         } else {
-            mCanvas.translate(-cx, -cy);
+            currentCanvas.translate((-centerX).toFloat(), (-centerY).toFloat())
         }
     }
 
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent event) {
-        if (!isEnabled()) return false;
-
-        int action = event.getAction();
-        if (action == MotionEvent.ACTION_CANCEL
-                || action == MotionEvent.ACTION_UP) {
-            mInDownState = false;
-        } else if (!mInDownState && action != MotionEvent.ACTION_DOWN) {
-            return false;
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
+        val action = event.action
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
+            inDownState = false
+        } else if (!inDownState && action != MotionEvent.ACTION_DOWN) {
+            return false
         }
-
-        if (mCompensation != 0) {
-            event = MotionEvent.obtain(event);
-            event.transform(mCompensationMatrix);
+        val transformed = if (compensation != 0) {
+            MotionEvent.obtain(event).apply { transform(compensationMatrix) }
+        } else {
+            event
         }
+        return renderLock.withLock {
+            val handled = contentView?.dispatchRootTouchEvent(transformed) ?: false
+            if (action == MotionEvent.ACTION_DOWN && handled) inDownState = true
+            handled
+        }
+    }
 
-        mRenderLock.lock();
+    override fun lockRenderThread() {
+        renderLock.lock()
+    }
+
+    override fun unlockRenderThread() {
+        renderLock.unlock()
+    }
+
+    override fun onPause() {
+        unfreeze()
+        contentView?.pause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        contentView?.resume()
+        super.onResume()
+    }
+
+    override fun setOrientationSource(source: OrientationSource?) {
+        orientationSource = source
+    }
+
+    override fun getDisplayRotation(): Int = displayRotation
+
+    override fun getCompensation(): Int = compensation
+
+    override fun getCompensationMatrix(): Matrix = compensationMatrix
+
+    override fun freeze() {
+        renderLock.withLock { freeze = true }
+    }
+
+    override fun unfreeze() {
+        renderLock.withLock {
+            freeze = false
+            freezeCondition.signalAll()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun setLightsOutMode(enabled: Boolean) {
+        systemUiVisibility = if (enabled) SYSTEM_UI_FLAG_FULLSCREEN or SYSTEM_UI_FLAG_LAYOUT_STABLE else 0
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+        unfreeze()
+        super.surfaceChanged(holder, format, w, h)
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        unfreeze()
+        super.surfaceCreated(holder)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        unfreeze()
+        super.surfaceDestroyed(holder)
+    }
+
+    override fun onDetachedFromWindow() {
+        unfreeze()
+        super.onDetachedFromWindow()
+    }
+
+    override fun dispatchSaveInstanceState(container: SparseArray<Parcelable>) {
+        super.dispatchSaveInstanceState(container)
+        contentView?.saveHierarchyState(container)
+    }
+
+    override fun dispatchRestoreInstanceState(container: SparseArray<Parcelable>) {
+        super.dispatchRestoreInstanceState(container)
+        contentView?.restoreHierarchyState(container)
+    }
+
+    protected override fun finalize() {
         try {
-            // If this has been detached from root, we don't need to handle event
-            boolean handled = mContentView != null
-                    && mContentView.dispatchTouchEvent(event);
-            if (action == MotionEvent.ACTION_DOWN && handled) {
-                mInDownState = true;
-            }
-            return handled;
+            unfreeze()
         } finally {
-            mRenderLock.unlock();
+            super.finalize()
         }
     }
 
-    @Override
-    public void lockRenderThread() {
-        mRenderLock.lock();
-    }
-
-    @Override
-    public void unlockRenderThread() {
-        mRenderLock.unlock();
-    }
-
-    @Override
-    public void onPause() {
-        unfreeze();
-        if (mContentView != null) {
-            mContentView.pause();
+    private inner class GLRootRenderer : Renderer {
+        override fun onSurfaceCreated(gl1: GL10, config: EGLConfig) {
+            val currentGl = gl1 as GL11
+            if (gl != null) Log.i(TAG, "GLObject has changed from $gl to $currentGl")
+            renderLock.withLock {
+                gl = currentGl
+                canvas = if (eglContextClientVersion == 2) GLES20Canvas() else GLES11Canvas(currentGl)
+                BasicTexture.invalidateAllTextures()
+            }
+            renderMode = if (DEBUG_FPS) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         }
-        super.onPause();
-    }
 
-    @Override
-    public void onResume() {
-        if (mContentView != null) {
-            mContentView.resume();
+        override fun onSurfaceChanged(gl1: GL10, width: Int, height: Int) {
+            Log.i(TAG, "onSurfaceChanged: ${width}x$height, gl10: $gl1")
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
+            GalleryUtils.setRenderThread()
+            val currentGl = gl1 as GL11
+            AssertUtils.assertTrue(gl === currentGl)
+            canvas!!.setSize(width, height)
         }
-        super.onResume();
-    }
 
-    @Override
-    public void setOrientationSource(OrientationSource source) {
-        mOrientationSource = source;
-    }
-
-    @Override
-    public int getDisplayRotation() {
-        return mDisplayRotation;
-    }
-
-    @Override
-    public int getCompensation() {
-        return mCompensation;
-    }
-
-    @Override
-    public Matrix getCompensationMatrix() {
-        return mCompensationMatrix;
-    }
-
-    @Override
-    public void freeze() {
-        mRenderLock.lock();
-        mFreeze = true;
-        mRenderLock.unlock();
-    }
-
-    @Override
-    public void unfreeze() {
-        mRenderLock.lock();
-        mFreeze = false;
-        mFreezeCondition.signalAll();
-        mRenderLock.unlock();
-    }
-
-    @Override
-    public void setLightsOutMode(boolean enabled) {
-        int flags = 0;
-        if (enabled) {
-            flags = SYSTEM_UI_FLAG_FULLSCREEN | SYSTEM_UI_FLAG_LAYOUT_STABLE;
-        }
-        setSystemUiVisibility(flags);
-    }
-
-    // We need to unfreeze in the following methods and in onPause().
-    // These methods will wait on GLThread. If we have freezed the GLRootView,
-    // the GLThread will wait on main thread to call unfreeze and cause dead
-    // lock.
-    @Override
-    public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
-        unfreeze();
-        super.surfaceChanged(holder, format, w, h);
-    }
-
-    @Override
-    public void surfaceCreated(SurfaceHolder holder) {
-        unfreeze();
-        super.surfaceCreated(holder);
-    }
-
-    @Override
-    public void surfaceDestroyed(SurfaceHolder holder) {
-        unfreeze();
-        super.surfaceDestroyed(holder);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        unfreeze();
-        super.onDetachedFromWindow();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected void dispatchSaveInstanceState(@NonNull SparseArray<Parcelable> container) {
-        super.dispatchSaveInstanceState(container);
-        if (mContentView != null) {
-            mContentView.saveHierarchyState(container);
+        override fun onDrawFrame(gl: GL10) {
+            AnimationTime.update()
+            val start = System.nanoTime()
+            renderLock.withLock {
+                while (freeze) freezeCondition.awaitUninterruptibly()
+                onDrawFrameLocked()
+            }
+            val duration = (System.nanoTime() - start) / 1_000_000
+            if (duration > 100) Log.v(TAG, "--- $duration ---")
         }
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected void dispatchRestoreInstanceState(@NonNull SparseArray<Parcelable> container) {
-        super.dispatchRestoreInstanceState(container);
-        if (mContentView != null) {
-            mContentView.restoreHierarchyState(container);
+    private inner class IdleRunner : Runnable {
+        private var active = false
+
+        override fun run() {
+            val listener = synchronized(idleListeners) {
+                active = false
+                if (idleListeners.isEmpty()) return
+                idleListeners.removeFirst()
+            }
+            val keepInQueue = renderLock.withLock {
+                listener.onGLIdle(canvas!!, renderRequested)
+            }
+            synchronized(idleListeners) {
+                if (keepInQueue) idleListeners.addLast(listener)
+                if (!renderRequested && idleListeners.isNotEmpty()) enable()
+            }
+        }
+
+        fun enable() {
+            if (active) return
+            active = true
+            queueEvent(this)
         }
     }
 
-    @Override
-    protected void finalize() throws Throwable {
-        try {
-            unfreeze();
-        } finally {
-            super.finalize();
-        }
-    }
+    private inner class ConfigChooser : EGLConfigChooser {
+        private val value = IntArray(1)
 
-    private class GLRootRenderer implements GLSurfaceView.Renderer {
-        /**
-         * Called when the context is created, possibly after automatic destruction.
-         */
-        @Override
-        public void onSurfaceCreated(GL10 gl1, EGLConfig config) {
-            GL11 gl = (GL11) gl1;
-            if (mGL != null) {
-                // The GL Object has changed
-                Log.i(TAG, "GLObject has changed from " + mGL + " to " + gl);
-            }
-            mRenderLock.lock();
-            try {
-                mGL = gl;
-                mCanvas = mEGLContextClientVersion == 2 ? new GLES20Canvas() : new GLES11Canvas(gl);
-                BasicTexture.invalidateAllTextures();
-            } finally {
-                mRenderLock.unlock();
-            }
-
-            if (DEBUG_FPS) {
-                setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-            } else {
-                setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
-            }
+        override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+            val count = IntArray(1)
+            val spec = intArrayOf(EGL10.EGL_NONE)
+            require(egl.eglChooseConfig(display, spec, null, 0, count)) { "eglChooseConfig failed" }
+            val numConfigs = count[0]
+            require(numConfigs > 0) { "No configs match configSpec" }
+            val configs = arrayOfNulls<EGLConfig>(numConfigs)
+            require(egl.eglChooseConfig(display, spec, configs, numConfigs, count)) { "eglChooseConfig#2 failed" }
+            val config = chooseConfig(egl, display, configs)
+            val renderableType = findConfigAttrib(egl, display, config, EGL10.EGL_RENDERABLE_TYPE)
+            eglContextClientVersion = if (renderableType and 0x0004 == 0x0004) 2 else 1
+            return config
         }
 
-        /**
-         * Called when the OpenGL surface is recreated without destroying the
-         * context.
-         */
-        @Override
-        public void onSurfaceChanged(GL10 gl1, int width, int height) {
-            Log.i(TAG, "onSurfaceChanged: " + width + "x" + height + ", gl10: " + gl1.toString());
-            Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
-            GalleryUtils.setRenderThread();
-            GL11 gl = (GL11) gl1;
-            AssertUtils.assertTrue(mGL == gl);
-
-            mCanvas.setSize(width, height);
-        }
-
-        @Override
-        public void onDrawFrame(GL10 gl) {
-            AnimationTime.update();
-
-            long t0 = System.nanoTime();
-
-            mRenderLock.lock();
-
-            while (mFreeze) {
-                mFreezeCondition.awaitUninterruptibly();
-            }
-
-            try {
-                onDrawFrameLocked();
-            } finally {
-                mRenderLock.unlock();
-            }
-
-            long t = System.nanoTime();
-            long duration = (t - t0) / 1000000;
-
-            if (duration > 100) {
-                Log.v(TAG, "--- " + duration + " ---");
-            }
-        }
-    }
-
-    private class IdleRunner implements Runnable {
-        // true if the idle runner is in the queue
-        private boolean mActive = false;
-
-        @Override
-        public void run() {
-            OnGLIdleListener listener;
-            synchronized (mIdleListeners) {
-                mActive = false;
-                if (mIdleListeners.isEmpty()) return;
-                listener = mIdleListeners.removeFirst();
-            }
-            mRenderLock.lock();
-            boolean keepInQueue;
-            try {
-                keepInQueue = listener.onGLIdle(mCanvas, mRenderRequested);
-            } finally {
-                mRenderLock.unlock();
-            }
-            synchronized (mIdleListeners) {
-                if (keepInQueue) mIdleListeners.addLast(listener);
-                if (!mRenderRequested && !mIdleListeners.isEmpty()) enable();
-            }
-        }
-
-        public void enable() {
-            // Who gets the flag can add it to the queue
-            if (mActive) return;
-            mActive = true;
-            queueEvent(this);
-        }
-    }
-
-    // Always chose a config
-    private class ConfigChooser implements EGLConfigChooser {
-        private final int[] mValue = new int[1];
-
-        @Override
-        public EGLConfig chooseConfig(EGL10 egl, EGLDisplay display) {
-            int[] num_config = new int[1];
-            int[] configSpec = new int[]{EGL10.EGL_NONE};
-            if (!egl.eglChooseConfig(display, configSpec, null, 0, num_config)) {
-                throw new IllegalArgumentException("eglChooseConfig failed");
-            }
-
-            int numConfigs = num_config[0];
-
-            if (numConfigs <= 0) {
-                throw new IllegalArgumentException(
-                        "No configs match configSpec");
-            }
-
-            EGLConfig[] configs = new EGLConfig[numConfigs];
-            if (!egl.eglChooseConfig(display, configSpec, configs, numConfigs, num_config)) {
-                throw new IllegalArgumentException("eglChooseConfig#2 failed");
-            }
-            EGLConfig config = chooseConfig(egl, display, configs);
-            if (config == null) {
-                throw new IllegalArgumentException("No config chosen");
-            }
-
-            int renderableType = findConfigAttrib(egl, display, config, EGL10.EGL_RENDERABLE_TYPE);
-            if ((renderableType & 0x0004) == 0x0004 /* EGL_OPENGL_ES2_BIT */) {
-                mEGLContextClientVersion = 2;
-            } else {
-                mEGLContextClientVersion = 1;
-            }
-
-            return config;
-        }
-
-        private EGLConfig chooseConfig(EGL10 egl, EGLDisplay display, EGLConfig[] configs) {
-            // Use score to avoid "No config chosen"
-            int configIndex = 0;
-            int maxScore = 0;
-
-            for (int i = 0, n = configs.length; i < n; i++) {
-                final EGLConfig config = configs[i];
-                final int redSize = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_RED_SIZE);
-                final int greenSize = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_GREEN_SIZE);
-                final int blueSize = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_BLUE_SIZE);
-                final int alphaSize = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_ALPHA_SIZE);
-                final int sampleBuffers = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_SAMPLE_BUFFERS);
-                final int samples = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_SAMPLES);
-                final int depth = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_DEPTH_SIZE);
-                final int stencil = findConfigAttrib(egl, display, config,
-                        EGL10.EGL_STENCIL_SIZE);
-
-                final int score = redSize + greenSize + blueSize + alphaSize +
-                        sampleBuffers + samples - depth - stencil;
-
+        private fun chooseConfig(egl: EGL10, display: EGLDisplay, configs: Array<EGLConfig?>): EGLConfig {
+            var configIndex = 0
+            var maxScore = 0
+            for (i in configs.indices) {
+                val config = configs[i]!!
+                val red = findConfigAttrib(egl, display, config, EGL10.EGL_RED_SIZE)
+                val green = findConfigAttrib(egl, display, config, EGL10.EGL_GREEN_SIZE)
+                val blue = findConfigAttrib(egl, display, config, EGL10.EGL_BLUE_SIZE)
+                val alpha = findConfigAttrib(egl, display, config, EGL10.EGL_ALPHA_SIZE)
+                val sampleBuffers = findConfigAttrib(egl, display, config, EGL10.EGL_SAMPLE_BUFFERS)
+                val samples = findConfigAttrib(egl, display, config, EGL10.EGL_SAMPLES)
+                val depth = findConfigAttrib(egl, display, config, EGL10.EGL_DEPTH_SIZE)
+                val stencil = findConfigAttrib(egl, display, config, EGL10.EGL_STENCIL_SIZE)
+                val score = red + green + blue + alpha + sampleBuffers + samples - depth - stencil
                 if (score > maxScore) {
-                    maxScore = score;
-                    configIndex = i;
+                    maxScore = score
+                    configIndex = i
                 }
             }
-
-            return configs[configIndex];
+            return requireNotNull(configs[configIndex]) { "No config chosen" }
         }
 
-        private int findConfigAttrib(EGL10 egl, EGLDisplay display,
-                                     EGLConfig config, int attribute) {
-            if (egl.eglGetConfigAttrib(display, config, attribute, mValue)) {
-                return mValue[0];
+        private fun findConfigAttrib(egl: EGL10, display: EGLDisplay, config: EGLConfig, attribute: Int): Int = if (egl.eglGetConfigAttrib(display, config, attribute, value)) value[0] else 0
+    }
+
+    private inner class ContextFactory : EGLContextFactory {
+        override fun createContext(egl: EGL10, display: EGLDisplay, config: EGLConfig): EGLContext {
+            val attributes = intArrayOf(EGL_CONTEXT_CLIENT_VERSION, eglContextClientVersion, EGL10.EGL_NONE)
+            return egl.eglCreateContext(
+                display,
+                config,
+                EGL10.EGL_NO_CONTEXT,
+                if (eglContextClientVersion != 0) attributes else null,
+            )
+        }
+
+        override fun destroyContext(egl: EGL10, display: EGLDisplay, context: EGLContext) {
+            if (!egl.eglDestroyContext(display, context)) {
+                Log.e("DefaultContextFactory", "display:$display context: $context")
+                throw RuntimeException("eglDestroyContex failed: ${GLUtils.getEGLErrorString(egl.eglGetError())}")
             }
-            return 0;
         }
     }
 
-    private class ContextFactory implements EGLContextFactory {
-        private static final int EGL_CONTEXT_CLIENT_VERSION = 0x3098;
-
-        @Override
-        public EGLContext createContext(EGL10 egl, EGLDisplay display, EGLConfig config) {
-            int[] attrib_list = {EGL_CONTEXT_CLIENT_VERSION, mEGLContextClientVersion,
-                    EGL10.EGL_NONE};
-
-            return egl.eglCreateContext(display, config, EGL10.EGL_NO_CONTEXT,
-                    mEGLContextClientVersion != 0 ? attrib_list : null);
-        }
-
-        @Override
-        public void destroyContext(EGL10 egl, EGLDisplay display, EGLContext context) {
-            if (!egl.eglDestroyContext(display, context)) {
-                Log.e("DefaultContextFactory", "display:" + display + " context: " + context);
-                throw new RuntimeException("eglDestroyContex failed: " + GLUtils.getEGLErrorString(egl.eglGetError()));
-            }
-        }
+    companion object {
+        private const val TAG = "GLRootView"
+        private const val DEBUG_FPS = false
+        private const val DEBUG_INVALIDATE = false
+        private const val DEBUG_DRAWING_STAT = false
+        private const val FLAG_INITIALIZED = 1
+        private const val FLAG_NEED_LAYOUT = 2
+        private const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
     }
 }

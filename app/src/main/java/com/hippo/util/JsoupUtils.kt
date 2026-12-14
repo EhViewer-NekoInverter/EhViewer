@@ -14,45 +14,18 @@
  * limitations under the License.
  */
 
-package com.hippo.util;
+package com.hippo.util
 
-import androidx.annotation.Nullable;
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
-import org.jsoup.select.Elements;
+object JsoupUtils {
+    @JvmStatic
+    fun getElementByClass(doc: Document, className: String): Element? = doc.getElementsByClass(className).firstOrNull()
 
-public final class JsoupUtils {
-    @Nullable
-    public static Element getElementByClass(Document doc, String className) {
-        Elements elements = doc.getElementsByClass(className);
-        if (!elements.isEmpty()) {
-            //noinspection SequencedCollectionMethodCanBeUsed
-            return elements.get(0);
-        } else {
-            return null;
-        }
-    }
+    @JvmStatic
+    fun getElementByClass(element: Element, className: String): Element? = element.getElementsByClass(className).firstOrNull()
 
-    @Nullable
-    public static Element getElementByClass(Element element, String className) {
-        Elements elements = element.getElementsByClass(className);
-        if (!elements.isEmpty()) {
-            //noinspection SequencedCollectionMethodCanBeUsed
-            return elements.get(0);
-        } else {
-            return null;
-        }
-    }
-
-    @Nullable
-    public static Element getElementByTag(Element element, String tagName) {
-        Elements elements = element.getElementsByTag(tagName);
-        if (!elements.isEmpty()) {
-            //noinspection SequencedCollectionMethodCanBeUsed
-            return elements.get(0);
-        } else {
-            return null;
-        }
-    }
+    @JvmStatic
+    fun getElementByTag(element: Element, tagName: String): Element? = element.getElementsByTag(tagName).firstOrNull()
 }

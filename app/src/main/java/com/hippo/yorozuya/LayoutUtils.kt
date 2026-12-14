@@ -14,53 +14,22 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya;
+package com.hippo.yorozuya
 
-import android.content.Context;
+import android.content.Context
 
-public final class LayoutUtils {
-    private LayoutUtils() {
-    }
+object LayoutUtils {
+    @JvmStatic
+    fun dp2pix(context: Context, dp: Float): Int = (dp * context.resources.displayMetrics.density + 0.5f).toInt()
 
-    /**
-     * dp conversion to pix
-     *
-     * @param context The context
-     * @param dp      The value you want to conversion
-     * @return value in pix
-     */
-    public static int dp2pix(Context context, float dp) {
-        return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
-    }
+    @JvmStatic
+    fun pix2dp(context: Context, pix: Int): Float = pix / context.resources.displayMetrics.density
 
-    /**
-     * pix conversion to dp
-     *
-     * @param context The context
-     * @param pix     The value you want to conversion
-     * @return value in dp
-     */
-    public static float pix2dp(Context context, int pix) {
-        return pix / context.getResources().getDisplayMetrics().density;
-    }
+    @Suppress("DEPRECATION")
+    @JvmStatic
+    fun sp2pix(context: Context, sp: Float): Int = (sp * context.resources.displayMetrics.scaledDensity + 0.5f).toInt()
 
-    /**
-     * sp conversion to pix
-     *
-     * @param sp The value you want to conversion
-     * @return value in pix
-     */
-    public static int sp2pix(Context context, float sp) {
-        return (int) (sp * context.getResources().getDisplayMetrics().scaledDensity + 0.5f);
-    }
-
-    /**
-     * pix conversion to sp
-     *
-     * @param pix The value you want to conversion
-     * @return value in sp
-     */
-    public static float pix2sp(Context context, float pix) {
-        return pix / context.getResources().getDisplayMetrics().scaledDensity;
-    }
+    @Suppress("DEPRECATION")
+    @JvmStatic
+    fun pix2sp(context: Context, pix: Float): Float = pix / context.resources.displayMetrics.scaledDensity
 }

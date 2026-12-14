@@ -14,38 +14,24 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.content.Context;
-import android.util.AttributeSet;
+import android.content.Context
+import android.util.AttributeSet
+import com.hippo.widget.LoadImageView
+import com.hippo.yorozuya.MathUtils
 
-import com.hippo.widget.LoadImageView;
-import com.hippo.yorozuya.MathUtils;
+open class TileThumb : LoadImageView {
+    constructor(context: Context) : super(context)
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
-public class TileThumb extends LoadImageView {
-    private static final float MIN_ASPECT = 0.33f;
-    private static final float MAX_ASPECT = 1.5f;
-    private static final float DEFAULT_ASPECT = 0.67f;
-
-    public TileThumb(Context context) {
-        super(context);
-    }
-
-    public TileThumb(Context context, AttributeSet attrs) {
-        super(context, attrs);
-    }
-
-    public TileThumb(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
-    public void setThumbSize(int thumbWidth, int thumbHeight) {
-        float aspect;
-        if (thumbWidth > 0 && thumbHeight > 0) {
-            aspect = MathUtils.clamp(thumbWidth / (float) thumbHeight, MIN_ASPECT, MAX_ASPECT);
+    open fun setThumbSize(thumbWidth: Int, thumbHeight: Int) {
+        val aspect = if (thumbWidth > 0 && thumbHeight > 0) {
+            MathUtils.clamp(thumbWidth.toFloat() / thumbHeight, 0.33f, 1.5f)
         } else {
-            aspect = DEFAULT_ASPECT;
+            0.67f
         }
-        setAspect(aspect);
+        this.aspect = aspect
     }
 }

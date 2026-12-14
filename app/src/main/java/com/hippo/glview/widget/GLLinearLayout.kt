@@ -14,228 +14,165 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.widget;
+package com.hippo.glview.widget
 
-import android.graphics.Rect;
+import androidx.annotation.IntDef
+import com.hippo.glview.view.GLView
+import com.hippo.glview.view.Gravity
+import kotlin.math.max
 
-import androidx.annotation.IntDef;
+open class GLLinearLayout : GLView() {
+    private val tempList = ArrayList<GLView>()
+    private var interval = 0
+    private var orientation = VERTICAL
 
-import com.hippo.glview.view.GLView;
-import com.hippo.glview.view.Gravity;
-
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.util.ArrayList;
-import java.util.List;
-
-public class GLLinearLayout extends GLView {
-    public static final int HORIZONTAL = 0;
-    public static final int VERTICAL = 1;
-    private final List<GLView> mTempList = new ArrayList<>();
-    private int mInterval = 0;
-    private int mOrientation = VERTICAL;
-
-    public void setInterval(int interval) {
-        if (mInterval != interval) {
-            mInterval = interval;
-            requestLayout();
+    open fun setInterval(interval: Int) {
+        if (this.interval != interval) {
+            this.interval = interval
+            requestLayout()
         }
     }
 
-    /**
-     * Should the layout be a column or a row.
-     *
-     * @param orientation Pass {@link #HORIZONTAL} or {@link #VERTICAL}. Default
-     *                    value is {@link #HORIZONTAL}.
-     */
-    public void setOrientation(@OrientationMode int orientation) {
-        if (mOrientation != orientation) {
-            mOrientation = orientation;
-            requestLayout();
+    open fun setOrientation(@OrientationMode orientation: Int) {
+        if (this.orientation != orientation) {
+            this.orientation = orientation
+            requestLayout()
         }
     }
 
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        int layoutWidthSpec = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec) - mPaddings.left - mPaddings.right,
-                MeasureSpec.getMode(widthSpec));
-        int layoutHeightSpec = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightSpec) - mPaddings.top - mPaddings.bottom,
-                MeasureSpec.getMode(heightSpec));
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val layoutWidthSpec = MeasureSpec.makeMeasureSpec(
+            MeasureSpec.getSize(widthSpec) - mPaddings.left - mPaddings.right,
+            MeasureSpec.getMode(widthSpec),
+        )
+        val layoutHeightSpec = MeasureSpec.makeMeasureSpec(
+            MeasureSpec.getSize(heightSpec) - mPaddings.top - mPaddings.bottom,
+            MeasureSpec.getMode(heightSpec),
+        )
 
-        if (mOrientation == HORIZONTAL && MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY) {
-            int width = MeasureSpec.getSize(layoutWidthSpec);
-            float sumWeight = 0.0f;
-
-            for (int i = 0, n = getComponentCount(); i < n; i++) {
-                final GLView component = getComponent(i);
-                if (component.getVisibility() == GONE) {
-                    continue;
-                }
-                final LayoutParams lp = (LayoutParams) component.getLayoutParams();
-
-                if (lp.weight > 0.0f) {
-                    sumWeight += lp.weight;
-                    mTempList.add(component);
+        if (orientation == HORIZONTAL && MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY) {
+            var width = MeasureSpec.getSize(layoutWidthSpec)
+            var sumWeight = 0f
+            for (i in 0 until getComponentCount()) {
+                val component = getComponent(i)
+                if (component.getVisibility() == GONE) continue
+                val lp = component.getLayoutParams() as LayoutParams
+                if (lp.weight > 0f) {
+                    sumWeight += lp.weight
+                    tempList.add(component)
                 } else {
-                    measureComponent(component, layoutWidthSpec, layoutHeightSpec);
-                    width -= component.getMeasuredWidth();
+                    measureComponent(component, layoutWidthSpec, layoutHeightSpec)
+                    width -= component.getMeasuredWidth()
                 }
             }
-
-            for (GLView component : mTempList) {
-                final LayoutParams lp = (LayoutParams) component.getLayoutParams();
-                final int componentWidthSpec = MeasureSpec.makeMeasureSpec(
-                        (int) (width * lp.weight / sumWeight), MeasureSpec.EXACTLY);
-                final int componentHeightSpec = getComponentSpec(layoutHeightSpec, lp.height);
-                component.measure(componentWidthSpec, componentHeightSpec);
+            for (component in tempList) {
+                val lp = component.getLayoutParams() as LayoutParams
+                val childWidthSpec = MeasureSpec.makeMeasureSpec((width * lp.weight / sumWeight).toInt(), MeasureSpec.EXACTLY)
+                val childHeightSpec = getComponentSpec(layoutHeightSpec, lp.height)
+                component.measure(childWidthSpec, childHeightSpec)
             }
-
-            mTempList.clear();
-        } else if (mOrientation == VERTICAL && MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) {
-            int height = MeasureSpec.getSize(layoutHeightSpec);
-            float sumWeight = 0.0f;
-
-            for (int i = 0, n = getComponentCount(); i < n; i++) {
-                final GLView component = getComponent(i);
-                if (component.getVisibility() == GONE) {
-                    continue;
-                }
-                final LayoutParams lp = (LayoutParams) component.getLayoutParams();
-
-                if (lp.weight > 0.0f) {
-                    sumWeight += lp.weight;
-                    mTempList.add(component);
+            tempList.clear()
+        } else if (orientation == VERTICAL && MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) {
+            var height = MeasureSpec.getSize(layoutHeightSpec)
+            var sumWeight = 0f
+            for (i in 0 until getComponentCount()) {
+                val component = getComponent(i)
+                if (component.getVisibility() == GONE) continue
+                val lp = component.getLayoutParams() as LayoutParams
+                if (lp.weight > 0f) {
+                    sumWeight += lp.weight
+                    tempList.add(component)
                 } else {
-                    measureComponent(component, layoutWidthSpec, layoutHeightSpec);
-                    height -= component.getMeasuredHeight();
+                    measureComponent(component, layoutWidthSpec, layoutHeightSpec)
+                    height -= component.getMeasuredHeight()
                 }
             }
-
-            for (GLView component : mTempList) {
-                final LayoutParams lp = (LayoutParams) component.getLayoutParams();
-                final int componentWidthSpec = getComponentSpec(layoutWidthSpec, lp.width);
-                final int componentHeightSpec = MeasureSpec.makeMeasureSpec(
-                        (int) (height * lp.weight / sumWeight), MeasureSpec.EXACTLY);
-                component.measure(componentWidthSpec, componentHeightSpec);
+            for (component in tempList) {
+                val lp = component.getLayoutParams() as LayoutParams
+                val childWidthSpec = getComponentSpec(layoutWidthSpec, lp.width)
+                val childHeightSpec = MeasureSpec.makeMeasureSpec((height * lp.weight / sumWeight).toInt(), MeasureSpec.EXACTLY)
+                component.measure(childWidthSpec, childHeightSpec)
             }
-
-            mTempList.clear();
+            tempList.clear()
         } else {
-            measureAllComponents(this, layoutWidthSpec, layoutHeightSpec);
+            measureAllComponents(this, layoutWidthSpec, layoutHeightSpec)
         }
 
-        int maxWidth = 0;
-        int maxHeight = 0;
-        for (int i = 0, n = getComponentCount(); i < n; i++) {
-            GLView component = getComponent(i);
-            if (component.getVisibility() == GONE) {
-                continue;
-            }
-
-            if (mOrientation == VERTICAL) {
-                maxWidth = Math.max(maxWidth, component.getMeasuredWidth());
-                if (i != 0) {
-                    maxHeight += mInterval;
-                }
-                maxHeight += component.getMeasuredHeight();
-            } else if (mOrientation == HORIZONTAL) {
-                maxHeight = Math.max(maxHeight, component.getMeasuredHeight());
-                if (i != 0) {
-                    maxWidth += mInterval;
-                }
-                maxWidth += component.getMeasuredWidth();
+        var maxWidth = 0
+        var maxHeight = 0
+        for (i in 0 until getComponentCount()) {
+            val component = getComponent(i)
+            if (component.getVisibility() == GONE) continue
+            if (orientation == VERTICAL) {
+                maxWidth = max(maxWidth, component.getMeasuredWidth())
+                if (i != 0) maxHeight += interval
+                maxHeight += component.getMeasuredHeight()
+            } else if (orientation == HORIZONTAL) {
+                maxHeight = max(maxHeight, component.getMeasuredHeight())
+                if (i != 0) maxWidth += interval
+                maxWidth += component.getMeasuredWidth()
             }
         }
-
-        Rect paddings = getPaddings();
-        maxWidth = maxWidth + paddings.left + paddings.right;
-        maxHeight = maxHeight + paddings.top + paddings.bottom;
-
-        setMeasuredSize(getDefaultSize(maxWidth, widthSpec), getDefaultSize(maxHeight, heightSpec));
+        val paddings = getPaddings()
+        maxWidth += paddings.left + paddings.right
+        maxHeight += paddings.top + paddings.bottom
+        setMeasuredSize(getDefaultSize(maxWidth, widthSpec), getDefaultSize(maxHeight, heightSpec))
     }
 
-    @Override
-    protected void onLayout(boolean changeSize, int left, int top, int right, int bottom) {
-        int width = getWidth();
-        int height = getHeight();
-        Rect paddings = getPaddings();
-        int componentLeft;
-        int componentTop;
-
-        if (mOrientation == VERTICAL) {
-            componentTop = paddings.top;
-
-            for (int i = 0, n = getComponentCount(); i < n; i++) {
-                GLView component = getComponent(i);
-                if (component.getVisibility() == GONE) {
-                    continue;
-                }
-                int measureWidth = component.getMeasuredWidth();
-                int measureHeight = component.getMeasuredHeight();
-
-                LayoutParams lp = (LayoutParams) component.getLayoutParams();
-                componentLeft = getDefaultBegin(width, measureWidth, paddings.left, paddings.right,
-                        Gravity.getPosition(lp.gravity, Gravity.HORIZONTAL));
-                component.layout(componentLeft, componentTop,
-                        componentLeft + measureWidth, componentTop + measureHeight);
-
-                componentTop += measureHeight + mInterval;
+    override fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val width = getWidth()
+        val height = getHeight()
+        val paddings = getPaddings()
+        if (orientation == VERTICAL) {
+            var componentTop = paddings.top
+            for (i in 0 until getComponentCount()) {
+                val component = getComponent(i)
+                if (component.getVisibility() == GONE) continue
+                val measureWidth = component.getMeasuredWidth()
+                val measureHeight = component.getMeasuredHeight()
+                val lp = component.getLayoutParams() as LayoutParams
+                val componentLeft = getDefaultBegin(width, measureWidth, paddings.left, paddings.right, Gravity.getPosition(lp.gravity, Gravity.HORIZONTAL))
+                component.layout(componentLeft, componentTop, componentLeft + measureWidth, componentTop + measureHeight)
+                componentTop += measureHeight + interval
             }
-        } else if (mOrientation == HORIZONTAL) {
-            componentLeft = paddings.left;
-
-            for (int i = 0, n = getComponentCount(); i < n; i++) {
-                GLView component = getComponent(i);
-                if (component.getVisibility() == GONE) {
-                    continue;
-                }
-                int measureWidth = component.getMeasuredWidth();
-                int measureHeight = component.getMeasuredHeight();
-
-                LayoutParams lp = (LayoutParams) component.getLayoutParams();
-                componentTop = getDefaultBegin(height, measureHeight, paddings.top, paddings.bottom,
-                        Gravity.getPosition(lp.gravity, Gravity.VERTICAL));
-                component.layout(componentLeft, componentTop,
-                        componentLeft + measureWidth, componentTop + measureHeight);
-
-                componentLeft += measureWidth + mInterval;
+        } else if (orientation == HORIZONTAL) {
+            var componentLeft = paddings.left
+            for (i in 0 until getComponentCount()) {
+                val component = getComponent(i)
+                if (component.getVisibility() == GONE) continue
+                val measureWidth = component.getMeasuredWidth()
+                val measureHeight = component.getMeasuredHeight()
+                val lp = component.getLayoutParams() as LayoutParams
+                val componentTop = getDefaultBegin(height, measureHeight, paddings.top, paddings.bottom, Gravity.getPosition(lp.gravity, Gravity.VERTICAL))
+                component.layout(componentLeft, componentTop, componentLeft + measureWidth, componentTop + measureHeight)
+                componentLeft += measureWidth + interval
             }
         }
     }
 
-    @Override
-    protected boolean checkLayoutParams(GLView.LayoutParams p) {
-        return p instanceof LayoutParams;
-    }
+    override fun checkLayoutParams(p: GLView.LayoutParams?): Boolean = p is LayoutParams
 
-    @Override
-    protected GLView.LayoutParams generateDefaultLayoutParams() {
-        return new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-    }
+    override fun generateDefaultLayoutParams(): GLView.LayoutParams = LayoutParams(GLView.LayoutParams.WRAP_CONTENT, GLView.LayoutParams.WRAP_CONTENT)
 
-    @Override
-    protected GLView.LayoutParams generateLayoutParams(GLView.LayoutParams p) {
-        return p == null ? generateDefaultLayoutParams() : new LayoutParams(p);
-    }
+    override fun generateLayoutParams(p: GLView.LayoutParams?): GLView.LayoutParams = if (p == null) generateDefaultLayoutParams() else LayoutParams(p)
 
-    @IntDef({HORIZONTAL, VERTICAL})
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface OrientationMode {
-    }
+    @IntDef(HORIZONTAL, VERTICAL)
+    @Retention(AnnotationRetention.SOURCE)
+    annotation class OrientationMode
 
-    public static class LayoutParams extends GravityLayoutParams {
-        public float weight = 0.0f;
+    open class LayoutParams : GravityLayoutParams {
+        @JvmField
+        var weight = 0f
 
-        public LayoutParams(GLView.LayoutParams source) {
-            super(source);
-
-            if (source instanceof LayoutParams) {
-                weight = ((LayoutParams) source).weight;
-            }
+        constructor(source: GLView.LayoutParams) : super(source) {
+            if (source is LayoutParams) weight = source.weight
         }
 
-        public LayoutParams(int width, int height) {
-            super(width, height);
-        }
+        constructor(width: Int, height: Int) : super(width, height)
+    }
+
+    companion object {
+        const val HORIZONTAL = 0
+        const val VERTICAL = 1
     }
 }

@@ -14,1302 +14,741 @@
  * limitations under the License.
  */
 
-package com.hippo.glview.view;
+package com.hippo.glview.view
 
-import android.graphics.Color;
-import android.graphics.Rect;
-import android.os.Parcelable;
-import android.os.SystemClock;
-import android.util.Log;
-import android.util.SparseArray;
-import android.view.MotionEvent;
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.Parcelable
+import android.os.SystemClock
+import android.util.Log
+import android.util.SparseArray
+import android.view.MotionEvent
+import androidx.annotation.IntDef
+import com.hippo.glview.anim.CanvasAnimation
+import com.hippo.glview.glrenderer.GLCanvas
+import com.hippo.glview.glrenderer.GLPaint
+import com.hippo.yorozuya.AssertUtils
 
-import androidx.annotation.IntDef;
+open class GLView : TouchOwner {
+    @JvmField
+    protected val mBounds = Rect()
 
-import com.hippo.glview.anim.CanvasAnimation;
-import com.hippo.glview.glrenderer.GLCanvas;
-import com.hippo.glview.glrenderer.GLPaint;
-import com.hippo.yorozuya.AssertUtils;
+    @JvmField
+    protected val mPaddings = Rect()
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.util.ArrayList;
+    @JvmField
+    protected var mParent: GLView? = null
 
-// GLView is a UI component. It can render to a GLCanvas and accept touch
-// events. A GLView may have zero or more child GLView and they form a tree
-// structure. The rendering and event handling will pass through the tree
-// structure.
-//
-// A GLView tree should be attached to a GLRoot before event dispatching and
-// rendering happens. GLView asks GLRoot to re-render or re-layout the
-// GLView hierarchy using requestRender() and requestLayoutContentPane().
-//
-// The render() method is called in a separate thread. Before calling
-// dispatchTouchEvent() and layout(), GLRoot acquires a lock to avoid the
-// rendering thread running at the same time. If there are other entry points
-// from main thread (like a Handler) in your GLView, you need to call
-// lockRendering() if the rendering thread should not run at the same time.
-//
-public class GLView implements TouchOwner {
-    public static final int VISIBLE = 0b00000000;
-    public static final int INVISIBLE = 0b00000001;
-    public static final int GONE = 0b00000010;
-    public static final int VISIBILITY_INVALID = 0b00000011;
-    /**
-     * Used to mark a GlView that has no ID.
-     */
-    public static final int NO_ID = -1;
-    protected final static GLPaint mDrawBoundsPaint;
-    private static final String TAG = "GLView";
-    private static final boolean DEBUG_DRAW_BOUNDS = false;
-    private static final int FLAG_INVISIBLE = 0b00000011;
-    private static final int FLAG_SET_MEASURED_SIZE = 0b00000100;
-    private static final int FLAG_LAYOUT_REQUESTED = 0b00001000;
+    @JvmField
+    protected var mMeasuredWidth = 0
 
-    static {
-        mDrawBoundsPaint = new GLPaint();
-        mDrawBoundsPaint.setColor(Color.RED);
-        mDrawBoundsPaint.setLineWidth(2);
-    }
+    @JvmField
+    protected var mMeasuredHeight = 0
 
-    /**
-     * Position in parent, just like left, top, right, bottom in {@link android.view.View}
-     */
-    protected final Rect mBounds = new Rect();
-    protected final Rect mPaddings = new Rect();
-    /**
-     * Position in root
-     */
-    private final int[] mPositionInRoot = new int[2];
-    private final Rect mTempRect = new Rect();
-    protected GLView mParent;
-    protected int mMeasuredWidth = 0;
-    protected int mMeasuredHeight = 0;
-    protected int mScrollY = 0;
-    protected int mScrollX = 0;
-    private GLRoot mRoot;
-    private ArrayList<GLView> mComponents;
-    private GLView mMotionTarget;
-    private CanvasAnimation mAnimation;
-    private int mViewFlags = 0;
-    private int mLastWidthSpec = -1;
-    private int mLastHeightSpec = -1;
-    /**
-     * The GlView's identifier.
-     *
-     * @see #setId(int)
-     * @see #getId()
-     */
-    private int mID = NO_ID;
-    /**
-     * The minimum height of the view. We'll try our best to have the height
-     * of this view to at least this amount.
-     */
-    private int mMinHeight;
-    /**
-     * The minimum width of the view. We'll try our best to have the width
-     * of this view to at least this amount.
-     */
-    private int mMinWidth;
-    private LayoutParams mLayoutParams;
-    private int mBackgroundColor = Color.TRANSPARENT;
-    private TouchHelper mTouchHelper;
-    private float mHotspotX;
-    private float mHotspotY;
-    private boolean mPressed;
-    private OnClickListener mOnClickListener;
-    private OnLongClickListener mOnLongClickListener;
+    @JvmField
+    protected var mScrollY = 0
 
-    /**
-     * Utility to return a default begin. Uses the supplied number as left or top.
-     *
-     * @param size          the parent size
-     * @param specSize      the child size
-     * @param paddingBeign  the padding begin
-     * @param paddingFinish the padding finish
-     * @param position      the {@link Gravity#POSITION_BEGIN} or {@link Gravity#POSITION_CENTER} or
-     *                      {@link Gravity#POSITION_FINISH}
-     * @return the begin size
-     */
-    public static int getDefaultBegin(int size, int specSize, int paddingBeign, int paddingFinish,
-                                      @Gravity.PositionMode int position) {
-        if (position == Gravity.POSITION_FINISH) {
-            return size - paddingFinish - specSize;
-        } else if (position == Gravity.POSITION_CENTER) {
-            return ((size - paddingBeign - paddingFinish) / 2) - (specSize / 2) + paddingBeign;
-        } else {
-            return paddingBeign;
+    @JvmField
+    protected var mScrollX = 0
+
+    private val positionInRoot = IntArray(2)
+    private val tempRect = Rect()
+    private var root: GLRoot? = null
+    private var components: ArrayList<GLView>? = null
+    private var motionTarget: GLView? = null
+    private var animation: CanvasAnimation? = null
+    private var viewFlags = 0
+    private var lastWidthSpec = -1
+    private var lastHeightSpec = -1
+    private var id = NO_ID
+    private var minHeight = 0
+    private var minWidth = 0
+    private var layoutParams: LayoutParams? = null
+    private var backgroundColor = Color.TRANSPARENT
+    private var touchHelper: TouchHelper? = null
+    private var hotspotX = 0f
+    private var hotspotY = 0f
+    private var pressed = false
+    private var onClickListener: OnClickListener? = null
+    private var onLongClickListener: OnLongClickListener? = null
+
+    open fun startAnimation(animation: CanvasAnimation?, atOnce: Boolean) {
+        val root = getGLRoot() ?: throw IllegalStateException()
+        this.animation = animation
+        if (animation != null) {
+            animation.start()
+            if (atOnce) animation.setStartTime(AnimationTime.get()) else root.registerLaunchedAnimation(animation)
         }
+        invalidate()
     }
 
-    /**
-     * Utility to return a default size. Uses the supplied size if the
-     * MeasureSpec imposed no constraints. Will get larger if allowed
-     * by the MeasureSpec.
-     * <p>
-     * It works differently from {@link android.view.View#getDefaultSize(int, int)}.
-     * For {@link MeasureSpec#AT_MOST}, size is suggestion size
-     * if it is small then spec size or it is not zero,
-     * otherwise spec size.
-     *
-     * @param size        Default size for this view
-     * @param measureSpec Constraints imposed by the parent
-     * @return The size this view should be.
-     */
-    public static int getDefaultSize(int size, int measureSpec) {
-        int result = size;
-        int specMode = MeasureSpec.getMode(measureSpec);
-        int specSize = MeasureSpec.getSize(measureSpec);
-
-        switch (specMode) {
-            case MeasureSpec.UNSPECIFIED:
-                break;
-            case MeasureSpec.EXACTLY:
-                result = specSize;
-                break;
-            case MeasureSpec.AT_MOST:
-                return size == 0 ? specSize : Math.min(size, specSize);
-        }
-        return result;
-    }
-
-    /**
-     * Utility to return a max size. Uses the supplied size if the
-     * MeasureSpec imposed no constraints. Will get larger if allowed
-     * by the MeasureSpec.
-     * <p>
-     * It works the same as {@link android.view.View#getDefaultSize(int, int)}.
-     *
-     * @param size        Default size for this view
-     * @param measureSpec Constraints imposed by the parent
-     * @return The size this view should be.
-     */
-    public static int getMaxSize(int size, int measureSpec) {
-        int result = size;
-        int specMode = MeasureSpec.getMode(measureSpec);
-        int specSize = MeasureSpec.getSize(measureSpec);
-
-        result = switch (specMode) {
-            case MeasureSpec.UNSPECIFIED -> size;
-            case MeasureSpec.EXACTLY, MeasureSpec.AT_MOST -> specSize;
-            default -> result;
-        };
-        return result;
-    }
-
-    public static int getComponentSpec(int spec, int childSize) {
-        int specMode = MeasureSpec.getMode(spec);
-        int specSize = MeasureSpec.getSize(spec);
-
-        int size = Math.max(0, specSize);
-
-        int resultSize = 0;
-        int resultMode = 0;
-
-        switch (specMode) {
-            // Parent has imposed an exact size on us
-            case MeasureSpec.EXACTLY:
-                if (childSize >= 0) {
-                    resultSize = childSize;
-                    resultMode = MeasureSpec.EXACTLY;
-                } else if (childSize == LayoutParams.MATCH_PARENT) {
-                    // Child wants to be our size. So be it.
-                    resultSize = size;
-                    resultMode = MeasureSpec.EXACTLY;
-                } else if (childSize == LayoutParams.WRAP_CONTENT) {
-                    // Child wants to determine its own size. It can't be
-                    // bigger than us.
-                    resultSize = size;
-                    resultMode = MeasureSpec.AT_MOST;
-                }
-                break;
-
-            // Parent has imposed a maximum size on us
-            case MeasureSpec.AT_MOST:
-                if (childSize >= 0) {
-                    // Child wants a specific size... so be it
-                    resultSize = childSize;
-                    resultMode = MeasureSpec.EXACTLY;
-                } else if (childSize == LayoutParams.MATCH_PARENT) {
-                    // Child wants to be our size, but our size is not fixed.
-                    // Constrain child to not be bigger than us.
-                    resultSize = size;
-                    resultMode = MeasureSpec.AT_MOST;
-                } else if (childSize == LayoutParams.WRAP_CONTENT) {
-                    // Child wants to determine its own size. It can't be
-                    // bigger than us.
-                    resultSize = size;
-                    resultMode = MeasureSpec.AT_MOST;
-                }
-                break;
-
-            // Parent asked to see how big we want to be
-            case MeasureSpec.UNSPECIFIED:
-                if (childSize >= 0) {
-                    // Child wants a specific size... let him have it
-                    resultSize = childSize;
-                    resultMode = MeasureSpec.EXACTLY;
-                }
-                break;
-        }
-        return MeasureSpec.makeMeasureSpec(resultSize, resultMode);
-    }
-
-    public static void measureComponent(GLView component, int widthSpec, int heightSpec) {
-        final LayoutParams lp = component.getLayoutParams();
-        final int componentWidthSpec = getComponentSpec(widthSpec, lp.width);
-        final int componentHeightSpec = getComponentSpec(heightSpec, lp.height);
-        component.measure(componentWidthSpec, componentHeightSpec);
-    }
-
-    public static void measureAllComponents(GLView parent, int widthSpec, int heightSpec) {
-        for (int i = 0, n = parent.getComponentCount(); i < n; i++) {
-            GLView component = parent.getComponent(i);
-            if (component.getVisibility() == GONE) {
-                continue;
-            }
-            measureComponent(component, widthSpec, heightSpec);
-        }
-    }
-
-    public void startAnimation(CanvasAnimation animation, boolean atOnce) {
-        GLRoot root = getGLRoot();
-        if (root == null) throw new IllegalStateException();
-        mAnimation = animation;
-        if (mAnimation != null) {
-            mAnimation.start();
-            if (atOnce) {
-                mAnimation.setStartTime(AnimationTime.get());
-            } else {
-                root.registerLaunchedAnimation(mAnimation);
-            }
-        }
-        invalidate();
-    }
-
-    /**
-     * Returns the visibility status for this view.
-     *
-     * @return One of {@link #VISIBLE}, {@link #INVISIBLE}, or {@link #GONE}.
-     */
     @Visibility
-    @SuppressWarnings("WrongConstant")
-    public int getVisibility() {
-        int visibility = mViewFlags & FLAG_INVISIBLE;
-
+    open fun getVisibility(): Int {
+        var visibility = viewFlags and FLAG_INVISIBLE
         if (visibility == VISIBILITY_INVALID) {
-            visibility = VISIBLE;
-            mViewFlags &= ~FLAG_INVISIBLE;
-            mViewFlags |= visibility;
+            visibility = VISIBLE
+            viewFlags = (viewFlags and FLAG_INVISIBLE.inv()) or visibility
         }
-
-        return visibility;
+        return visibility
     }
 
-    /**
-     * Set the enabled state of this view.
-     *
-     * @param visibility One of {@link #VISIBLE}, {@link #INVISIBLE}, or {@link #GONE}.
-     */
-    public void setVisibility(@Visibility int visibility) {
-        @Visibility
-        int oldVisibility = getVisibility();
-        if (visibility == oldVisibility) {
-            return;
-        }
-
-        mViewFlags &= ~FLAG_INVISIBLE;
-        mViewFlags |= visibility;
-
-        onVisibilityChanged(this, visibility);
-
-        if (oldVisibility == GLView.GONE || visibility == GLView.GONE) {
-            requestLayout();
-        } else {
-            invalidate();
-        }
+    open fun setVisibility(@Visibility visibility: Int) {
+        val oldVisibility = getVisibility()
+        if (visibility == oldVisibility) return
+        viewFlags = (viewFlags and FLAG_INVISIBLE.inv()) or visibility
+        onVisibilityChanged(this, visibility)
+        if (oldVisibility == GONE || visibility == GONE) requestLayout() else invalidate()
     }
 
-    // This should only be called on the content pane (the topmost GLView).
-    void attachToRoot(GLRoot root) {
-        AssertUtils.assertTrue(mParent == null && mRoot == null);
-        onAttachToRoot(root);
+    internal fun attachToRoot(root: GLRoot) {
+        AssertUtils.assertTrue(mParent == null && this.root == null)
+        onAttachToRoot(root)
     }
 
-    // This should only be called on the content pane (the topmost GLView).
-    void detachFromRoot() {
-        AssertUtils.assertTrue(mParent == null && mRoot != null);
-        onDetachFromRoot();
+    internal fun detachFromRoot() {
+        AssertUtils.assertTrue(mParent == null && root != null)
+        onDetachFromRoot()
     }
 
-    // This should only be called on the content pane (the topmost GLView).
-    void pause() {
-        onPause();
-    }
+    internal fun pause() = onPause()
 
-    // This should only be called on the content pane (the topmost GLView).
-    void resume() {
-        onResume();
-    }
+    internal fun resume() = onResume()
 
-    public boolean isAttachedToRoot() {
-        return mRoot != null;
-    }
+    open fun isAttachedToRoot(): Boolean = root != null
 
-    // Returns the number of children of the GLView.
-    public int getComponentCount() {
-        return mComponents == null ? 0 : mComponents.size();
-    }
+    open fun getComponentCount(): Int = components?.size ?: 0
 
-    // Returns the children for the given index.
-    public GLView getComponent(int index) {
-        if (mComponents == null) {
-            throw new ArrayIndexOutOfBoundsException(index);
-        }
-        return mComponents.get(index);
-    }
+    open fun getComponent(index: Int): GLView = (components ?: throw ArrayIndexOutOfBoundsException(index))[index]
 
-    // Adds a child to this GLView.
-    public void addComponent(GLView component) {
-        addComponent(component, -1, null);
-    }
+    open fun addComponent(component: GLView?) = addComponent(component, -1, null)
 
-    public void addComponent(GLView component, int index) {
-        addComponent(component, index, null);
-    }
+    open fun addComponent(component: GLView?, index: Int) = addComponent(component, index, null)
 
-    public void addComponent(GLView component, LayoutParams params) {
-        addComponent(component, -1, params);
-    }
+    open fun addComponent(component: GLView?, params: LayoutParams?) = addComponent(component, -1, params)
 
-    public void addComponent(GLView component, int index, LayoutParams params) {
-        // Make component is not null
-        if (component == null) {
-            throw new IllegalArgumentException("Cannot add a null child view to a ViewGroup");
-        }
-        // Make sure the component doesn't have a parent currently.
-        if (component.mParent != null) {
-            throw new IllegalStateException(
-                    "Component " + this + " being added, but it already has a parent");
-        }
-
-        // Ensure index is valid
-        if (index < 0) {
-            index = getComponentCount();
-        }
-
-        // Ensure params is valid
-        if (params == null) {
-            params = generateDefaultLayoutParams();
+    open fun addComponent(component: GLView?, index: Int, params: LayoutParams?) {
+        requireNotNull(component) { "Cannot add a null child view to a ViewGroup" }
+        check(component.mParent == null) { "Component $this being added, but it already has a parent" }
+        val insertIndex = if (index < 0) getComponentCount() else index
+        val actualParams = if (params == null) {
+            generateDefaultLayoutParams()
         } else if (!checkLayoutParams(params)) {
-            params = generateLayoutParams(params);
-        }
-
-        // Build parent-child links
-        if (mComponents == null) {
-            mComponents = new ArrayList<>();
-        }
-
-        mComponents.add(index, component);
-        component.mParent = this;
-        component.setLayoutParams(params);
-
-        // If this is added after we have a root, tell the component.
-        if (mRoot != null) {
-            component.onAttachToRoot(mRoot);
-        }
-    }
-
-    // Removes a child from this GLView.
-    public void removeComponent(GLView component) {
-        if (mComponents == null) return;
-        if (mComponents.remove(component)) {
-            removeOneComponent(component);
-        }
-    }
-
-    public boolean removeComponentAt(int index) {
-        if (mComponents == null) {
-            return false;
-        }
-        if (index >= 0 && index < getComponentCount()) {
-            GLView component = mComponents.remove(index);
-            removeOneComponent(component);
-            return true;
+            generateLayoutParams(params)
         } else {
-            return false;
+            params
         }
+        val children = components ?: ArrayList<GLView>().also { components = it }
+        children.add(insertIndex, component)
+        component.mParent = this
+        component.setLayoutParams(actualParams)
+        root?.let { component.onAttachToRoot(it) }
     }
 
-    // Removes all children of this GLView.
-    public void removeAllComponents() {
-        for (int i = 0, n = mComponents.size(); i < n; ++i) {
-            removeOneComponent(mComponents.get(i));
+    open fun removeComponent(component: GLView?) {
+        if (components?.remove(component) == true) removeOneComponent(component!!)
+    }
+
+    open fun removeComponentAt(index: Int): Boolean {
+        val children = components ?: return false
+        if (index < 0 || index >= getComponentCount()) return false
+        removeOneComponent(children.removeAt(index))
+        return true
+    }
+
+    open fun removeAllComponents() {
+        val children = components!!
+        for (i in 0 until children.size) removeOneComponent(children[i])
+        children.clear()
+    }
+
+    private fun removeOneComponent(component: GLView) {
+        if (motionTarget === component) {
+            val now = SystemClock.uptimeMillis()
+            val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            dispatchTouchEvent(cancel)
+            cancel.recycle()
         }
-        mComponents.clear();
+        component.onDetachFromRoot()
+        component.mParent = null
     }
 
-    private void removeOneComponent(GLView component) {
-        if (mMotionTarget == component) {
-            long now = SystemClock.uptimeMillis();
-            MotionEvent cancelEvent = MotionEvent.obtain(
-                    now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
-            dispatchTouchEvent(cancelEvent);
-            cancelEvent.recycle();
-        }
-        component.onDetachFromRoot();
-        component.mParent = null;
+    open fun getId(): Int = id
+
+    open fun setId(id: Int) {
+        this.id = id
     }
 
-    /**
-     * Returns this GlView's identifier.
-     *
-     * @return a positive integer used to identify the view or {@link #NO_ID}
-     * if the view has no ID
-     */
-    public int getId() {
-        return mID;
+    open fun bounds(): Rect = mBounds
+
+    override fun setHotspot(x: Float, y: Float) {
+        hotspotX = x
+        hotspotY = y
     }
 
-    /**
-     * Sets the identifier for this GlView. The identifier does not have to be
-     * unique in this GlView's hierarchy. The identifier should be a positive
-     * number.
-     *
-     * @param id a number used to identify the view
-     */
-    public void setId(int id) {
-        mID = id;
+    open fun getHotspotX(): Float = hotspotX
+
+    open fun getHotspotY(): Float = hotspotY
+
+    override fun isEnabled(): Boolean = true
+
+    override fun isPressed(): Boolean = pressed
+
+    override fun setPressed(pressed: Boolean) {
+        this.pressed = pressed
     }
 
-    public Rect bounds() {
-        return mBounds;
+    override fun isClickable(): Boolean = onClickListener != null
+
+    override fun isLongClickable(): Boolean = onLongClickListener != null
+
+    override fun performClick() {
+        onClickListener?.onClick(this)
     }
 
-    @Override
-    public void setHotspot(float x, float y) {
-        mHotspotX = x;
-        mHotspotY = y;
+    override fun performLongClick(): Boolean = onLongClickListener?.onLongClick(this) ?: false
+
+    open fun setOnClickListener(listener: OnClickListener?) {
+        onClickListener = listener
     }
 
-    public float getHotspotX() {
-        return mHotspotX;
+    open fun setOnLongClickListener(listener: OnLongClickListener?) {
+        onLongClickListener = listener
     }
 
-    public float getHotspotY() {
-        return mHotspotY;
-    }
+    override fun getWidth(): Int = mBounds.right - mBounds.left
 
-    @Override
-    public boolean isEnabled() {
-        return true; // TODO
-    }
+    override fun getHeight(): Int = mBounds.bottom - mBounds.top
 
-    @Override
-    public boolean isPressed() {
-        return mPressed;
-    }
-
-    @Override
-    public void setPressed(boolean pressed) {
-        mPressed = pressed;
-    }
-
-    @Override
-    public boolean isClickable() {
-        return mOnClickListener != null;
-    }
-
-    @Override
-    public boolean isLongClickable() {
-        return mOnLongClickListener != null;
-    }
-
-    @Override
-    public void performClick() {
-        if (mOnClickListener != null) {
-            mOnClickListener.onClick(this);
-        } else {
-        }
-    }
-
-    @Override
-    public boolean performLongClick() {
-        if (mOnLongClickListener != null) {
-            return mOnLongClickListener.onLongClick(this);
-        } else {
-            return false;
-        }
-    }
-
-    public void setOnClickListener(OnClickListener listener) {
-        mOnClickListener = listener;
-    }
-
-    public void setOnLongClickListener(OnLongClickListener listener) {
-        mOnLongClickListener = listener;
-    }
-
-    @Override
-    public int getWidth() {
-        return mBounds.right - mBounds.left;
-    }
-
-    @Override
-    public int getHeight() {
-        return mBounds.bottom - mBounds.top;
-    }
-
-    /**
-     * Offset this GLView's vertical location by the specified number of pixels.
-     *
-     * @param offset the number of pixels to offset the view by
-     */
-    public void offsetTopAndBottom(int offset) {
+    open fun offsetTopAndBottom(offset: Int) {
         if (offset != 0) {
-            mBounds.offset(0, offset);
-            dispatchNotifyPositionInRoot();
-            invalidate();
+            mBounds.offset(0, offset)
+            dispatchNotifyPositionInRoot()
+            invalidate()
         }
     }
 
-    /**
-     * Offset this GLView's horizontal location by the specified amount of pixels.
-     *
-     * @param offset the number of pixels to offset the view by
-     */
-    public void offsetLeftAndRight(int offset) {
+    open fun offsetLeftAndRight(offset: Int) {
         if (offset != 0) {
-            mBounds.offset(offset, 0);
-            dispatchNotifyPositionInRoot();
-            invalidate();
+            mBounds.offset(offset, 0)
+            dispatchNotifyPositionInRoot()
+            invalidate()
         }
     }
 
-    public GLRoot getGLRoot() {
-        return mRoot;
+    open fun getGLRoot(): GLRoot? = root
+
+    open fun invalidate() {
+        getGLRoot()?.requestRender()
     }
 
-    // Request re-rendering of the view hierarchy.
-    // This is used for animation or when the contents changed.
-    public void invalidate() {
-        GLRoot root = getGLRoot();
-        if (root != null) root.requestRender();
+    open fun requestLayout() {
+        viewFlags = viewFlags or FLAG_LAYOUT_REQUESTED
+        lastWidthSpec = -1
+        lastHeightSpec = -1
+        val parent = mParent
+        if (parent != null) parent.requestLayout() else getGLRoot()?.requestLayoutContentPane()
     }
 
-    // Request re-layout of the view hierarchy.
-    public void requestLayout() {
-        mViewFlags |= FLAG_LAYOUT_REQUESTED;
-        mLastWidthSpec = -1;
-        mLastHeightSpec = -1;
-        if (mParent != null) {
-            mParent.requestLayout();
-        } else {
-            // Is this a content pane ?
-            GLRoot root = getGLRoot();
-            if (root != null) root.requestLayoutContentPane();
+    open fun render(canvas: GLCanvas) {
+        if (Color.alpha(backgroundColor) != 0) {
+            canvas.fillRect(0f, 0f, getWidth().toFloat(), getHeight().toFloat(), backgroundColor)
         }
-    }
-
-    public void render(GLCanvas canvas) {
-        // render background color
-        if (Color.alpha(mBackgroundColor) != 0) {
-            canvas.fillRect(0, 0, getWidth(), getHeight(), mBackgroundColor);
-        }
-
-        // render content
-        onRender(canvas);
-
-        // render child
-        canvas.save();
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            renderChild(canvas, getComponent(i));
-        }
-        canvas.restore();
-
-        // render bounds
+        onRender(canvas)
+        canvas.save()
+        for (i in 0 until getComponentCount()) renderChild(canvas, getComponent(i))
+        canvas.restore()
         if (DEBUG_DRAW_BOUNDS) {
-            canvas.drawRect(0, 0, getWidth(), getHeight(), mDrawBoundsPaint);
+            canvas.drawRect(0f, 0f, getWidth().toFloat(), getHeight().toFloat(), mDrawBoundsPaint)
         }
     }
 
-    public void onRender(GLCanvas canvas) {
+    open fun onRender(canvas: GLCanvas) {}
+
+    open fun setBackgroundColor(color: Int) {
+        backgroundColor = color
     }
 
-    public void setBackgroundColor(int color) {
-        mBackgroundColor = color;
-    }
-
-    protected void renderChild(GLCanvas canvas, GLView component) {
-        if (component.getVisibility() != GLView.VISIBLE) {
-            return;
-        }
-
-        getValidRect(mTempRect);
-        if (mTempRect.isEmpty()) {
-            return;
-        }
-
-        int xOffset = component.mBounds.left - mScrollX;
-        int yOffset = component.mBounds.top - mScrollY;
-
-        canvas.translate(xOffset, yOffset);
-
-        CanvasAnimation anim = component.mAnimation;
+    protected open fun renderChild(canvas: GLCanvas, component: GLView) {
+        if (component.getVisibility() != VISIBLE) return
+        getValidRect(tempRect)
+        if (tempRect.isEmpty) return
+        val xOffset = component.mBounds.left - mScrollX
+        val yOffset = component.mBounds.top - mScrollY
+        canvas.translate(xOffset.toFloat(), yOffset.toFloat())
+        val anim = component.animation
         if (anim != null) {
-            canvas.save(anim.getCanvasSaveFlags());
-            if (anim.calculate(AnimationTime.get())) {
-                invalidate();
-            } else {
-                component.mAnimation = null;
-            }
-            anim.apply(canvas);
+            canvas.save(anim.getCanvasSaveFlags())
+            if (anim.calculate(AnimationTime.get())) invalidate() else component.animation = null
+            anim.apply(canvas)
         }
-        component.render(canvas);
-        if (anim != null) canvas.restore();
-        canvas.translate(-xOffset, -yOffset);
+        component.render(canvas)
+        if (anim != null) canvas.restore()
+        canvas.translate((-xOffset).toFloat(), (-yOffset).toFloat())
     }
 
-    protected boolean onTouch(MotionEvent event) {
-        if (mTouchHelper == null) {
-            mTouchHelper = new TouchHelper(this);
-        }
-        return mTouchHelper.onTouch(event);
+    protected open fun onTouch(event: MotionEvent): Boolean {
+        val helper = touchHelper ?: TouchHelper(this).also { touchHelper = it }
+        return helper.onTouch(event)
     }
 
-    protected boolean dispatchTouchEvent(MotionEvent event,
-                                         int x, int y, GLView component, boolean checkBounds) {
-        Rect rect = component.mBounds;
-        int left = rect.left;
-        int top = rect.top;
+    protected open fun dispatchTouchEvent(
+        event: MotionEvent,
+        x: Int,
+        y: Int,
+        component: GLView,
+        checkBounds: Boolean,
+    ): Boolean {
+        val rect = component.mBounds
+        val left = rect.left
+        val top = rect.top
         if (!checkBounds || rect.contains(x, y)) {
-            event.offsetLocation(-left, -top);
+            event.offsetLocation((-left).toFloat(), (-top).toFloat())
             if (component.dispatchTouchEvent(event)) {
-                event.offsetLocation(left, top);
-                return true;
+                event.offsetLocation(left.toFloat(), top.toFloat())
+                return true
             }
-            event.offsetLocation(left, top);
+            event.offsetLocation(left.toFloat(), top.toFloat())
         }
-        return false;
+        return false
     }
 
-    protected boolean dispatchTouchEvent(MotionEvent event) {
-        int x = (int) event.getX();
-        int y = (int) event.getY();
-        int action = event.getAction();
-        if (mMotionTarget != null) {
+    protected open fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val x = event.x.toInt()
+        val y = event.y.toInt()
+        val action = event.action
+        val target = motionTarget
+        if (target != null) {
             if (action == MotionEvent.ACTION_DOWN) {
-                MotionEvent cancel = MotionEvent.obtain(event);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                dispatchTouchEvent(cancel, x, y, mMotionTarget, false);
-                mMotionTarget = null;
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                dispatchTouchEvent(cancel, x, y, target, false)
+                motionTarget = null
             } else {
-                dispatchTouchEvent(event, x, y, mMotionTarget, false);
-                if (action == MotionEvent.ACTION_CANCEL
-                        || action == MotionEvent.ACTION_UP) {
-                    mMotionTarget = null;
-                }
-                return true;
+                dispatchTouchEvent(event, x, y, target, false)
+                if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) motionTarget = null
+                return true
             }
         }
         if (action == MotionEvent.ACTION_DOWN) {
-            // in the reverse rendering order
-            for (int i = getComponentCount() - 1; i >= 0; --i) {
-                GLView component = getComponent(i);
-                if (component.getVisibility() != GLView.VISIBLE) continue;
+            for (i in getComponentCount() - 1 downTo 0) {
+                val component = getComponent(i)
+                if (component.getVisibility() != VISIBLE) continue
                 if (dispatchTouchEvent(event, x, y, component, true)) {
-                    mMotionTarget = component;
-                    return true;
+                    motionTarget = component
+                    return true
                 }
             }
         }
-        return onTouch(event);
+        return onTouch(event)
     }
 
-    /**
-     * Called by {@link GLRootView#dispatchSaveInstanceState(SparseArray)} to
-     * store this GlView hierarchy's frozen state into the given container.
-     *
-     * @param container The SparseArray in which to save the view's state.
-     */
-    public void saveHierarchyState(SparseArray<Parcelable> container) {
-        dispatchSaveInstanceState(container);
+    internal fun dispatchRootTouchEvent(event: MotionEvent): Boolean = dispatchTouchEvent(event)
+
+    open fun saveHierarchyState(container: SparseArray<Parcelable>) = dispatchSaveInstanceState(container)
+
+    protected open fun dispatchSaveInstanceState(container: SparseArray<Parcelable>) {
+        if (id != NO_ID) onSaveInstanceState()?.let { container.put(id, it) }
+        for (i in 0 until getComponentCount()) getComponent(i).dispatchSaveInstanceState(container)
     }
 
-    protected void dispatchSaveInstanceState(SparseArray<Parcelable> container) {
-        if (mID != NO_ID) {
-            Parcelable state = onSaveInstanceState();
-            if (state != null) {
-                container.put(mID, state);
-            }
-        }
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).dispatchSaveInstanceState(container);
-        }
+    protected open fun onSaveInstanceState(): Parcelable? = null
+
+    open fun restoreHierarchyState(container: SparseArray<Parcelable>) = dispatchRestoreInstanceState(container)
+
+    protected open fun dispatchRestoreInstanceState(container: SparseArray<Parcelable>) {
+        if (id != NO_ID) container.get(id)?.let { onRestoreInstanceState(it) }
+        for (i in 0 until getComponentCount()) getComponent(i).dispatchRestoreInstanceState(container)
     }
 
-    protected Parcelable onSaveInstanceState() {
-        return null;
+    protected open fun onRestoreInstanceState(state: Parcelable?) {
+        require(state == null) { "Please override onRestoreInstanceState" }
     }
 
-    /**
-     * Called by {@link GLRootView#dispatchRestoreInstanceState(SparseArray)} to
-     * restore this view hierarchy's frozen state from the given container.
-     *
-     * @param container The SparseArray which holds previously frozen states.
-     */
-    public void restoreHierarchyState(SparseArray<Parcelable> container) {
-        dispatchRestoreInstanceState(container);
+    open fun setPaddings(left: Int, top: Int, right: Int, bottom: Int) = mPaddings.set(left, top, right, bottom)
+
+    open fun setPaddingLeft(left: Int) {
+        mPaddings.left = left
     }
 
-    protected void dispatchRestoreInstanceState(SparseArray<Parcelable> container) {
-        if (mID != NO_ID) {
-            Parcelable state = container.get(mID);
-            if (state != null) {
-                onRestoreInstanceState(state);
-            }
-        }
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).dispatchRestoreInstanceState(container);
-        }
+    open fun setPaddingTop(top: Int) {
+        mPaddings.top = top
     }
 
-    protected void onRestoreInstanceState(Parcelable state) {
-        if (state != null) {
-            throw new IllegalArgumentException("Please override onRestoreInstanceState");
-        }
+    open fun setPaddingRight(right: Int) {
+        mPaddings.right = right
     }
 
-    public void setPaddings(int paddingLeft, int paddingTop, int paddingRight, int paddingBottom) {
-        mPaddings.set(paddingLeft, paddingTop, paddingRight, paddingBottom);
+    open fun setPaddingBottom(bottom: Int) {
+        mPaddings.bottom = bottom
     }
 
-    public void setPaddingLeft(int paddingLeft) {
-        mPaddings.left = paddingLeft;
-    }
+    open fun getPaddings(): Rect = mPaddings
 
-    public void setPaddingTop(int paddingTop) {
-        mPaddings.top = paddingTop;
-    }
-
-    public void setPaddingRight(int paddingRight) {
-        mPaddings.right = paddingRight;
-    }
-
-    public void setPaddingBottom(int paddingBottom) {
-        mPaddings.bottom = paddingBottom;
-    }
-
-    public Rect getPaddings() {
-        return mPaddings;
-    }
-
-    // There is a little different between GLView.layout() and View.layout().
-    // onMeasure() is not called in GLView.layout().
-    // For the content view of GLRootView, GLView.measure() is called before GLView.layout().
-    // For component, GLView.measure() in called in parent's GLView.onMeasure().
-    // So it is OK.
-    public void layout(int left, int top, int right, int bottom) {
-        boolean sizeChanged = setBounds(left, top, right, bottom);
-        final boolean forceLayout = (mViewFlags & FLAG_LAYOUT_REQUESTED) == FLAG_LAYOUT_REQUESTED;
+    open fun layout(left: Int, top: Int, right: Int, bottom: Int) {
+        val sizeChanged = setBounds(left, top, right, bottom)
+        val forceLayout = viewFlags and FLAG_LAYOUT_REQUESTED == FLAG_LAYOUT_REQUESTED
         if (sizeChanged || forceLayout) {
-            notifyPositionInRoot();
-            onLayout(sizeChanged, left, top, right, bottom);
+            notifyPositionInRoot()
+            onLayout(sizeChanged, left, top, right, bottom)
         } else {
-            dispatchNotifyPositionInRoot();
+            dispatchNotifyPositionInRoot()
         }
-        mViewFlags &= ~FLAG_LAYOUT_REQUESTED;
+        viewFlags = viewFlags and FLAG_LAYOUT_REQUESTED.inv()
     }
 
-    public void dispatchNotifyPositionInRoot() {
+    open fun dispatchNotifyPositionInRoot() {
         if (notifyPositionInRoot()) {
-            for (int i = 0, size = getComponentCount(); i < size; i++) {
-                getComponent(i).dispatchNotifyPositionInRoot();
-            }
+            for (i in 0 until getComponentCount()) getComponent(i).dispatchNotifyPositionInRoot()
         }
     }
 
-    public boolean notifyPositionInRoot() {
-        // Update position in root
-        int[] position = mPositionInRoot;
-        int oldX = position[0];
-        int oldY = position[1];
-        if (mParent == null) {
-            position[0] = 0;
-            position[1] = 0;
+    open fun notifyPositionInRoot(): Boolean {
+        val oldX = positionInRoot[0]
+        val oldY = positionInRoot[1]
+        val parent = mParent
+        if (parent == null) {
+            positionInRoot[0] = 0
+            positionInRoot[1] = 0
         } else {
-            mParent.getPositionInRoot(position);
-            // Apply offset in parent
-            position[0] += mBounds.left;
-            position[1] += mBounds.top;
+            parent.getPositionInRoot(positionInRoot)
+            positionInRoot[0] += mBounds.left
+            positionInRoot[1] += mBounds.top
         }
-        int x = position[0];
-        int y = position[1];
+        val x = positionInRoot[0]
+        val y = positionInRoot[1]
         if (x != oldX || y != oldY) {
-            onPositionInRootChanged(x, y, oldX, oldY);
-            return true;
-        } else {
-            return false;
+            onPositionInRootChanged(x, y, oldX, oldY)
+            return true
         }
+        return false
     }
 
-    private boolean setBounds(int left, int top, int right, int bottom) {
-        Rect bounds = mBounds;
-        int oldW = bounds.right - bounds.left;
-        int oldH = bounds.bottom - bounds.top;
-        int newW = right - left;
-        int newH = bottom - top;
-
-        boolean sizeChanged = oldW != newW || oldH != newH;
-        bounds.set(left, top, right, bottom);
-
-        if (sizeChanged) {
-            onSizeChanged(newW, newH, oldW, oldH);
-        }
-
-        return sizeChanged;
+    private fun setBounds(left: Int, top: Int, right: Int, bottom: Int): Boolean {
+        val oldWidth = mBounds.right - mBounds.left
+        val oldHeight = mBounds.bottom - mBounds.top
+        val newWidth = right - left
+        val newHeight = bottom - top
+        val changed = oldWidth != newWidth || oldHeight != newHeight
+        mBounds.set(left, top, right, bottom)
+        if (changed) onSizeChanged(newWidth, newHeight, oldWidth, oldHeight)
+        return changed
     }
 
-    protected void onSizeChanged(int newW, int newH, int oldW, int oldH) {
+    protected open fun onSizeChanged(newW: Int, newH: Int, oldW: Int, oldH: Int) {}
+
+    protected open fun onPositionInRootChanged(x: Int, y: Int, oldX: Int, oldY: Int) {}
+
+    open fun getPositionInRoot(position: IntArray) {
+        AssertUtils.assertEquals("position should be 2 length int array", position.size, 2)
+        position[0] = positionInRoot[0]
+        position[1] = positionInRoot[1]
     }
 
-    protected void onPositionInRootChanged(int x, int y, int oldX, int oldY) {
-    }
-
-    public void getPositionInRoot(int[] position) {
-        AssertUtils.assertEquals("position should be 2 length int array", position.length, 2);
-        position[0] = mPositionInRoot[0];
-        position[1] = mPositionInRoot[1];
-    }
-
-    /**
-     * Get the rect of the view clipped by root rect
-     *
-     * @param rect the result
-     */
-    public void getValidRect(Rect rect) {
-        GLRoot root = mRoot;
+    open fun getValidRect(rect: Rect) {
+        val root = root
         if (root == null) {
-            rect.setEmpty();
-            return;
+            rect.setEmpty()
+            return
         }
-
-        int x = mPositionInRoot[0];
-        int y = mPositionInRoot[1];
-        rect.set(x, y, x + getWidth(), y + getHeight());
+        val x = positionInRoot[0]
+        val y = positionInRoot[1]
+        rect.set(x, y, x + getWidth(), y + getHeight())
         if (!rect.intersect(0, 0, root.getWidth(), root.getHeight())) {
-            rect.setEmpty();
-            return;
+            rect.setEmpty()
+            return
         }
-
-        rect.offset(-x, -y);
+        rect.offset(-x, -y)
     }
 
-    public void measure(int widthSpec, int heightSpec) {
-        final boolean forceLayout = (mViewFlags & FLAG_LAYOUT_REQUESTED) == FLAG_LAYOUT_REQUESTED;
-        final boolean isExactly = MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY &&
-                MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY;
-        final boolean matchingSize = isExactly &&
-                getMeasuredWidth() == MeasureSpec.getSize(widthSpec) &&
-                getMeasuredHeight() == MeasureSpec.getSize(heightSpec);
-        if (forceLayout || !matchingSize &&
-                (widthSpec != mLastWidthSpec ||
-                        heightSpec != mLastHeightSpec)) {
-            mLastWidthSpec = widthSpec;
-            mLastHeightSpec = heightSpec;
-
-            mViewFlags &= ~FLAG_SET_MEASURED_SIZE;
-            onMeasure(widthSpec, heightSpec);
-            if ((mViewFlags & FLAG_SET_MEASURED_SIZE) == 0) {
-                throw new IllegalStateException(getClass().getName()
-                        + " should call setMeasuredSize() in onMeasure()");
+    open fun measure(widthSpec: Int, heightSpec: Int) {
+        val forceLayout = viewFlags and FLAG_LAYOUT_REQUESTED == FLAG_LAYOUT_REQUESTED
+        val isExactly = MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY &&
+            MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
+        val matchingSize = isExactly &&
+            getMeasuredWidth() == MeasureSpec.getSize(widthSpec) &&
+            getMeasuredHeight() == MeasureSpec.getSize(heightSpec)
+        if (forceLayout || !matchingSize && (widthSpec != lastWidthSpec || heightSpec != lastHeightSpec)) {
+            lastWidthSpec = widthSpec
+            lastHeightSpec = heightSpec
+            viewFlags = viewFlags and FLAG_SET_MEASURED_SIZE.inv()
+            onMeasure(widthSpec, heightSpec)
+            check(viewFlags and FLAG_SET_MEASURED_SIZE != 0) {
+                "${javaClass.name} should call setMeasuredSize() in onMeasure()"
             }
         }
     }
 
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredSize(getDefaultSize(getSuggestedMinimumWidth(), widthSpec),
-                getDefaultSize(getSuggestedMinimumHeight(), heightSpec));
+    protected open fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        setMeasuredSize(
+            getDefaultSize(getSuggestedMinimumWidth(), widthSpec),
+            getDefaultSize(getSuggestedMinimumHeight(), heightSpec),
+        )
     }
 
-    protected int getSuggestedMinimumHeight() {
-        return getMinimumHeight() + mPaddings.top + mPaddings.bottom;
+    protected open fun getSuggestedMinimumHeight(): Int = getMinimumHeight() + mPaddings.top + mPaddings.bottom
+
+    protected open fun getSuggestedMinimumWidth(): Int = getMinimumWidth() + mPaddings.left + mPaddings.right
+
+    open fun getMinimumHeight(): Int = minHeight
+
+    open fun setMinimumHeight(height: Int) {
+        minHeight = height
+        requestLayout()
     }
 
-    protected int getSuggestedMinimumWidth() {
-        return getMinimumWidth() + mPaddings.left + mPaddings.right;
+    open fun getMinimumWidth(): Int = minWidth
+
+    open fun setMinimumWidth(width: Int) {
+        minWidth = width
+        requestLayout()
     }
 
-    /**
-     * Returns the minimum height of the view.
-     *
-     * @return the minimum height the view will try to be.
-     * @see #setMinimumHeight(int)
-     */
-    public int getMinimumHeight() {
-        return mMinHeight;
+    protected open fun setMeasuredSize(width: Int, height: Int) {
+        viewFlags = viewFlags or FLAG_SET_MEASURED_SIZE
+        mMeasuredWidth = width
+        mMeasuredHeight = height
     }
 
-    /**
-     * Sets the minimum height of the view. It is not guaranteed the view will
-     * be able to achieve this minimum height (for example, if its parent layout
-     * constrains it with less available height).
-     *
-     * @param minHeight The minimum height the view will try to be.
-     * @see #getMinimumHeight()
-     */
-    public void setMinimumHeight(int minHeight) {
-        mMinHeight = minHeight;
-        requestLayout();
+    open fun getMeasuredWidth(): Int = mMeasuredWidth
+
+    open fun getMeasuredHeight(): Int = mMeasuredHeight
+
+    protected open fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {}
+
+    open fun getLayoutParams(): LayoutParams? = layoutParams
+
+    open fun setLayoutParams(params: LayoutParams?) {
+        val actualParams = params ?: mParent?.generateDefaultLayoutParams()
+            ?: throw NullPointerException("Layout parameters cannot be null")
+        layoutParams = actualParams
+        requestLayout()
     }
 
-    /**
-     * Returns the minimum width of the view.
-     *
-     * @return the minimum width the view will try to be.
-     * @see #setMinimumWidth(int)
-     */
-    public int getMinimumWidth() {
-        return mMinWidth;
+    protected open fun checkLayoutParams(p: LayoutParams?): Boolean = p != null
+
+    protected open fun generateDefaultLayoutParams(): LayoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+
+    protected open fun generateLayoutParams(p: LayoutParams?): LayoutParams = LayoutParams(p!!)
+
+    open fun getBoundsOf(descendant: GLView?, out: Rect): Boolean {
+        if (descendant == null) return false
+        var xOffset = 0
+        var yOffset = 0
+        var view: GLView? = descendant
+        while (view !== this) {
+            if (view == null) return false
+            xOffset += view.mBounds.left
+            yOffset += view.mBounds.top
+            view = view.mParent
+        }
+        out.set(xOffset, yOffset, xOffset + descendant.getWidth(), yOffset + descendant.getHeight())
+        return true
     }
 
-    /**
-     * Sets the minimum width of the view. It is not guaranteed the view will
-     * be able to achieve this minimum width (for example, if its parent layout
-     * constrains it with less available width).
-     *
-     * @param minWidth The minimum width the view will try to be.
-     * @see #getMinimumWidth()
-     */
-    public void setMinimumWidth(int minWidth) {
-        mMinWidth = minWidth;
-        requestLayout();
+    protected open fun onVisibilityChanged(changedView: GLView, @Visibility visibility: Int) {
+        for (i in 0 until getComponentCount()) getComponent(i).onVisibilityChanged(changedView, visibility)
     }
 
-    protected void setMeasuredSize(int width, int height) {
-        mViewFlags |= FLAG_SET_MEASURED_SIZE;
-        mMeasuredWidth = width;
-        mMeasuredHeight = height;
+    open fun onAttachToRoot(root: GLRoot?) {
+        this.root = root
+        for (i in 0 until getComponentCount()) getComponent(i).onAttachToRoot(root)
     }
 
-    public int getMeasuredWidth() {
-        return mMeasuredWidth;
+    open fun onDetachFromRoot() {
+        for (i in 0 until getComponentCount()) getComponent(i).onDetachFromRoot()
+        root = null
     }
 
-    public int getMeasuredHeight() {
-        return mMeasuredHeight;
+    open fun onPause() {
+        for (i in 0 until getComponentCount()) getComponent(i).onPause()
     }
 
-    protected void onLayout(
-            boolean changeSize, int left, int top, int right, int bottom) {
+    open fun onResume() {
+        for (i in 0 until getComponentCount()) getComponent(i).onResume()
     }
 
-    public LayoutParams getLayoutParams() {
-        return mLayoutParams;
+    open fun lockRendering() {
+        root?.lockRenderThread()
     }
 
-    public void setLayoutParams(LayoutParams params) {
-        if (params == null) {
-            if (mParent == null) {
-                throw new NullPointerException("Layout parameters cannot be null");
-            } else {
-                params = mParent.generateDefaultLayoutParams();
+    open fun unlockRendering() {
+        root?.unlockRenderThread()
+    }
+
+    internal fun dumpTree(prefix: String) {
+        Log.d(TAG, prefix + javaClass.simpleName)
+        for (i in 0 until getComponentCount()) getComponent(i).dumpTree("$prefix....")
+    }
+
+    @IntDef(VISIBLE, INVISIBLE, GONE)
+    @Retention(AnnotationRetention.SOURCE)
+    annotation class Visibility
+
+    fun interface OnClickListener {
+        fun onClick(view: GLView): Boolean
+    }
+
+    fun interface OnLongClickListener {
+        fun onLongClick(view: GLView): Boolean
+    }
+
+    open class MeasureSpec {
+        companion object {
+            private const val MODE_SHIFT = 30
+            const val UNSPECIFIED = 0
+            const val EXACTLY = 1 shl MODE_SHIFT
+            const val AT_MOST = 2 shl MODE_SHIFT
+            private const val MODE_MASK = 0x3 shl MODE_SHIFT
+
+            @JvmStatic
+            fun makeMeasureSpec(size: Int, mode: Int): Int = (size and MODE_MASK.inv()) or (mode and MODE_MASK)
+
+            @JvmStatic
+            fun getMode(measureSpec: Int): Int = measureSpec and MODE_MASK
+
+            @JvmStatic
+            fun getSize(measureSpec: Int): Int = measureSpec and MODE_MASK.inv()
+
+            @JvmStatic
+            fun toString(measureSpec: Int): String {
+                val mode = getMode(measureSpec)
+                val modeText = when (mode) {
+                    UNSPECIFIED -> "UNSPECIFIED"
+                    EXACTLY -> "EXACTLY"
+                    AT_MOST -> "AT_MOST"
+                    else -> mode.toString()
+                }
+                return "MeasureSpec: $modeText ${getSize(measureSpec)}"
             }
         }
-        mLayoutParams = params;
-        requestLayout();
     }
 
-    protected boolean checkLayoutParams(LayoutParams p) {
-        return p != null;
-    }
+    open class LayoutParams {
+        @JvmField
+        var width: Int
 
-    protected LayoutParams generateDefaultLayoutParams() {
-        return new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-    }
+        @JvmField
+        var height: Int
 
-    protected LayoutParams generateLayoutParams(LayoutParams p) {
-        return new LayoutParams(p);
-    }
-
-    /**
-     * Gets the bounds of the given descendant that relative to this view.
-     */
-    public boolean getBoundsOf(GLView descendant, Rect out) {
-        int xOffset = 0;
-        int yOffset = 0;
-        GLView view = descendant;
-        while (view != this) {
-            if (view == null) return false;
-            Rect bounds = view.mBounds;
-            xOffset += bounds.left;
-            yOffset += bounds.top;
-            view = view.mParent;
+        constructor(width: Int, height: Int) {
+            this.width = width
+            this.height = height
         }
-        out.set(xOffset, yOffset, xOffset + descendant.getWidth(),
-                yOffset + descendant.getHeight());
-        return true;
-    }
 
-    protected void onVisibilityChanged(GLView changedView, @Visibility int visibility) {
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).onVisibilityChanged(changedView, visibility);
+        constructor(source: LayoutParams) {
+            width = source.width
+            height = source.height
+        }
+
+        companion object {
+            const val MATCH_PARENT = -1
+            const val WRAP_CONTENT = -2
         }
     }
 
-    public void onAttachToRoot(GLRoot root) {
-        mRoot = root;
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).onAttachToRoot(root);
+    open class GravityLayoutParams : LayoutParams {
+        @JvmField
+        var gravity = Gravity.NO_GRAVITY
+
+        constructor(source: LayoutParams) : super(source) {
+            if (source is GravityLayoutParams) gravity = source.gravity
         }
+
+        constructor(width: Int, height: Int) : super(width, height)
     }
 
-    public void onDetachFromRoot() {
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).onDetachFromRoot();
-        }
-        mRoot = null;
-    }
+    companion object {
+        const val VISIBLE = 0
+        const val INVISIBLE = 1
+        const val GONE = 2
+        const val VISIBILITY_INVALID = 3
+        const val NO_ID = -1
+        private const val TAG = "GLView"
+        private const val DEBUG_DRAW_BOUNDS = false
+        private const val FLAG_INVISIBLE = 3
+        private const val FLAG_SET_MEASURED_SIZE = 4
+        private const val FLAG_LAYOUT_REQUESTED = 8
 
-    public void onPause() {
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).onPause();
-        }
-    }
-
-    public void onResume() {
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).onResume();
-        }
-    }
-
-    public void lockRendering() {
-        if (mRoot != null) {
-            mRoot.lockRenderThread();
-        }
-    }
-
-    public void unlockRendering() {
-        if (mRoot != null) {
-            mRoot.unlockRenderThread();
-        }
-    }
-
-    // This is for debugging only.
-    // Dump the view hierarchy into log.
-    void dumpTree(String prefix) {
-        Log.d(TAG, prefix + getClass().getSimpleName());
-        for (int i = 0, n = getComponentCount(); i < n; ++i) {
-            getComponent(i).dumpTree(prefix + "....");
-        }
-    }
-
-    @IntDef({VISIBLE, INVISIBLE, GONE})
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface Visibility {
-    }
-
-    public interface OnClickListener {
-        boolean onClick(GLView v);
-    }
-
-    public interface OnLongClickListener {
-        boolean onLongClick(GLView v);
-    }
-
-    /**
-     * A MeasureSpec encapsulates the layout requirements passed from parent to child.
-     * Each MeasureSpec represents a requirement for either the width or the height.
-     * A MeasureSpec is comprised of a size and a mode. There are three possible
-     * modes:
-     * <dl>
-     * <dt>UNSPECIFIED</dt>
-     * <dd>
-     * The parent has not imposed any constraint on the child. It can be whatever size
-     * it wants.
-     * </dd>
-     *
-     * <dt>EXACTLY</dt>
-     * <dd>
-     * The parent has determined an exact size for the child. The child is going to be
-     * given those bounds regardless of how big it wants to be.
-     * </dd>
-     *
-     * <dt>AT_MOST</dt>
-     * <dd>
-     * The child can be as large as it wants up to the specified size.
-     * </dd>
-     * </dl>
-     * <p>
-     * MeasureSpecs are implemented as ints to reduce object allocation. This class
-     * is provided to pack and unpack the &lt;size, mode&gt; tuple into the int.
-     */
-    public static class MeasureSpec {
-        private static final int MODE_SHIFT = 30;
-        /**
-         * Measure specification mode: The parent has not imposed any constraint
-         * on the child. It can be whatever size it wants.
-         */
-        public static final int UNSPECIFIED = 0;
-        /**
-         * Measure specification mode: The parent has determined an exact size
-         * for the child. The child is going to be given those bounds regardless
-         * of how big it wants to be.
-         */
-        public static final int EXACTLY = 1 << MODE_SHIFT;
-        /**
-         * Measure specification mode: The child can be as large as it wants up
-         * to the specified size.
-         */
-        public static final int AT_MOST = 2 << MODE_SHIFT;
-        private static final int MODE_MASK = 0x3 << MODE_SHIFT;
-
-        /**
-         * Creates a measure specification based on the supplied size and mode.
-         * <p>
-         * The mode must always be one of the following:
-         * <ul>
-         *  <li>{@link #UNSPECIFIED}</li>
-         *  <li>{@link #EXACTLY}</li>
-         *  <li>{@link #AT_MOST}</li>
-         * </ul>
-         *
-         * <p><strong>Note:</strong> On API level 17 and lower, makeMeasureSpec's
-         * implementation was such that the order of arguments did not matter
-         * and overflow in either value could impact the resulting MeasureSpec.
-         * {@link android.widget.RelativeLayout} was affected by this bug.
-         * Apps targeting API levels greater than 17 will get the fixed, more strict
-         * behavior.</p>
-         *
-         * @param size the size of the measure specification
-         * @param mode the mode of the measure specification
-         * @return the measure specification based on size and mode
-         */
-        public static int makeMeasureSpec(int size, int mode) {
-            return (size & ~MODE_MASK) | (mode & MODE_MASK);
+        @JvmField
+        protected val mDrawBoundsPaint = GLPaint().apply {
+            setColor(Color.RED)
+            setLineWidth(2f)
         }
 
-        /**
-         * Extracts the mode from the supplied measure specification.
-         *
-         * @param measureSpec the measure specification to extract the mode from
-         * @return {@link #UNSPECIFIED},
-         * {@link #AT_MOST} or
-         * {@link #EXACTLY}
-         */
-        public static int getMode(int measureSpec) {
-            return (measureSpec & MODE_MASK);
+        @JvmStatic
+        fun getDefaultBegin(size: Int, specSize: Int, paddingBegin: Int, paddingFinish: Int, @Gravity.PositionMode position: Int): Int = when (position) {
+            Gravity.POSITION_FINISH -> size - paddingFinish - specSize
+            Gravity.POSITION_CENTER -> (size - paddingBegin - paddingFinish) / 2 - specSize / 2 + paddingBegin
+            else -> paddingBegin
         }
 
-        /**
-         * Extracts the size from the supplied measure specification.
-         *
-         * @param measureSpec the measure specification to extract the size from
-         * @return the size in pixels defined in the supplied measure specification
-         */
-        public static int getSize(int measureSpec) {
-            return (measureSpec & ~MODE_MASK);
-        }
-
-        /**
-         * Returns a String representation of the specified measure
-         * specification.
-         *
-         * @param measureSpec the measure specification to convert to a String
-         * @return a String with the following format: "MeasureSpec: MODE SIZE"
-         */
-        public static String toString(int measureSpec) {
-            int mode = getMode(measureSpec);
-            int size = getSize(measureSpec);
-
-            StringBuilder sb = new StringBuilder("MeasureSpec: ");
-
-            if (mode == UNSPECIFIED)
-                sb.append("UNSPECIFIED ");
-            else if (mode == EXACTLY)
-                sb.append("EXACTLY ");
-            else if (mode == AT_MOST)
-                sb.append("AT_MOST ");
-            else
-                sb.append(mode).append(" ");
-
-            sb.append(size);
-            return sb.toString();
-        }
-    }
-
-    /**
-     * The LayoutParams look like {@link android.view.ViewGroup.LayoutParams},
-     * and work like it.
-     */
-    public static class LayoutParams {
-        /**
-         * Special value for the height or width requested by a View.
-         * MATCH_PARENT means that the view wants to be as big as its parent,
-         * minus the parent's padding, if any. Introduced in API Level 8.
-         */
-        public static final int MATCH_PARENT = -1;
-
-        /**
-         * Special value for the height or width requested by a View.
-         * WRAP_CONTENT means that the view wants to be just large enough to fit
-         * its own internal content, taking its own padding into account.
-         */
-        public static final int WRAP_CONTENT = -2;
-
-        /**
-         * Information about how wide the view wants to be. Can be one of the
-         * constants {@link #MATCH_PARENT} or {@link #WRAP_CONTENT} or an exact size.
-         */
-        public int width;
-
-        /**
-         * Information about how tall the view wants to be. Can be one of the
-         * constants {@link #MATCH_PARENT} or {@link #WRAP_CONTENT} or an exact size.
-         */
-        public int height;
-
-        /**
-         * Creates a new set of layout parameters with the specified width
-         * and height.
-         *
-         * @param width  the width, either {@link #WRAP_CONTENT},
-         *               {@link #MATCH_PARENT}, or a fixed size in pixels
-         * @param height the height, either {@link #WRAP_CONTENT},
-         *               {@link #MATCH_PARENT}, or a fixed size in pixels
-         */
-        public LayoutParams(int width, int height) {
-            this.width = width;
-            this.height = height;
-        }
-
-        /**
-         * Copy constructor. Clones the width and height values of the source.
-         *
-         * @param source The layout params to copy from.
-         */
-        public LayoutParams(LayoutParams source) {
-            this.width = source.width;
-            this.height = source.height;
-        }
-    }
-
-    /**
-     * LayoutParams with gravity inside
-     */
-    public static class GravityLayoutParams extends LayoutParams {
-        public int gravity = Gravity.NO_GRAVITY;
-
-        public GravityLayoutParams(GLView.LayoutParams source) {
-            super(source);
-
-            if (source instanceof GravityLayoutParams) {
-                gravity = ((GravityLayoutParams) source).gravity;
+        @JvmStatic
+        fun getDefaultSize(size: Int, measureSpec: Int): Int {
+            val specSize = MeasureSpec.getSize(measureSpec)
+            return when (MeasureSpec.getMode(measureSpec)) {
+                MeasureSpec.EXACTLY -> specSize
+                MeasureSpec.AT_MOST -> if (size == 0) specSize else minOf(size, specSize)
+                else -> size
             }
         }
 
-        public GravityLayoutParams(int width, int height) {
-            super(width, height);
+        @JvmStatic
+        fun getMaxSize(size: Int, measureSpec: Int): Int = when (MeasureSpec.getMode(measureSpec)) {
+            MeasureSpec.EXACTLY, MeasureSpec.AT_MOST -> MeasureSpec.getSize(measureSpec)
+            else -> size
+        }
+
+        @JvmStatic
+        fun getComponentSpec(spec: Int, childSize: Int): Int {
+            val specMode = MeasureSpec.getMode(spec)
+            val size = maxOf(0, MeasureSpec.getSize(spec))
+            var resultSize = 0
+            var resultMode = 0
+            when (specMode) {
+                MeasureSpec.EXACTLY -> when {
+                    childSize >= 0 -> {
+                        resultSize = childSize
+                        resultMode = MeasureSpec.EXACTLY
+                    }
+                    childSize == LayoutParams.MATCH_PARENT -> {
+                        resultSize = size
+                        resultMode = MeasureSpec.EXACTLY
+                    }
+                    childSize == LayoutParams.WRAP_CONTENT -> {
+                        resultSize = size
+                        resultMode = MeasureSpec.AT_MOST
+                    }
+                }
+                MeasureSpec.AT_MOST -> when {
+                    childSize >= 0 -> {
+                        resultSize = childSize
+                        resultMode = MeasureSpec.EXACTLY
+                    }
+                    childSize == LayoutParams.MATCH_PARENT || childSize == LayoutParams.WRAP_CONTENT -> {
+                        resultSize = size
+                        resultMode = MeasureSpec.AT_MOST
+                    }
+                }
+                MeasureSpec.UNSPECIFIED -> if (childSize >= 0) {
+                    resultSize = childSize
+                    resultMode = MeasureSpec.EXACTLY
+                }
+            }
+            return MeasureSpec.makeMeasureSpec(resultSize, resultMode)
+        }
+
+        @JvmStatic
+        fun measureComponent(component: GLView, widthSpec: Int, heightSpec: Int) {
+            val lp = component.getLayoutParams()!!
+            component.measure(getComponentSpec(widthSpec, lp.width), getComponentSpec(heightSpec, lp.height))
+        }
+
+        @JvmStatic
+        fun measureAllComponents(parent: GLView, widthSpec: Int, heightSpec: Int) {
+            for (i in 0 until parent.getComponentCount()) {
+                val component = parent.getComponent(i)
+                if (component.getVisibility() != GONE) measureComponent(component, widthSpec, heightSpec)
+            }
         }
     }
 }

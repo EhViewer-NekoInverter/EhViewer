@@ -14,196 +14,146 @@
  * limitations under the License.
  */
 
-package com.hippo.ehviewer.widget;
+package com.hippo.ehviewer.widget
 
-import android.content.Context;
-import android.graphics.Rect;
-import android.os.Build;
-import android.util.AttributeSet;
-import android.view.View;
-import android.view.ViewGroup;
+import android.content.Context
+import android.graphics.Rect
+import android.os.Build
+import android.util.AttributeSet
+import android.view.View
+import android.view.ViewGroup
+import androidx.annotation.RequiresApi
+import androidx.core.view.DisplayCutoutCompat
+import com.hippo.ehviewer.R
 
-import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
-import androidx.core.view.DisplayCutoutCompat;
+class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
+    private val batteryRect = Rect()
+    private val progressRect = Rect()
+    private val clockRect = Rect()
+    private val location = IntArray(2)
+    private var displayCutout: DisplayCutoutCompat? = null
+    private var topInsets = 0
+    private var battery: View? = null
+    private var progress: View? = null
+    private var clock: View? = null
+    private var lastX = 0
+    private var lastY = 0
 
-import com.hippo.ehviewer.R;
-import com.hippo.yorozuya.ObjectUtils;
-
-public class GalleryHeader extends ViewGroup {
-    private final Rect batteryRect = new Rect();
-    private final Rect progressRect = new Rect();
-    private final Rect clockRect = new Rect();
-    private final int[] location = new int[2];
-    private DisplayCutoutCompat displayCutout;
-    private int topInsets = 0;
-    private View battery;
-    private View progress;
-    private View clock;
-    private int lastX = 0;
-    private int lastY = 0;
-
-    public GalleryHeader(Context context, AttributeSet attrs) {
-        super(context, attrs);
-    }
-
-    public void setDisplayCutout(@Nullable DisplayCutoutCompat displayCutout) {
-        if (!ObjectUtils.equal(this.displayCutout, displayCutout)) {
-            this.displayCutout = displayCutout;
-            requestLayout();
+    fun setDisplayCutout(displayCutout: DisplayCutoutCompat?) {
+        if (this.displayCutout != displayCutout) {
+            this.displayCutout = displayCutout
+            requestLayout()
         }
     }
 
-    public void setTopInsets(int topInsets) {
+    fun setTopInsets(topInsets: Int) {
         if (this.topInsets != topInsets) {
-            this.topInsets = topInsets;
-            requestLayout();
+            this.topInsets = topInsets
+            requestLayout()
         }
     }
 
-    @Override
-    protected void onFinishInflate() {
-        super.onFinishInflate();
-
-        battery = findViewById(R.id.battery);
-        progress = findViewById(R.id.progress);
-        clock = findViewById(R.id.clock);
+    override fun onFinishInflate() {
+        super.onFinishInflate()
+        battery = findViewById(R.id.battery)
+        progress = findViewById(R.id.progress)
+        clock = findViewById(R.id.clock)
     }
 
-    private void measureChild(Rect rect, View view, int width, int paddingLeft, int paddingRight) {
-        int left;
-        MarginLayoutParams lp = (MarginLayoutParams) view.getLayoutParams();
-        if (view == battery) {
-            left = paddingLeft + lp.leftMargin;
-        } else if (view == progress) {
-            left = paddingLeft + (width - paddingLeft - paddingRight) / 2 - view.getMeasuredWidth() / 2;
-        } else {
-            left = width - paddingRight - lp.rightMargin - view.getMeasuredWidth();
+    private fun placeChild(rect: Rect, view: View, width: Int, paddingLeft: Int, paddingRight: Int) {
+        val lp = view.layoutParams as MarginLayoutParams
+        val left = when {
+            view === battery -> paddingLeft + lp.leftMargin
+            view === progress -> paddingLeft + (width - paddingLeft - paddingRight) / 2 - view.measuredWidth / 2
+            else -> width - paddingRight - lp.rightMargin - view.measuredWidth
         }
-        rect.set(left, lp.topMargin + topInsets, left + view.getMeasuredWidth(), lp.topMargin + topInsets + view.getMeasuredHeight());
+        rect.set(left, lp.topMargin + topInsets, left + view.measuredWidth, lp.topMargin + topInsets + view.measuredHeight)
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.P)
-    private boolean offsetVertically(Rect rect, View view, int width) {
-        int offset = 0;
-
-        measureChild(rect, view, width, 0, 0);
-        rect.offset(lastX, lastY);
-
-        for (Rect notch : displayCutout.getBoundingRects()) {
-            if (Rect.intersects(notch, rect)) {
-                offset = Math.max(offset, notch.bottom - lastY);
-            }
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun offsetVertically(rect: Rect, view: View, width: Int): Boolean {
+        var offset = 0
+        placeChild(rect, view, width, 0, 0)
+        rect.offset(lastX, lastY)
+        for (notch in displayCutout!!.boundingRects) {
+            if (Rect.intersects(notch, rect)) offset = Math.max(offset, notch.bottom - lastY)
         }
-
-        if (offset != 0) {
-            rect.offset(-lastX, -lastY);
-            rect.offset(0, offset);
-            return true;
-        } else {
-            return false;
-        }
+        if (offset == 0) return false
+        rect.offset(-lastX, -lastY)
+        rect.offset(0, offset)
+        return true
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.P)
-    private int getOffsetLeft(Rect rect, View view, int width) {
-        int offset = 0;
-
-        measureChild(rect, view, width, 0, 0);
-        rect.offset(lastX, lastY);
-
-        for (Rect notch : displayCutout.getBoundingRects()) {
-            if (Rect.intersects(notch, rect)) {
-                offset = Math.max(offset, notch.right - lastX);
-            }
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun getOffsetLeft(rect: Rect, view: View, width: Int): Int {
+        var offset = 0
+        placeChild(rect, view, width, 0, 0)
+        rect.offset(lastX, lastY)
+        for (notch in displayCutout!!.boundingRects) {
+            if (Rect.intersects(notch, rect)) offset = Math.max(offset, notch.right - lastX)
         }
-
-        return offset;
+        return offset
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.P)
-    private int getOffsetRight(Rect rect, View view, int width) {
-        int offset = 0;
-
-        measureChild(rect, view, width, 0, 0);
-        rect.offset(lastX, lastY);
-
-        for (Rect notch : displayCutout.getBoundingRects()) {
-            if (Rect.intersects(notch, rect)) {
-                offset = Math.max(offset, lastX + width - notch.left);
-            }
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun getOffsetRight(rect: Rect, view: View, width: Int): Int {
+        var offset = 0
+        placeChild(rect, view, width, 0, 0)
+        rect.offset(lastX, lastY)
+        for (notch in displayCutout!!.boundingRects) {
+            if (Rect.intersects(notch, rect)) offset = Math.max(offset, lastX + width - notch.left)
         }
-
-        return offset;
+        return offset
     }
 
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
-            throw new IllegalStateException();
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        check(MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY)
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        var height = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            measureChild(child, widthMeasureSpec, heightMeasureSpec)
+            val lp = child.layoutParams as MarginLayoutParams
+            height = Math.max(height, child.measuredHeight + lp.topMargin + topInsets)
         }
-        int width = MeasureSpec.getSize(widthMeasureSpec);
-
-        int height = 0;
-        for (int i = 0; i < getChildCount(); i++) {
-            View child = getChildAt(i);
-            measureChild(child, widthMeasureSpec, heightMeasureSpec);
-            MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
-            height = Math.max(height, child.getMeasuredHeight() + lp.topMargin + topInsets);
-        }
-
+        val battery = battery!!
+        val progress = progress!!
+        val clock = clock!!
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && displayCutout != null) {
-            // Check progress covered
             if (offsetVertically(progressRect, progress, width)) {
-                offsetVertically(batteryRect, battery, width);
-                offsetVertically(clockRect, clock, width);
-                height = Math.max(progressRect.bottom, Math.max(batteryRect.bottom, clockRect.bottom));
+                offsetVertically(batteryRect, battery, width)
+                offsetVertically(clockRect, clock, width)
+                height = Math.max(progressRect.bottom, Math.max(batteryRect.bottom, clockRect.bottom))
             } else {
-                // Clamp left and right
-                int paddingLeft = getOffsetLeft(batteryRect, battery, width);
-                int paddingRight = getOffsetRight(clockRect, clock, width);
-                measureChild(batteryRect, battery, width, paddingLeft, paddingRight);
-                measureChild(progressRect, progress, width, paddingLeft, paddingRight);
-                measureChild(clockRect, clock, width, paddingLeft, paddingRight);
+                val left = getOffsetLeft(batteryRect, battery, width)
+                val right = getOffsetRight(clockRect, clock, width)
+                placeChild(batteryRect, battery, width, left, right)
+                placeChild(progressRect, progress, width, left, right)
+                placeChild(clockRect, clock, width, left, right)
             }
         } else {
-            measureChild(batteryRect, battery, width, 0, 0);
-            measureChild(progressRect, progress, width, 0, 0);
-            measureChild(clockRect, clock, width, 0, 0);
+            placeChild(batteryRect, battery, width, 0, 0)
+            placeChild(progressRect, progress, width, 0, 0)
+            placeChild(clockRect, clock, width, 0, 0)
         }
-
-        setMeasuredDimension(width, height);
+        setMeasuredDimension(width, height)
     }
 
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        battery.layout(batteryRect.left, batteryRect.top, batteryRect.right, batteryRect.bottom);
-        progress.layout(progressRect.left, progressRect.top, progressRect.right, progressRect.bottom);
-        clock.layout(clockRect.left, clockRect.top, clockRect.right, clockRect.bottom);
-
-        getLocationOnScreen(location);
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        battery!!.layout(batteryRect.left, batteryRect.top, batteryRect.right, batteryRect.bottom)
+        progress!!.layout(progressRect.left, progressRect.top, progressRect.right, progressRect.bottom)
+        clock!!.layout(clockRect.left, clockRect.top, clockRect.right, clockRect.bottom)
+        getLocationOnScreen(location)
         if (lastX != location[0] || lastY != location[1]) {
-            lastX = location[0];
-            lastY = location[1];
-            requestLayout();
+            lastX = location[0]
+            lastY = location[1]
+            requestLayout()
         }
     }
 
-    @Override
-    public MarginLayoutParams generateLayoutParams(AttributeSet attrs) {
-        return new MarginLayoutParams(getContext(), attrs);
-    }
+    override fun generateLayoutParams(attrs: AttributeSet): MarginLayoutParams = MarginLayoutParams(context, attrs)
 
-    @Override
-    protected boolean checkLayoutParams(ViewGroup.LayoutParams p) {
-        return p instanceof MarginLayoutParams;
-    }
+    override fun checkLayoutParams(p: LayoutParams?): Boolean = p is MarginLayoutParams
 
-    @Override
-    protected MarginLayoutParams generateLayoutParams(ViewGroup.LayoutParams lp) {
-        if (lp instanceof MarginLayoutParams) {
-            return new MarginLayoutParams((MarginLayoutParams) lp);
-        }
-        return new MarginLayoutParams(lp);
-    }
+    override fun generateLayoutParams(lp: LayoutParams): MarginLayoutParams = if (lp is MarginLayoutParams) MarginLayoutParams(lp) else MarginLayoutParams(lp)
 }

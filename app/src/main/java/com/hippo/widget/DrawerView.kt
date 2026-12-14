@@ -14,64 +14,48 @@
  * limitations under the License.
  */
 
-package com.hippo.widget;
+package com.hippo.widget
 
-import android.content.Context;
-import android.content.res.TypedArray;
-import android.util.AttributeSet;
-import android.widget.FrameLayout;
+import android.content.Context
+import android.util.AttributeSet
+import android.widget.FrameLayout
+import com.hippo.yorozuya.LayoutUtils
+import kotlin.math.min
 
-import com.hippo.yorozuya.LayoutUtils;
+open class DrawerView : FrameLayout {
+    private var maxWidth = 0
 
-public class DrawerView extends FrameLayout {
-    private static final int DEFAULT_MAX_WIDTH = 280;
-
-    private static final int[] SIZE_ATTRS = new int[]{
-            android.R.attr.maxWidth
-    };
-
-    private int mMaxWidth;
-
-    public DrawerView(Context context) {
-        super(context);
-        init(context, null);
+    constructor(context: Context) : super(context) {
+        init(context, null)
     }
 
-    public DrawerView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context, attrs);
+    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
+        init(context, attrs)
     }
 
-    public DrawerView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init(context, attrs);
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+        init(context, attrs)
     }
 
-    private void init(Context context, AttributeSet attrs) {
-        //noinspection resource
-        TypedArray a = context.obtainStyledAttributes(attrs, SIZE_ATTRS);
+    private fun init(context: Context, attrs: AttributeSet?) {
+        val attributes = context.obtainStyledAttributes(attrs, SIZE_ATTRS)
         try {
-            mMaxWidth = a.getDimensionPixelOffset(0, LayoutUtils.dp2pix(context, DEFAULT_MAX_WIDTH));
+            maxWidth = attributes.getDimensionPixelOffset(0, LayoutUtils.dp2pix(context, 280f))
         } finally {
-            a.recycle();
+            attributes.recycle()
         }
     }
 
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        switch (MeasureSpec.getMode(widthSpec)) {
-            case MeasureSpec.EXACTLY:
-                // Nothing to do
-                break;
-            case MeasureSpec.AT_MOST:
-                widthSpec = MeasureSpec.makeMeasureSpec(
-                        Math.min(MeasureSpec.getSize(widthSpec), mMaxWidth), MeasureSpec.EXACTLY);
-                break;
-            case MeasureSpec.UNSPECIFIED:
-                widthSpec = MeasureSpec.makeMeasureSpec(mMaxWidth, MeasureSpec.EXACTLY);
-                break;
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthSpec = when (MeasureSpec.getMode(widthMeasureSpec)) {
+            MeasureSpec.AT_MOST -> MeasureSpec.makeMeasureSpec(min(MeasureSpec.getSize(widthMeasureSpec), maxWidth), MeasureSpec.EXACTLY)
+            MeasureSpec.UNSPECIFIED -> MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY)
+            else -> widthMeasureSpec
         }
-        // Let super sort out the height
-        super.onMeasure(widthSpec, heightSpec);
+        super.onMeasure(widthSpec, heightMeasureSpec)
+    }
+
+    companion object {
+        private val SIZE_ATTRS = intArrayOf(android.R.attr.maxWidth)
     }
 }

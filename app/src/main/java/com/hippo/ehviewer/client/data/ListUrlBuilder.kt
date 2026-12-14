@@ -134,7 +134,7 @@ data class ListUrlBuilder(
         if (TextUtils.isEmpty(query)) {
             return
         }
-        val queries = StringUtils.split(query, '&')
+        val queries = StringUtils.split(query, '&')!!
         var category = 0
         var keyword: String? = null
         var enableAdvanceSearch = false

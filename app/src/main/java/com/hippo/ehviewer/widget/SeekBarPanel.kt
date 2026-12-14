@@ -65,7 +65,7 @@ class SeekBarPanel @JvmOverloads constructor(
         if (mSeekBar == null) {
             return super.onTouchEvent(event)
         } else {
-            ViewUtils.getLocationInAncestor(mSeekBar, mLocation, this)
+            ViewUtils.getLocationInAncestor(mSeekBar!!, mLocation, this)
             val offsetX = -mLocation[0].toFloat()
             val offsetY = -mLocation[1].toFloat()
             event.offsetLocation(offsetX, offsetY)

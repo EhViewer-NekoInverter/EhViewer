@@ -14,87 +14,71 @@
  * limitations under the License.
  */
 
-package com.hippo.yorozuya.thread;
+package com.hippo.yorozuya.thread
 
-import android.util.Log;
+import android.util.Log
+import java.util.Queue
+import java.util.concurrent.Executor
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.atomic.AtomicInteger
 
-import androidx.annotation.NonNull;
+open class InfiniteThreadExecutor(
+    private val keepAliveMillis: Long,
+    private val workQueue: Queue<Runnable>,
+    private val threadFactory: ThreadFactory,
+) : Executor {
+    private val threadCount = AtomicInteger()
 
-import java.util.Queue;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.atomic.AtomicInteger;
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val lock = java.lang.Object()
+    private var emptyThreadCount = 0
 
-public class InfiniteThreadExecutor implements Executor {
-    private final long mKeepAliveMillis;
-    private final Queue<Runnable> mWorkQueue;
-    private final ThreadFactory mThreadFactory;
-
-    private final AtomicInteger mThreadCount = new AtomicInteger();
-    private final Object mLock = new Object();
-    private int mEmptyThreadCount;
-
-    public InfiniteThreadExecutor(long keepAliveMillis, Queue<Runnable> workQueue, ThreadFactory threadFactory) {
-        mKeepAliveMillis = keepAliveMillis;
-        mWorkQueue = workQueue;
-        mThreadFactory = threadFactory;
-    }
-
-    @Override
-    public void execute(@NonNull Runnable command) {
-        synchronized (mLock) {
-            mWorkQueue.add(command);
-            if (mEmptyThreadCount > 0) {
-                --mEmptyThreadCount;
-                mLock.notify();
-                return;
+    override fun execute(command: Runnable) {
+        synchronized(lock) {
+            workQueue.add(command)
+            if (emptyThreadCount > 0) {
+                --emptyThreadCount
+                lock.notify()
+                return
             }
         }
-
-        mThreadFactory.newThread(new Task()).start();
+        threadFactory.newThread(Task()).start()
     }
 
-    public int getThreadCount() {
-        return mThreadCount.get();
-    }
+    open fun getThreadCount(): Int = threadCount.get()
 
-    private class Task implements Runnable {
-        @Override
-        public void run() {
-            mThreadCount.incrementAndGet();
-
-            boolean hasWait = false;
-            for (; ; ) {
-                Runnable command;
-                synchronized (mLock) {
-                    command = mWorkQueue.poll();
-                    if (command == null) {
-                        if (hasWait) {
-                            --mEmptyThreadCount;
-                        }
-                        break;
-                    }
-                }
+    private inner class Task : Runnable {
+        override fun run() {
+            threadCount.incrementAndGet()
+            var hasWaited = false
+            while (true) {
+                val command = synchronized(lock) {
+                    val next = workQueue.poll()
+                    if (next == null && hasWaited) --emptyThreadCount
+                    next
+                } ?: break
 
                 try {
-                    command.run();
-                } catch (Exception e) {
-                    Log.e("InfiniteThreadExecutor", "Error running command", e);
+                    command.run()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error running command", e)
                 }
 
-                synchronized (mLock) {
-                    ++mEmptyThreadCount;
+                synchronized(lock) {
+                    ++emptyThreadCount
                     try {
-                        mLock.wait(mKeepAliveMillis);
-                    } catch (InterruptedException e) {
-                        // Ignore
+                        lock.wait(keepAliveMillis)
+                    } catch (e: InterruptedException) {
+                        Log.w(TAG, "Worker interrupted while waiting", e)
                     }
                 }
-
-                hasWait = true;
+                hasWaited = true
             }
-
-            mThreadCount.decrementAndGet();
+            threadCount.decrementAndGet()
         }
+    }
+
+    companion object {
+        private const val TAG = "InfiniteThreadExecutor"
     }
 }
