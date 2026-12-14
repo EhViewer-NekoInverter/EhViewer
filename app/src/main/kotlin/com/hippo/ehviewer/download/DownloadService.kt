@@ -56,6 +56,7 @@ class DownloadService :
     private lateinit var downloadedDelay: NotificationDelay
     private lateinit var delay509: NotificationDelay
     private lateinit var channelId: String
+    private var foregroundDenied = false
 
     override fun onCreate() {
         super.onCreate()
@@ -75,7 +76,15 @@ class DownloadService :
             .setContentText(null)
             .setSubText(null)
             .setProgress(0, 0, true)
-        startForeground(ID_DOWNLOADING, downloadingBuilder.build())
+        runCatching {
+            startForeground(ID_DOWNLOADING, downloadingBuilder.build())
+        }.onFailure {
+            // Started from the background (e.g. system restart or stale notification action) on Android 12+
+            Log.w(TAG, "Can't start foreground, stopping service", it)
+            foregroundDenied = true
+            downloadManager.downloadListener = null
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
@@ -84,8 +93,13 @@ class DownloadService :
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (foregroundDenied) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         handleIntent(intent)
-        return START_STICKY
+        // Sticky restarts deliver a null intent from the background, which can't start foreground
+        return START_NOT_STICKY
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -467,6 +481,7 @@ class DownloadService :
     }
 
     companion object {
+        private const val TAG = "DownloadService"
         const val ACTION_START = "start"
         const val ACTION_START_RANGE = "start_range"
         const val ACTION_START_ALL = "start_all"
