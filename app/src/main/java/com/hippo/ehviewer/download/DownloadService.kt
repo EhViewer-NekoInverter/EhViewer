@@ -47,48 +47,40 @@ import com.hippo.yorozuya.collect.LongList
 class DownloadService :
     Service(),
     DownloadManager.DownloadListener {
-    private var mNotifyManager: NotificationManagerCompat? = null
-    private var mDownloadManager: DownloadManager? = null
-    private var mDownloadingBuilder: NotificationCompat.Builder? = null
-    private var mDownloadedBuilder: NotificationCompat.Builder? = null
-    private var m509dBuilder: NotificationCompat.Builder? = null
-    private var mDownloadingDelay: NotificationDelay? = null
-    private var mDownloadedDelay: NotificationDelay? = null
-    private var m509Delay: NotificationDelay? = null
-    private var mChannelID: String? = null
+    private lateinit var notificationManager: NotificationManagerCompat
+    private val downloadManager = DownloadManager
+    private lateinit var downloadingBuilder: NotificationCompat.Builder
+    private lateinit var downloadedBuilder: NotificationCompat.Builder
+    private lateinit var error509Builder: NotificationCompat.Builder
+    private lateinit var downloadingDelay: NotificationDelay
+    private lateinit var downloadedDelay: NotificationDelay
+    private lateinit var delay509: NotificationDelay
+    private lateinit var channelId: String
 
     override fun onCreate() {
         super.onCreate()
-        mChannelID = "$packageName.download"
-        mNotifyManager = NotificationManagerCompat.from(this)
-        mNotifyManager!!.createNotificationChannel(
+        channelId = "$packageName.download"
+        notificationManager = NotificationManagerCompat.from(this)
+        notificationManager.createNotificationChannel(
             NotificationChannelCompat.Builder(
-                mChannelID!!,
+                channelId,
                 NotificationManagerCompat.IMPORTANCE_LOW,
             )
                 .setName(getString(R.string.download_service))
                 .build(),
         )
-        mDownloadManager = DownloadManager
-        mDownloadManager!!.setDownloadListener(this)
+        downloadManager.downloadListener = this
         ensureDownloadingBuilder()
-        mDownloadingBuilder!!.setContentTitle(getString(R.string.download_service))
+        downloadingBuilder.setContentTitle(getString(R.string.download_service))
             .setContentText(null)
             .setSubText(null)
             .setProgress(0, 0, true)
-        startForeground(ID_DOWNLOADING, mDownloadingBuilder!!.build())
+        startForeground(ID_DOWNLOADING, downloadingBuilder.build())
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mNotifyManager = null
-        if (mDownloadManager != null) {
-            mDownloadManager!!.setDownloadListener(null)
-            mDownloadManager = null
-        }
-        mDownloadingBuilder = null
-        mDownloadedBuilder = null
-        m509dBuilder = null
+        downloadManager.downloadListener = null
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -97,55 +89,32 @@ class DownloadService :
     }
 
     private fun handleIntent(intent: Intent?) {
-        var action: String? = null
-        intent?.action?.let {
-            action = it
-        }
-        if (ACTION_START == action) {
-            val gi = intent!!.getParcelableExtraCompat<GalleryInfo>(KEY_GALLERY_INFO)
-            val label = intent.getStringExtra(KEY_LABEL)
-            if (gi != null && mDownloadManager != null) {
-                mDownloadManager!!.startDownload(gi, label)
+        val intent = intent ?: return checkStopSelf()
+        when (intent.action) {
+            ACTION_START -> {
+                intent.getParcelableExtraCompat<GalleryInfo>(KEY_GALLERY_INFO)?.let {
+                    downloadManager.startDownload(it, intent.getStringExtra(KEY_LABEL))
+                }
             }
-        } else if (ACTION_START_RANGE == action) {
-            val gidList = intent!!.getParcelableExtraCompat<LongList>(KEY_GID_LIST)
-            if (gidList != null && mDownloadManager != null) {
-                mDownloadManager!!.startRangeDownload(gidList)
+            ACTION_START_RANGE -> {
+                intent.getParcelableExtraCompat<LongList>(KEY_GID_LIST)?.let(downloadManager::startRangeDownload)
             }
-        } else if (ACTION_START_ALL == action) {
-            if (mDownloadManager != null) {
-                mDownloadManager!!.startAllDownload()
+            ACTION_START_ALL -> downloadManager.startAllDownload()
+            ACTION_STOP -> {
+                intent.getLongExtra(KEY_GID, -1).takeIf { it != -1L }?.let(downloadManager::stopDownload)
             }
-        } else if (ACTION_STOP == action) {
-            val gid = intent!!.getLongExtra(KEY_GID, -1)
-            if (gid != -1L && mDownloadManager != null) {
-                mDownloadManager!!.stopDownload(gid)
+            ACTION_STOP_CURRENT -> downloadManager.stopCurrentDownload()
+            ACTION_STOP_RANGE -> {
+                intent.getParcelableExtraCompat<LongList>(KEY_GID_LIST)?.let(downloadManager::stopRangeDownload)
             }
-        } else if (ACTION_STOP_CURRENT == action) {
-            if (mDownloadManager != null) {
-                mDownloadManager!!.stopCurrentDownload()
+            ACTION_STOP_ALL -> downloadManager.stopAllDownload()
+            ACTION_DELETE -> {
+                intent.getLongExtra(KEY_GID, -1).takeIf { it != -1L }?.let(downloadManager::deleteDownload)
             }
-        } else if (ACTION_STOP_RANGE == action) {
-            val gidList = intent!!.getParcelableExtraCompat<LongList>(KEY_GID_LIST)
-            if (gidList != null && mDownloadManager != null) {
-                mDownloadManager!!.stopRangeDownload(gidList)
+            ACTION_DELETE_RANGE -> {
+                intent.getParcelableExtraCompat<LongList>(KEY_GID_LIST)?.let(downloadManager::deleteRangeDownload)
             }
-        } else if (ACTION_STOP_ALL == action) {
-            if (mDownloadManager != null) {
-                mDownloadManager!!.stopAllDownload()
-            }
-        } else if (ACTION_DELETE == action) {
-            val gid = intent!!.getLongExtra(KEY_GID, -1)
-            if (gid != -1L && mDownloadManager != null) {
-                mDownloadManager!!.deleteDownload(gid)
-            }
-        } else if (ACTION_DELETE_RANGE == action) {
-            val gidList = intent!!.getParcelableExtraCompat<LongList>(KEY_GID_LIST)
-            if (gidList != null && mDownloadManager != null) {
-                mDownloadManager!!.deleteRangeDownload(gidList)
-            }
-        } else if (ACTION_CLEAR == action) {
-            clear()
+            ACTION_CLEAR -> clear()
         }
         checkStopSelf()
     }
@@ -153,14 +122,14 @@ class DownloadService :
     override fun onBind(intent: Intent): IBinder? = throw IllegalStateException("No bindService")
 
     private fun ensureDownloadingBuilder() {
-        if (mDownloadingBuilder != null) {
+        if (this::downloadingBuilder.isInitialized) {
             return
         }
         val stopAllIntent = Intent(this, DownloadService::class.java)
         stopAllIntent.action = ACTION_STOP_ALL
         val piStopAll =
             PendingIntent.getService(this, 0, stopAllIntent, PendingIntent.FLAG_IMMUTABLE)
-        mDownloadingBuilder = NotificationCompat.Builder(applicationContext, mChannelID!!)
+        downloadingBuilder = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -171,13 +140,13 @@ class DownloadService :
                 piStopAll,
             )
             .setShowWhen(false)
-            .setChannelId(mChannelID!!)
-        mDownloadingDelay =
-            NotificationDelay(this, mNotifyManager!!, mDownloadingBuilder!!, ID_DOWNLOADING)
+            .setChannelId(channelId)
+        downloadingDelay =
+            NotificationDelay(this, notificationManager, downloadingBuilder, ID_DOWNLOADING)
     }
 
     private fun ensureDownloadedBuilder() {
-        if (mDownloadedBuilder != null) {
+        if (this::downloadedBuilder.isInitialized) {
             return
         }
         val clearIntent = Intent(this, DownloadService::class.java)
@@ -195,22 +164,22 @@ class DownloadService :
             activityIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        mDownloadedBuilder = NotificationCompat.Builder(applicationContext, mChannelID!!)
+        downloadedBuilder = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(getString(R.string.stat_download_done_title))
             .setDeleteIntent(piClear)
             .setOngoing(false)
             .setAutoCancel(true)
             .setContentIntent(piActivity)
-        mDownloadedDelay =
-            NotificationDelay(this, mNotifyManager!!, mDownloadedBuilder!!, ID_DOWNLOADED)
+        downloadedDelay =
+            NotificationDelay(this, notificationManager, downloadedBuilder, ID_DOWNLOADED)
     }
 
     private fun ensure509Builder() {
-        if (m509dBuilder != null) {
+        if (this::error509Builder.isInitialized) {
             return
         }
-        m509dBuilder = NotificationCompat.Builder(applicationContext, mChannelID!!)
+        error509Builder = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(R.drawable.ic_baseline_warning_24)
             .setContentText(getString(R.string.stat_509_alert_title))
             .setContentText(getString(R.string.stat_509_alert_text))
@@ -220,25 +189,17 @@ class DownloadService :
             .setAutoCancel(true)
             .setOngoing(false)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
-        m509Delay = NotificationDelay(this, mNotifyManager!!, m509dBuilder!!, ID_509)
+        delay509 = NotificationDelay(this, notificationManager, error509Builder, ID_509)
     }
 
     override fun onGet509() {
-        if (mDownloadManager != null) {
-            mDownloadManager!!.stopAllDownload()
-        }
-        if (mNotifyManager == null) {
-            return
-        }
+        downloadManager.stopAllDownload()
         ensure509Builder()
-        m509dBuilder!!.setWhen(System.currentTimeMillis())
-        m509Delay!!.show()
+        error509Builder.setWhen(System.currentTimeMillis())
+        delay509.show()
     }
 
     override fun onStart(info: DownloadInfo) {
-        if (mNotifyManager == null) {
-            return
-        }
         ensureDownloadingBuilder()
         val bundle = Bundle()
         bundle.putLong(DownloadsScene.KEY_GID, info.gid)
@@ -252,18 +213,15 @@ class DownloadService :
             activityIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        mDownloadingBuilder!!.setContentTitle(EhUtils.getSuitableTitle(info))
+        downloadingBuilder.setContentTitle(EhUtils.getSuitableTitle(info))
             .setContentText(null)
             .setSubText(null)
             .setProgress(0, 0, true)
             .setContentIntent(piActivity)
-        mDownloadingDelay!!.startForeground()
+        downloadingDelay.startForeground()
     }
 
     private fun onUpdate(info: DownloadInfo) {
-        if (mNotifyManager == null) {
-            return
-        }
         ensureDownloadingBuilder()
         var speed = info.speed
         if (speed < 0) {
@@ -280,12 +238,12 @@ class DownloadService :
         } else {
             getString(R.string.download_speed_text, text)
         }
-        mDownloadingBuilder!!.setContentTitle(EhUtils.getSuitableTitle(info))
+        downloadingBuilder.setContentTitle(EhUtils.getSuitableTitle(info))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSubText(if (info.total == -1 || info.finished == -1) null else info.finished.toString() + "/" + info.total)
             .setProgress(info.total, info.finished, false)
-        mDownloadingDelay!!.startForeground()
+        downloadingDelay.startForeground()
     }
 
     override fun onDownload(info: DownloadInfo) {
@@ -297,86 +255,81 @@ class DownloadService :
     }
 
     override fun onFinish(info: DownloadInfo) {
-        if (mNotifyManager == null) {
-            return
-        }
-        if (null != mDownloadingDelay) {
-            mDownloadingDelay!!.cancel()
-        }
+        downloadingDelay.cancel()
         ensureDownloadedBuilder()
         val finish = info.state == DownloadInfo.STATE_FINISH
         val gid = info.gid
-        val index = sItemStateArray.indexOfKey(gid)
+        val index = itemStates.indexOfKey(gid)
         if (index < 0) { // Not contain
-            sItemStateArray.put(gid, finish)
-            sItemTitleArray.put(gid, EhUtils.getSuitableTitle(info))
-            sDownloadedCount++
+            itemStates.put(gid, finish)
+            itemTitles.put(gid, EhUtils.getSuitableTitle(info))
+            downloadedCount++
             if (finish) {
-                sFinishedCount++
+                finishedCount++
             } else {
-                sFailedCount++
+                failedCount++
             }
         } else { // Contain
-            val oldFinish = sItemStateArray.valueAt(index)
-            sItemStateArray.put(gid, finish)
-            sItemTitleArray.put(gid, EhUtils.getSuitableTitle(info))
+            val oldFinish = itemStates.valueAt(index)
+            itemStates.put(gid, finish)
+            itemTitles.put(gid, EhUtils.getSuitableTitle(info))
             if (oldFinish && !finish) {
-                sFinishedCount--
-                sFailedCount++
+                finishedCount--
+                failedCount++
             } else if (!oldFinish && finish) {
-                sFinishedCount++
-                sFailedCount--
+                finishedCount++
+                failedCount--
             }
         }
         val text: String
         val needStyle: Boolean
-        if (sFinishedCount != 0 && sFailedCount == 0) {
-            if (sFinishedCount == 1) {
-                text = if (sItemTitleArray.size() >= 1) {
+        if (finishedCount != 0 && failedCount == 0) {
+            if (finishedCount == 1) {
+                text = if (itemTitles.size() >= 1) {
                     getString(
                         R.string.stat_download_done_line_succeeded,
-                        sItemTitleArray.valueAt(0),
+                        itemTitles.valueAt(0),
                     )
                 } else {
-                    Log.d("TAG", "WTF, sItemTitleArray is null")
+                    Log.d("TAG", "WTF, itemTitles is null")
                     getString(R.string.error_unknown)
                 }
                 needStyle = false
             } else {
-                text = getString(R.string.stat_download_done_text_succeeded, sFinishedCount)
+                text = getString(R.string.stat_download_done_text_succeeded, finishedCount)
                 needStyle = true
             }
-        } else if (sFinishedCount == 0 && sFailedCount != 0) {
-            if (sFailedCount == 1) {
-                text = if (sItemTitleArray.size() >= 1) {
+        } else if (finishedCount == 0 && failedCount != 0) {
+            if (failedCount == 1) {
+                text = if (itemTitles.size() >= 1) {
                     getString(
                         R.string.stat_download_done_line_failed,
-                        sItemTitleArray.valueAt(0),
+                        itemTitles.valueAt(0),
                     )
                 } else {
-                    Log.d("TAG", "WTF, sItemTitleArray is null")
+                    Log.d("TAG", "WTF, itemTitles is null")
                     getString(R.string.error_unknown)
                 }
                 needStyle = false
             } else {
-                text = getString(R.string.stat_download_done_text_failed, sFailedCount)
+                text = getString(R.string.stat_download_done_text_failed, failedCount)
                 needStyle = true
             }
         } else {
-            text = getString(R.string.stat_download_done_text_mix, sFinishedCount, sFailedCount)
+            text = getString(R.string.stat_download_done_text_mix, finishedCount, failedCount)
             needStyle = true
         }
         val style: NotificationCompat.InboxStyle?
         if (needStyle) {
             style = NotificationCompat.InboxStyle()
             style.setBigContentTitle(getString(R.string.stat_download_done_title))
-            val stateArray = sItemStateArray
+            val stateArray = itemStates
             var i = 0
             val n = stateArray.size()
             while (i < n) {
                 val id = stateArray.keyAt(i)
                 val fin = stateArray.valueAt(i)
-                val title = sItemTitleArray[id]
+                val title = itemTitles[id]
                 if (title == null) {
                     i++
                     continue
@@ -392,118 +345,113 @@ class DownloadService :
         } else {
             style = null
         }
-        mDownloadedBuilder!!.setContentText(text)
+        downloadedBuilder.setContentText(text)
             .setStyle(style)
             .setWhen(System.currentTimeMillis())
-            .setNumber(sDownloadedCount)
-        mDownloadedDelay!!.show()
+            .setNumber(downloadedCount)
+        downloadedDelay.show()
         checkStopSelf()
     }
 
     override fun onCancel(info: DownloadInfo) {
-        if (mNotifyManager == null) {
-            return
-        }
-        if (null != mDownloadingDelay) {
-            mDownloadingDelay!!.cancel()
-        }
+        downloadingDelay.cancel()
         checkStopSelf()
     }
 
     private fun checkStopSelf() {
-        if (mDownloadManager == null || mDownloadManager!!.isIdle) {
+        if (downloadManager.isIdle) {
             ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
     }
 
     private class NotificationDelay(
-        private var mService: Service,
-        private val mNotifyManager: NotificationManagerCompat,
-        private val mBuilder: NotificationCompat.Builder,
-        private val mId: Int,
+        private val service: Service,
+        private val notificationManager: NotificationManagerCompat,
+        private val builder: NotificationCompat.Builder,
+        private val id: Int,
     ) : Runnable {
-        private var mLastTime: Long = 0
-        private var mPosted = false
+        private var lastTime: Long = 0
+        private var posted = false
 
         // false for show, true for cancel
         @Ops
-        private var mOps = 0
+        private var ops = 0
 
         fun show() {
-            if (mPosted) {
-                mOps = OPS_NOTIFY
+            if (posted) {
+                ops = OPS_NOTIFY
             } else {
                 val now = SystemClock.currentThreadTimeMillis()
-                if (now - mLastTime > DELAY) {
+                if (now - lastTime > DELAY) {
                     // Wait long enough, do it now
                     if (ActivityCompat.checkSelfPermission(
-                            mService,
+                            service,
                             Manifest.permission.POST_NOTIFICATIONS,
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
                         return
                     }
-                    mNotifyManager.notify(mId, mBuilder.build())
+                    notificationManager.notify(id, builder.build())
                 } else {
                     // Too quick, post delay
-                    mOps = OPS_NOTIFY
-                    mPosted = true
-                    SimpleHandler.getInstance().postDelayed(this, DELAY)
+                    ops = OPS_NOTIFY
+                    posted = true
+                    SimpleHandler.instance.postDelayed(this, DELAY)
                 }
-                mLastTime = now
+                lastTime = now
             }
         }
 
         fun cancel() {
-            if (mPosted) {
-                mOps = OPS_CANCEL
+            if (posted) {
+                ops = OPS_CANCEL
             } else {
                 val now = SystemClock.currentThreadTimeMillis()
-                if (now - mLastTime > DELAY) {
+                if (now - lastTime > DELAY) {
                     // Wait long enough, do it now
-                    mNotifyManager.cancel(mId)
+                    notificationManager.cancel(id)
                 } else {
                     // Too quick, post delay
-                    mOps = OPS_CANCEL
-                    mPosted = true
-                    SimpleHandler.getInstance().postDelayed(this, DELAY)
+                    ops = OPS_CANCEL
+                    posted = true
+                    SimpleHandler.instance.postDelayed(this, DELAY)
                 }
             }
         }
 
         fun startForeground() {
-            if (mPosted) {
-                mOps = OPS_START_FOREGROUND
+            if (posted) {
+                ops = OPS_START_FOREGROUND
             } else {
                 val now = SystemClock.currentThreadTimeMillis()
-                if (now - mLastTime > DELAY) {
+                if (now - lastTime > DELAY) {
                     // Wait long enough, do it now
-                    mService.startForeground(mId, mBuilder.build())
+                    service.startForeground(id, builder.build())
                 } else {
                     // Too quick, post delay
-                    mOps = OPS_START_FOREGROUND
-                    mPosted = true
-                    SimpleHandler.getInstance().postDelayed(this, DELAY)
+                    ops = OPS_START_FOREGROUND
+                    posted = true
+                    SimpleHandler.instance.postDelayed(this, DELAY)
                 }
             }
         }
 
         override fun run() {
-            mPosted = false
-            when (mOps) {
+            posted = false
+            when (ops) {
                 OPS_NOTIFY -> {
                     if (ActivityCompat.checkSelfPermission(
-                            mService,
+                            service,
                             Manifest.permission.POST_NOTIFICATIONS,
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
                         return
                     }
-                    mNotifyManager.notify(mId, mBuilder.build())
+                    notificationManager.notify(id, builder.build())
                 }
-                OPS_CANCEL -> mNotifyManager.cancel(mId)
-                OPS_START_FOREGROUND -> mService.startForeground(mId, mBuilder.build())
+                OPS_CANCEL -> notificationManager.cancel(id)
+                OPS_START_FOREGROUND -> service.startForeground(id, builder.build())
             }
         }
 
@@ -536,18 +484,18 @@ class DownloadService :
         private const val ID_DOWNLOADING = 1
         private const val ID_DOWNLOADED = 2
         private const val ID_509 = 3
-        private val sItemStateArray = LongSparseArray<Boolean>()
-        private val sItemTitleArray = LongSparseArray<String>()
-        private var sFailedCount = 0
-        private var sFinishedCount = 0
-        private var sDownloadedCount = 0
+        private val itemStates = LongSparseArray<Boolean>()
+        private val itemTitles = LongSparseArray<String>()
+        private var failedCount = 0
+        private var finishedCount = 0
+        private var downloadedCount = 0
 
         fun clear() {
-            sFailedCount = 0
-            sFinishedCount = 0
-            sDownloadedCount = 0
-            sItemStateArray.clear()
-            sItemTitleArray.clear()
+            failedCount = 0
+            finishedCount = 0
+            downloadedCount = 0
+            itemStates.clear()
+            itemTitles.clear()
         }
     }
 }

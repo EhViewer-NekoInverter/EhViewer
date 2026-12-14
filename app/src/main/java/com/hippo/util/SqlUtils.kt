@@ -22,7 +22,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 
 object SqlUtils {
-    @JvmStatic
     fun exeSQLSafely(db: SQLiteDatabase, sql: String) {
         try {
             db.execSQL(sql)
@@ -31,26 +30,23 @@ object SqlUtils {
         }
     }
 
-    @JvmStatic
     fun dropTable(db: SQLiteDatabase, tableName: String) {
         exeSQLSafely(db, "DROP TABLE IF EXISTS $tableName")
     }
 
-    @JvmStatic
     fun dropAllTable(db: SQLiteDatabase) {
-        val tables = mutableListOf<String>()
-        db.rawQuery("SELECT * FROM sqlite_master WHERE type='table';", null).use { cursor ->
-            cursor.moveToFirst()
-            while (!cursor.isAfterLast) {
-                val table = cursor.getString(1)
-                if (table != "android_metadata" && table != "sqlite_sequence") tables.add(table)
-                cursor.moveToNext()
+        val tables = db.rawQuery("SELECT * FROM sqlite_master WHERE type='table';", null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    cursor.getString(1)
+                        .takeUnless { it == "android_metadata" || it == "sqlite_sequence" }
+                        ?.let(::add)
+                }
             }
         }
         tables.forEach { dropTable(db, it) }
     }
 
-    @JvmStatic
     fun sqlEscapeString(value: String): String = value.replace("'", "''")
 
     private inline fun <T> readColumn(cursor: Cursor, column: String, default: T, read: (Int) -> T): T = try {
@@ -61,18 +57,13 @@ object SqlUtils {
         default
     }
 
-    @JvmStatic
     fun getBoolean(cursor: Cursor, column: String, defValue: Boolean): Boolean = readColumn(cursor, column, defValue) { cursor.getInt(it) != 0 }
 
-    @JvmStatic
     fun getInt(cursor: Cursor, column: String, defValue: Int): Int = readColumn(cursor, column, defValue, cursor::getInt)
 
-    @JvmStatic
     fun getLong(cursor: Cursor, column: String, defValue: Long): Long = readColumn(cursor, column, defValue, cursor::getLong)
 
-    @JvmStatic
     fun getFloat(cursor: Cursor, column: String, defValue: Float): Float = readColumn(cursor, column, defValue, cursor::getFloat)
 
-    @JvmStatic
     fun getString(cursor: Cursor, column: String, defValue: String?): String? = readColumn(cursor, column, defValue, cursor::getString)
 }

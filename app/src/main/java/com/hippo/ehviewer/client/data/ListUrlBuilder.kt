@@ -16,7 +16,6 @@
 package com.hippo.ehviewer.client.data
 
 import android.os.Parcelable
-import android.text.TextUtils
 import androidx.annotation.IntDef
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
@@ -25,7 +24,6 @@ import com.hippo.ehviewer.widget.AdvanceSearchTable
 import com.hippo.network.UrlBuilder
 import com.hippo.util.encodeUTF8
 import com.hippo.yorozuya.NumberUtils
-import com.hippo.yorozuya.StringUtils
 import java.io.UnsupportedEncodingException
 import java.net.URLDecoder
 import kotlinx.parcelize.Parcelize
@@ -34,11 +32,11 @@ import kotlinx.parcelize.Parcelize
 data class ListUrlBuilder(
     @get:Mode @param:Mode
     var mode: Int = MODE_NORMAL,
-    private var mPrev: String? = null,
-    private var mNext: String? = null,
-    private var mJumpTo: String? = null,
+    private var previousIndex: String? = null,
+    private var nextIndex: String? = null,
+    private var jumpToIndex: String? = null,
     var category: Int = EhUtils.NONE,
-    private var mKeyword: String? = null,
+    private var searchKeyword: String? = null,
     var hash: String? = null,
     var advanceSearch: Int = -1,
     var minRating: Int = -1,
@@ -48,11 +46,11 @@ data class ListUrlBuilder(
 ) : Parcelable {
     fun reset() {
         mode = MODE_NORMAL
-        mPrev = null
-        mNext = null
-        mJumpTo = null
+        previousIndex = null
+        nextIndex = null
+        jumpToIndex = null
         this.category = EhUtils.NONE
-        mKeyword = null
+        searchKeyword = null
         advanceSearch = -1
         minRating = -1
         pageFrom = -1
@@ -62,24 +60,24 @@ data class ListUrlBuilder(
     }
 
     fun setIndex(index: String?, isNext: Boolean = true) {
-        mNext = index?.takeIf { isNext }
-        mPrev = index?.takeUnless { isNext }
+        nextIndex = index?.takeIf { isNext }
+        previousIndex = index?.takeUnless { isNext }
     }
 
     fun setJumpTo(jumpTo: String?) {
-        mJumpTo = jumpTo
+        jumpToIndex = jumpTo
     }
 
     var keyword: String?
-        get() = if (MODE_UPLOADER == mode) "uploader:$mKeyword" else mKeyword
+        get() = if (mode == MODE_UPLOADER) "uploader:$searchKeyword" else searchKeyword
         set(keyword) {
-            mKeyword = keyword
+            searchKeyword = keyword
         }
 
     fun set(q: QuickSearch) {
         mode = q.mode
         this.category = q.category
-        mKeyword = q.keyword
+        searchKeyword = q.keyword
         advanceSearch = q.advanceSearch
         minRating = q.minRating
         pageFrom = q.pageFrom
@@ -91,7 +89,7 @@ data class ListUrlBuilder(
         val q = QuickSearch()
         q.mode = mode
         q.category = this.category
-        q.keyword = mKeyword
+        q.keyword = searchKeyword
         q.advanceSearch = advanceSearch
         q.minRating = minRating
         q.pageFrom = pageFrom
@@ -99,31 +97,14 @@ data class ListUrlBuilder(
         return q
     }
 
-    fun equalsQuickSearch(q: QuickSearch?): Boolean {
-        if (null == q) {
-            return false
-        }
-        if (q.mode != mode) {
-            return false
-        }
-        if (q.category != this.category) {
-            return false
-        }
-        if (!StringUtils.equals(q.keyword, mKeyword)) {
-            return false
-        }
-        if (q.advanceSearch != advanceSearch) {
-            return false
-        }
-        if (q.minRating != minRating) {
-            return false
-        }
-        return if (q.pageFrom != pageFrom) {
-            false
-        } else {
-            q.pageTo == pageTo
-        }
-    }
+    fun equalsQuickSearch(q: QuickSearch?): Boolean = q != null &&
+        q.mode == mode &&
+        q.category == category &&
+        q.keyword == searchKeyword &&
+        q.advanceSearch == advanceSearch &&
+        q.minRating == minRating &&
+        q.pageFrom == pageFrom &&
+        q.pageTo == pageTo
 
     /**
      * @param query xxx=yyy&mmm=nnn
@@ -131,10 +112,10 @@ data class ListUrlBuilder(
     // TODO page
     fun setQuery(query: String?) {
         reset()
-        if (TextUtils.isEmpty(query)) {
+        if (query.isNullOrEmpty()) {
             return
         }
-        val queries = StringUtils.split(query, '&')!!
+        val queries = query.split('&')
         var category = 0
         var keyword: String? = null
         var enableAdvanceSearch = false
@@ -153,7 +134,7 @@ data class ListUrlBuilder(
             val value = str.substring(index + 1)
             when (key) {
                 "f_cats" -> {
-                    val cats = NumberUtils.parseIntSafely(value, EhUtils.ALL_CATEGORY)
+                    val cats = NumberUtils.parseIntOr(value, EhUtils.ALL_CATEGORY)
                     category = category or (cats.inv() and EhUtils.ALL_CATEGORY)
                 }
                 "f_doujinshi" -> if ("1" == value) {
@@ -213,17 +194,17 @@ data class ListUrlBuilder(
                 "f_sr" -> if ("on" == value) {
                     enableMinRating = true
                 }
-                "f_srdd" -> minRating = NumberUtils.parseIntSafely(value, -1)
+                "f_srdd" -> minRating = NumberUtils.parseIntOr(value, -1)
                 "f_sp" -> if ("on" == value) {
                     enablePage = true
                 }
-                "f_spf" -> pageFrom = NumberUtils.parseIntSafely(value, -1)
-                "f_spt" -> pageTo = NumberUtils.parseIntSafely(value, -1)
+                "f_spf" -> pageFrom = NumberUtils.parseIntOr(value, -1)
+                "f_spt" -> pageTo = NumberUtils.parseIntOr(value, -1)
                 "f_shash" -> hash = value
             }
         }
         this.category = category
-        mKeyword = keyword
+        searchKeyword = keyword
         if (enableAdvanceSearch) {
             this.advanceSearch = advanceSearch
             if (enableMinRating) {
@@ -255,7 +236,7 @@ data class ListUrlBuilder(
                 ub.addQuery("f_cats", category.inv() and EhUtils.ALL_CATEGORY)
             }
             // Search key
-            mKeyword?.run {
+            searchKeyword?.run {
                 val keyword = trim { it <= ' ' }
                 if (keyword.isNotEmpty()) {
                     ub.addQuery("f_search", encodeUTF8(this))
@@ -264,13 +245,13 @@ data class ListUrlBuilder(
             hash?.let {
                 ub.addQuery("f_shash", it)
             }
-            mJumpTo?.let {
+            jumpToIndex?.let {
                 ub.addQuery("seek", it)
             }
-            mPrev?.let {
+            previousIndex?.let {
                 ub.addQuery("prev", it)
             }
-            mNext?.let {
+            nextIndex?.let {
                 ub.addQuery("next", it)
             }
             // Advance search
@@ -296,38 +277,34 @@ data class ListUrlBuilder(
             ub.build()
         }
         MODE_UPLOADER -> {
-            val sb = StringBuilder(EhUrl.host)
-            mKeyword?.let {
-                sb.append("uploader/")
-                sb.append(encodeUTF8(it))
-            }
-            mPrev?.let {
-                sb.append("?prev=").append(it)
-            }
-            mNext?.let {
-                sb.append("?next=").append(it)
-            }
-            mJumpTo?.let {
-                sb.append("&seek=").append(it)
-            }
-            sb.toString()
+            val builder = UrlBuilder(
+                buildString {
+                    append(EhUrl.host)
+                    searchKeyword?.let {
+                        append("uploader/")
+                        append(encodeUTF8(it))
+                    }
+                },
+            )
+            previousIndex?.let { builder.addQuery("prev", it) }
+            nextIndex?.let { builder.addQuery("next", it) }
+            jumpToIndex?.let { builder.addQuery("seek", it) }
+            builder.build()
         }
         MODE_TAG -> {
-            val sb = StringBuilder(EhUrl.host)
-            mKeyword?.let {
-                sb.append("tag/")
-                sb.append(encodeUTF8(it))
-            }
-            mPrev?.let {
-                sb.append("?prev=").append(it)
-            }
-            mNext?.let {
-                sb.append("?next=").append(it)
-            }
-            mJumpTo?.let {
-                sb.append("&seek=").append(it)
-            }
-            sb.toString()
+            val builder = UrlBuilder(
+                buildString {
+                    append(EhUrl.host)
+                    searchKeyword?.let {
+                        append("tag/")
+                        append(encodeUTF8(it))
+                    }
+                },
+            )
+            previousIndex?.let { builder.addQuery("prev", it) }
+            nextIndex?.let { builder.addQuery("next", it) }
+            jumpToIndex?.let { builder.addQuery("seek", it) }
+            builder.build()
         }
         MODE_WHATS_HOT -> EhUrl.popularUrl
         MODE_IMAGE_SEARCH -> {
@@ -338,15 +315,10 @@ data class ListUrlBuilder(
             ub.build()
         }
         MODE_TOPLIST -> {
-            val sb = StringBuilder(EhUrl.HOST_E)
-            sb.append("toplist.php?tl=")
-            mKeyword.orEmpty().let {
-                sb.append(encodeUTF8(it))
-            }
-            mJumpTo?.let {
-                sb.append("&p=").append(it)
-            }
-            sb.toString()
+            val builder = UrlBuilder("${EhUrl.HOST_E}toplist.php")
+            builder.addQuery("tl", encodeUTF8(searchKeyword.orEmpty()))
+            jumpToIndex?.let { builder.addQuery("p", it) }
+            builder.build()
         }
         else -> throw IllegalStateException("Unexpected value: $mode")
     }

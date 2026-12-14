@@ -52,12 +52,8 @@ object EhTagDatabase {
     const val TYPE_START = 1
     const val TYPE_CONTAIN = 2
     private lateinit var tagGroups: TagGroups
-    private val dir = AppConfig.getFilesDir("tag-translations")
-    private val urls = getMetadata(EhApplication.application)
-    private val sha1Name = urls?.get(0)!!
-    private val sha1Url = urls?.get(1)!!
-    private val dataName = urls?.get(2)!!
-    private val dataUrl = urls?.get(3)!!
+    private val dir = AppConfig.filesDirectory("tag-translations")
+    private val translationMetadata = getMetadata(EhApplication.application)
     private val updateLock = Mutex()
 
     fun isInitialized(): Boolean = this::tagGroups.isInitialized
@@ -169,25 +165,26 @@ object EhTagDatabase {
 
     private fun String.startsWithIgnoreSpace(other: String, ignoreCase: Boolean = true): Boolean = removeSpace().startsWith(other.removeSpace(), ignoreCase)
 
-    private val NAMESPACE_TO_PREFIX = HashMap<String, String>().also {
-        it["artist"] = "a"
-        it["character"] = "c"
-        it["cosplayer"] = "cos"
-        it["female"] = "f"
-        it["group"] = "g"
-        it["language"] = "l"
-        it["location"] = "loc"
-        it["male"] = "m"
-        it["mixed"] = "x"
-        it["other"] = "o"
-        it["parody"] = "p"
-        it["reclass"] = "r"
-    }
+    private val NAMESPACE_TO_PREFIX = mapOf(
+        "artist" to "a",
+        "character" to "c",
+        "cosplayer" to "cos",
+        "female" to "f",
+        "group" to "g",
+        "language" to "l",
+        "location" to "loc",
+        "male" to "m",
+        "mixed" to "x",
+        "other" to "o",
+        "parody" to "p",
+        "reclass" to "r",
+    )
 
     fun namespaceToPrefix(namespace: String): String? = NAMESPACE_TO_PREFIX[namespace]
 
-    private fun getMetadata(context: Context): Array<String>? = context.resources.getStringArray(R.array.tag_translation_metadata)
+    private fun getMetadata(context: Context): TranslationMetadata? = context.resources.getStringArray(R.array.tag_translation_metadata)
         .takeIf { it.size == 4 }
+        ?.let { TranslationMetadata(it[0], it[1], it[2], it[3]) }
 
     fun isTranslatable(context: Context): Boolean = context.resources.getBoolean(R.bool.tag_translatable)
 
@@ -195,7 +192,7 @@ object EhTagDatabase {
         file.source().buffer().use { it.readString(StandardCharsets.UTF_8) }
     }.getOrNull()
 
-    private fun checkData(sha1: String?, data: File): Boolean = sha1 != null && sha1 == UniFile.fromFile(data)?.sha1()
+    private fun checkData(sha1: String?, data: File): Boolean = sha1 != null && sha1 == UniFile.fromFile(data).sha1()
 
     private suspend fun save(url: String, file: File): Boolean {
         val request: Request = Request.Builder().url(url).build()
@@ -218,11 +215,12 @@ object EhTagDatabase {
     }
 
     suspend fun read() {
-        if (urls != null && !isInitialized()) {
+        val metadata = translationMetadata ?: return
+        val directory = dir ?: return
+        if (!isInitialized()) {
             runCatching {
-                checkNotNull(dir)
-                val sha1File = File(dir, sha1Name)
-                val dataFile = File(dir, dataName)
+                val sha1File = File(directory, metadata.sha1Name)
+                val dataFile = File(directory, metadata.dataName)
 
                 // Check current sha1 and current data
                 val sha1 = getFileContent(sha1File)
@@ -250,17 +248,18 @@ object EhTagDatabase {
     }
 
     suspend fun update(force: Boolean = false) {
+        val metadata = translationMetadata ?: return
+        val directory = dir ?: return
         val time = System.currentTimeMillis()
-        if (urls != null && (force || time - Settings.translationsLastUpdate > UPDATE_INTERVAL)) {
+        if (force || time - Settings.translationsLastUpdate > UPDATE_INTERVAL) {
             updateLock.withLock {
                 runCatching {
-                    checkNotNull(dir)
-                    val sha1File = File(dir, sha1Name)
-                    val dataFile = File(dir, dataName)
+                    val sha1File = File(directory, metadata.sha1Name)
+                    val dataFile = File(directory, metadata.dataName)
 
                     // Save new sha1
-                    val tempSha1File = File(dir, "$sha1Name.tmp")
-                    check(save(sha1Url, tempSha1File))
+                    val tempSha1File = File(directory, "${metadata.sha1Name}.tmp")
+                    check(save(metadata.sha1Url, tempSha1File))
                     val tempSha1 = getFileContent(tempSha1File)
 
                     // Check new sha1 and current sha1
@@ -271,8 +270,8 @@ object EhTagDatabase {
                     }
 
                     // Save new data
-                    val tempDataFile = File(dir, "$dataName.tmp")
-                    check(save(dataUrl, tempDataFile))
+                    val tempDataFile = File(directory, "${metadata.dataName}.tmp")
+                    check(save(metadata.dataUrl, tempDataFile))
 
                     // Check new sha1 and new data
                     if (!checkData(tempSha1, tempDataFile)) {
@@ -299,4 +298,11 @@ object EhTagDatabase {
             }
         }
     }
+
+    private data class TranslationMetadata(
+        val sha1Name: String,
+        val sha1Url: String,
+        val dataName: String,
+        val dataUrl: String,
+    )
 }

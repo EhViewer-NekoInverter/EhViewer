@@ -157,7 +157,11 @@ object CommonOperations {
             request.setMethod(EhClient.METHOD_ADD_FAVORITES)
             request.setArgs(galleryInfo.gid, galleryInfo.token, -1, "")
             request.setCallback(DelegateFavoriteCallback(listener, galleryInfo, null, -2))
-            request.enqueue(activity!!)
+            if (activity != null) {
+                request.enqueue(activity)
+            } else {
+                listener.onFailure(IllegalStateException("Activity is detached"))
+            }
         }
     }
 

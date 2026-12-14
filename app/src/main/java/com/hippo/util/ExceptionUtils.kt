@@ -32,8 +32,8 @@ object ExceptionUtils {
     fun getReadableString(e: Throwable?): String {
         e?.let { Log.e("ExceptionUtils", "Error", it) }
 
-        if (e?.cause is CloudflareBypassException) {
-            return e.cause!!.message!!
+        (e?.cause as? CloudflareBypassException)?.message?.let {
+            return it
         }
 
         return when (e) {
@@ -47,21 +47,21 @@ object ExceptionUtils {
                 getString(R.string.error_unknown_host)
             }
             is StatusCodeException -> {
-                val sb = StringBuilder()
-                sb.append(getString(R.string.error_bad_status_code, e.responseCode))
-                if (e.isIdentifiedResponseCode) {
-                    sb.append(", ").append(e.message)
+                buildString {
+                    append(getString(R.string.error_bad_status_code, e.responseCode))
+                    if (e.isIdentifiedResponseCode) {
+                        append(", ").append(e.message)
+                    }
                 }
-                sb.toString()
             }
-            is ProtocolException if e.message!!.startsWith("Too many follow-up requests:") -> {
+            is ProtocolException if e.message?.startsWith("Too many follow-up requests:") == true -> {
                 getString(R.string.error_redirection)
             }
             is ProtocolException, is SocketException, is SSLException -> {
                 getString(R.string.error_socket)
             }
             is EhException -> {
-                e.message!!
+                e.message ?: getString(R.string.error_unknown)
             }
             else -> {
                 getString(R.string.error_unknown)
@@ -72,13 +72,7 @@ object ExceptionUtils {
     fun throwIfFatal(t: Throwable) {
         // values here derived from https://github.com/ReactiveX/RxJava/issues/748#issuecomment-32471495
         when (t) {
-            is VirtualMachineError -> {
-                throw t
-            }
-            is ThreadDeath -> {
-                throw t
-            }
-            is LinkageError -> {
+            is VirtualMachineError, is ThreadDeath, is LinkageError -> {
                 throw t
             }
         }

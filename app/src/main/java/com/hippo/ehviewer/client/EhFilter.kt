@@ -19,16 +19,14 @@ import android.util.Log
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.dao.Filter
-import java.util.Locale
-import java.util.regex.Pattern
 
 object EhFilter {
-    private val mTitleFilterList: MutableList<Filter> = ArrayList()
-    private val mUploaderFilterList: MutableList<Filter> = ArrayList()
-    private val mTagFilterList: MutableList<Filter> = ArrayList()
-    private val mTagNamespaceFilterList: MutableList<Filter> = ArrayList()
-    private val mCommenterFilterList: MutableList<Filter> = ArrayList()
-    private val mCommentFilterList: MutableList<Filter> = ArrayList()
+    private val titleFilters = mutableListOf<Filter>()
+    private val uploaderFilters = mutableListOf<Filter>()
+    private val tagFilters = mutableListOf<Filter>()
+    private val tagNamespaceFilters = mutableListOf<Filter>()
+    private val commenterFilters = mutableListOf<Filter>()
+    private val commentFilters = mutableListOf<Filter>()
 
     private const val MODE_TITLE = 0
     const val MODE_UPLOADER = 1
@@ -39,45 +37,40 @@ object EhFilter {
     private val TAG = EhFilter::class.java.simpleName
 
     init {
-        val list = EhDB.allFilter
-        var i = 0
-        val n = list.size
-        while (i < n) {
-            val filter = list[i]
+        EhDB.allFilter.forEach { filter ->
             when (filter.mode) {
                 MODE_TITLE -> {
-                    filter.text = filter.text!!.lowercase(Locale.getDefault())
-                    mTitleFilterList.add(filter)
+                    filter.text = filter.text?.lowercase()
+                    filter.text?.let { titleFilters.add(filter) }
                 }
                 MODE_TAG -> {
-                    filter.text = filter.text!!.lowercase(Locale.getDefault())
-                    mTagFilterList.add(filter)
+                    filter.text = filter.text?.lowercase()
+                    filter.text?.let { tagFilters.add(filter) }
                 }
                 MODE_TAG_NAMESPACE -> {
-                    filter.text = filter.text!!.lowercase(Locale.getDefault())
-                    mTagNamespaceFilterList.add(filter)
+                    filter.text = filter.text?.lowercase()
+                    filter.text?.let { tagNamespaceFilters.add(filter) }
                 }
-                MODE_UPLOADER -> mUploaderFilterList.add(filter)
-                MODE_COMMENTER -> mCommenterFilterList.add(filter)
-                MODE_COMMENT -> mCommentFilterList.add(filter)
-                else -> Log.d(TAG, "Unknown mode: " + filter.mode)
+                MODE_UPLOADER -> uploaderFilters.add(filter)
+                MODE_COMMENTER -> commenterFilters.add(filter)
+                MODE_COMMENT -> commentFilters.add(filter)
+                else -> Log.d(TAG, "Unknown mode: ${filter.mode}")
             }
-            i++
         }
     }
 
     val titleFilterList: List<Filter>
-        get() = mTitleFilterList
+        get() = titleFilters
     val uploaderFilterList: List<Filter>
-        get() = mUploaderFilterList
+        get() = uploaderFilters
     val tagFilterList: List<Filter>
-        get() = mTagFilterList
+        get() = tagFilters
     val tagNamespaceFilterList: List<Filter>
-        get() = mTagNamespaceFilterList
+        get() = tagNamespaceFilters
     val commenterFilterList: List<Filter>
-        get() = mCommenterFilterList
+        get() = commenterFilters
     val commentFilterList: List<Filter>
-        get() = mCommentFilterList
+        get() = commentFilters
 
     fun applyTranslation(filter: Filter): String? {
         var text = filter.text ?: return null
@@ -108,24 +101,20 @@ object EhFilter {
     fun addFilter(filter: Filter): Boolean {
         // enable filter by default before it is added to database
         filter.enable = true
+        when (filter.mode) {
+            MODE_TITLE, MODE_TAG, MODE_TAG_NAMESPACE -> {
+                filter.text = filter.text?.lowercase() ?: return false
+            }
+        }
         if (!EhDB.addFilter(filter)) return false
         when (filter.mode) {
-            MODE_TITLE -> {
-                filter.text = filter.text!!.lowercase(Locale.getDefault())
-                mTitleFilterList.add(filter)
-            }
-            MODE_TAG -> {
-                filter.text = filter.text!!.lowercase(Locale.getDefault())
-                mTagFilterList.add(filter)
-            }
-            MODE_TAG_NAMESPACE -> {
-                filter.text = filter.text!!.lowercase(Locale.getDefault())
-                mTagNamespaceFilterList.add(filter)
-            }
-            MODE_UPLOADER -> mUploaderFilterList.add(filter)
-            MODE_COMMENTER -> mCommenterFilterList.add(filter)
-            MODE_COMMENT -> mCommentFilterList.add(filter)
-            else -> Log.d(TAG, "Unknown mode: " + filter.mode)
+            MODE_TITLE -> titleFilters.add(filter)
+            MODE_TAG -> tagFilters.add(filter)
+            MODE_TAG_NAMESPACE -> tagNamespaceFilters.add(filter)
+            MODE_UPLOADER -> uploaderFilters.add(filter)
+            MODE_COMMENTER -> commenterFilters.add(filter)
+            MODE_COMMENT -> commentFilters.add(filter)
+            else -> Log.d(TAG, "Unknown mode: ${filter.mode}")
         }
         return true
     }
@@ -139,71 +128,37 @@ object EhFilter {
     fun deleteFilter(filter: Filter) {
         EhDB.deleteFilter(filter)
         when (filter.mode) {
-            MODE_TITLE -> mTitleFilterList.remove(filter)
-            MODE_TAG -> mTagFilterList.remove(filter)
-            MODE_TAG_NAMESPACE -> mTagNamespaceFilterList.remove(filter)
-            MODE_UPLOADER -> mUploaderFilterList.remove(filter)
-            MODE_COMMENTER -> mCommenterFilterList.remove(filter)
-            MODE_COMMENT -> mCommentFilterList.remove(filter)
-            else -> Log.d(TAG, "Unknown mode: " + filter.mode)
+            MODE_TITLE -> titleFilters.remove(filter)
+            MODE_TAG -> tagFilters.remove(filter)
+            MODE_TAG_NAMESPACE -> tagNamespaceFilters.remove(filter)
+            MODE_UPLOADER -> uploaderFilters.remove(filter)
+            MODE_COMMENTER -> commenterFilters.remove(filter)
+            MODE_COMMENT -> commentFilters.remove(filter)
+            else -> Log.d(TAG, "Unknown mode: ${filter.mode}")
         }
     }
 
     @Synchronized
-    fun needTags(): Boolean = mTagFilterList.isNotEmpty() || mTagNamespaceFilterList.isNotEmpty()
+    fun needTags(): Boolean = tagFilters.isNotEmpty() || tagNamespaceFilters.isNotEmpty()
 
     @Synchronized
     fun filterTitle(info: GalleryInfo?): Boolean {
-        if (null == info) {
-            return false
+        val info = info ?: return false
+        val title = info.title?.lowercase() ?: return true
+        return titleFilters.none {
+            it.enable == true && it.text?.let(title::contains) == true
         }
-
-        // Title
-        val title = info.title
-        val filters: List<Filter> = mTitleFilterList
-        if (null != title && filters.isNotEmpty()) {
-            var i = 0
-            val n = filters.size
-            while (i < n) {
-                if (filters[i].enable!! &&
-                    title.lowercase(Locale.getDefault()).contains(
-                        filters[i].text!!,
-                    )
-                ) {
-                    return false
-                }
-                i++
-            }
-        }
-        return true
     }
 
     @Synchronized
     fun filterUploader(info: GalleryInfo?): Boolean {
-        if (null == info) {
-            return false
-        }
-
-        // Uploader
-        val uploader = info.uploader
-        val filters: List<Filter> = mUploaderFilterList
-        if (null != uploader && filters.isNotEmpty()) {
-            var i = 0
-            val n = filters.size
-            while (i < n) {
-                if (filters[i].enable!! && uploader == filters[i].text) {
-                    return false
-                }
-                i++
-            }
-        }
-        return true
+        val info = info ?: return false
+        val uploader = info.uploader ?: return true
+        return uploaderFilters.none { it.enable == true && uploader == it.text }
     }
 
-    private fun matchTag(tag: String?, filter: String?): Boolean {
-        if (null == tag || null == filter) {
-            return false
-        }
+    private fun matchTag(tag: String, filter: String?): Boolean {
+        filter ?: return false
         val tagNamespace: String?
         val tagName: String
         val filterNamespace: String?
@@ -224,8 +179,8 @@ object EhFilter {
             filterNamespace = filter.substring(0, index)
             filterName = filter.substring(index + 1)
         }
-        return if (null != tagNamespace &&
-            null != filterNamespace &&
+        return if (tagNamespace != null &&
+            filterNamespace != null &&
             tagNamespace != filterNamespace
         ) {
             false
@@ -236,101 +191,39 @@ object EhFilter {
 
     @Synchronized
     fun filterTag(info: GalleryInfo?): Boolean {
-        if (null == info) {
-            return false
+        val info = info ?: return false
+        val tags = info.simpleTags ?: return true
+        return tags.none { tag ->
+            tagFilters.any { it.enable == true && matchTag(tag, it.text) }
         }
-
-        // Tag
-        val tags = info.simpleTags
-        val filters: List<Filter> = mTagFilterList
-        if (null != tags && filters.isNotEmpty()) {
-            for (tag in tags) {
-                var i = 0
-                val n = filters.size
-                while (i < n) {
-                    if (filters[i].enable!! && matchTag(tag, filters[i].text)) {
-                        return false
-                    }
-                    i++
-                }
-            }
-        }
-        return true
     }
 
-    private fun matchTagNamespace(tag: String?, filter: String?): Boolean {
-        if (null == tag || null == filter) {
-            return false
-        }
-        val tagNamespace: String
+    private fun matchTagNamespace(tag: String, filter: String?): Boolean {
+        filter ?: return false
         val index = tag.indexOf(':')
-        return if (index >= 0) {
-            tagNamespace = tag.substring(0, index)
-            tagNamespace == filter
-        } else {
-            false
-        }
+        return index >= 0 && tag.substring(0, index) == filter
     }
 
     @Synchronized
     fun filterTagNamespace(info: GalleryInfo?): Boolean {
-        if (null == info) {
-            return false
+        val info = info ?: return false
+        val tags = info.simpleTags ?: return true
+        return tags.none { tag ->
+            tagNamespaceFilters.any { it.enable == true && matchTagNamespace(tag, it.text) }
         }
-        val tags = info.simpleTags
-        val filters: List<Filter> = mTagNamespaceFilterList
-        if (null != tags && filters.isNotEmpty()) {
-            for (tag in tags) {
-                var i = 0
-                val n = filters.size
-                while (i < n) {
-                    if (filters[i].enable!! && matchTagNamespace(tag, filters[i].text)) {
-                        return false
-                    }
-                    i++
-                }
-            }
-        }
-        return true
     }
 
     @Synchronized
     fun filterCommenter(commenter: String?): Boolean {
-        if (null == commenter) {
-            return false
-        }
-        val filters: List<Filter> = mCommenterFilterList
-        if (filters.isNotEmpty()) {
-            var i = 0
-            val n = filters.size
-            while (i < n) {
-                if (filters[i].enable!! && commenter == filters[i].text) {
-                    return false
-                }
-                i++
-            }
-        }
-        return true
+        commenter ?: return false
+        return commenterFilters.none { it.enable == true && commenter == it.text }
     }
 
     @Synchronized
     fun filterComment(comment: String?): Boolean {
-        if (null == comment) {
-            return false
+        comment ?: return false
+        return commentFilters.none { filter ->
+            filter.enable == true && filter.text?.let { Regex(it).containsMatchIn(comment) } == true
         }
-        val filters: List<Filter> = mCommentFilterList
-        if (filters.isNotEmpty()) {
-            var i = 0
-            val n = filters.size
-            while (i < n) {
-                if (filters[i].enable!!) {
-                    val p = Pattern.compile(filters[i].text!!)
-                    val m = p.matcher(comment)
-                    if (m.find()) return false
-                }
-                i++
-            }
-        }
-        return true
     }
 }

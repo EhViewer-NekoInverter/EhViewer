@@ -67,18 +67,14 @@ import okio.Path.Companion.toOkioPath
 class EhApplication :
     SceneApplication(),
     SingletonImageLoader.Factory {
-    private val mIdGenerator = IntIdGenerator()
-    private val mGlobalStuffMap = HashMap<Int, Any>()
-    private val mActivityList = ArrayList<Activity>()
+    private val idGenerator = IntIdGenerator()
+    private val globalStuffMap = HashMap<Int, Any>()
+    private val activityList = ArrayList<Activity>()
     val topActivity: EhActivity?
-        get() = if (mActivityList.isNotEmpty()) {
-            mActivityList[mActivityList.size - 1] as EhActivity
-        } else {
-            null
-        }
+        get() = activityList.lastOrNull() as? EhActivity
 
     fun recreateAllActivity() {
-        mActivityList.forEach { it.recreate() }
+        activityList.forEach(Activity::recreate)
     }
 
     @OptIn(DelicateCoroutinesApi::class)
@@ -121,7 +117,7 @@ class EhApplication :
                 theDawnOfNewDay()
             }
         }
-        mIdGenerator.setNextId(Settings.getInt(KEY_GLOBAL_STUFF_NEXT_ID, 0))
+        idGenerator.resetTo(Settings.getInt(KEY_GLOBAL_STUFF_NEXT_ID, 0))
         if (BuildConfig.DEBUG) {
             StrictMode.enableDefaults()
         }
@@ -175,37 +171,31 @@ class EhApplication :
     }
 
     private fun clearTempDir() {
-        var dir = AppConfig.getTempDir()
-        if (null != dir) {
-            FileUtils.deleteContent(dir)
-        }
-        dir = AppConfig.getExternalTempDir()
-        if (null != dir) {
-            FileUtils.deleteContent(dir)
-        }
+        listOfNotNull(AppConfig.tempDir, AppConfig.externalTempDir)
+            .forEach(FileUtils::deleteContent)
     }
 
     fun putGlobalStuff(o: Any): Int {
-        val id = mIdGenerator.nextId()
-        mGlobalStuffMap[id] = o
-        Settings.putInt(KEY_GLOBAL_STUFF_NEXT_ID, mIdGenerator.nextId())
+        val id = idGenerator.nextId()
+        globalStuffMap[id] = o
+        Settings.putInt(KEY_GLOBAL_STUFF_NEXT_ID, idGenerator.nextId())
         return id
     }
 
-    fun containGlobalStuff(id: Int): Boolean = mGlobalStuffMap.containsKey(id)
+    fun containGlobalStuff(id: Int): Boolean = id in globalStuffMap
 
-    fun removeGlobalStuff(id: Int): Any? = mGlobalStuffMap.remove(id)
+    fun removeGlobalStuff(id: Int): Any? = globalStuffMap.remove(id)
 
     fun removeGlobalStuff(o: Any) {
-        mGlobalStuffMap.values.removeAll(setOf(o))
+        globalStuffMap.values.removeAll(setOf(o))
     }
 
     fun registerActivity(activity: Activity) {
-        mActivityList.add(activity)
+        activityList.add(activity)
     }
 
     fun unregisterActivity(activity: Activity) {
-        mActivityList.remove(activity)
+        activityList.remove(activity)
     }
 
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context).apply {
@@ -269,7 +259,7 @@ class EhApplication :
                 .addInterceptor { chain ->
                     val request = chain.request()
                     val newRequest = request.newBuilder()
-                        .header("User-Agent", Settings.userAgent!!)
+                        .header("User-Agent", Settings.userAgent)
                         .build()
                     chain.proceed(newRequest)
                 }

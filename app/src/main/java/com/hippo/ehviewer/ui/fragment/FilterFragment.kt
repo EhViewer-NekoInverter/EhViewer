@@ -79,8 +79,8 @@ class FilterFragment : BaseFragment() {
     ): View? {
         val view = inflater.inflate(R.layout.activity_filter, container, false)
         val recyclerView: RecyclerView =
-            ViewUtils.`$$`(view, R.id.recycler_view) as EasyRecyclerView
-        val tip = ViewUtils.`$$`(view, R.id.tip) as TextView
+            ViewUtils.requireViewById(view, R.id.recycler_view) as EasyRecyclerView
+        val tip = ViewUtils.requireViewById(view, R.id.tip) as TextView
         mViewTransition = ViewTransition(recyclerView, tip)
         val fab = view.findViewById<FloatingActionButton>(R.id.fab)
         val drawable = ContextCompat.getDrawable(requireActivity(), R.drawable.big_filter)
@@ -93,7 +93,7 @@ class FilterFragment : BaseFragment() {
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             requireActivity().theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(requireActivity(), 1f),
+            LayoutUtils.dpToPx(requireActivity(), 1f),
         )
         decoration.setShowLastDivider(true)
         recyclerView.addItemDecoration(decoration)
@@ -173,8 +173,8 @@ class FilterFragment : BaseFragment() {
 
     private inner class AddFilterDialogHelper(dialog: AlertDialog) : View.OnClickListener {
         private var mDialog: AlertDialog = dialog
-        private var mSpinner: Spinner = ViewUtils.`$$`(dialog, R.id.spinner) as Spinner
-        private var mInputLayout: TextInputLayout = ViewUtils.`$$`(dialog, R.id.text_input_layout) as TextInputLayout
+        private var mSpinner: Spinner = ViewUtils.requireViewById(dialog, R.id.spinner) as Spinner
+        private var mInputLayout: TextInputLayout = ViewUtils.requireViewById(dialog, R.id.text_input_layout) as TextInputLayout
         private var mEditText: EditText = mInputLayout.editText!!
 
         init {

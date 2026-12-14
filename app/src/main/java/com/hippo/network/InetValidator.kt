@@ -15,40 +15,17 @@
  */
 package com.hippo.network
 
-import java.util.regex.Pattern
-
 object InetValidator {
-    private const val IPV4_REGEX = "^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$"
-    private val IPV4_PATTERN = Pattern.compile(IPV4_REGEX)
+    private val IPV4_PATTERN = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
 
     fun isValidInet4Address(inet4Address: String?): Boolean {
-        if (null == inet4Address) {
-            return false
-        }
-        val matcher = IPV4_PATTERN.matcher(inet4Address)
-        if (!matcher.find()) {
-            return false
-        }
+        val segments = IPV4_PATTERN.matchEntire(inet4Address.orEmpty())?.groupValues?.drop(1)
+            ?: return false
 
-        // verify that address subgroups are legal
-        for (i in 1..4) {
-            val ipSegment = matcher.group(i)
-            if (ipSegment == null || ipSegment.isEmpty()) {
-                return false
-            }
-            val iIpSegment: Int = try {
-                ipSegment.toInt()
-            } catch (_: NumberFormatException) {
-                return false
-            }
-            if (iIpSegment > 255) {
-                return false
-            }
-            if (ipSegment.length > 1 && ipSegment.startsWith("0")) {
-                return false
-            }
+        return segments.all { segment ->
+            segment.toIntOrNull() in 0..255 &&
+                (segment.length == 1 || !segment.startsWith('0'))
         }
-        return true
     }
 
     fun isValidInetPort(inetPort: Int): Boolean = inetPort in 0..65535

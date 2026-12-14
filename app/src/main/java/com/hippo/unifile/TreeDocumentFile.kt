@@ -21,23 +21,13 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.webkit.MimeTypeMap
 
-internal class TreeDocumentFile : UniFile {
-    private val mContext: Context
-    override var uri: Uri
-    private var mFilename: String? = null
-
-    constructor(parent: UniFile?, context: Context, uri: Uri) : super(parent) {
-        mContext = context.applicationContext
-        this.uri = uri
-    }
-
-    private constructor(parent: UniFile, context: Context, uri: Uri, filename: String?) : super(
-        parent,
-    ) {
-        mContext = context.applicationContext
-        this.uri = uri
-        mFilename = filename
-    }
+internal class TreeDocumentFile(
+    parent: UniFile?,
+    context: Context,
+    override var uri: Uri,
+    private val filename: String? = null,
+) : UniFile(parent) {
+    private val context = context.applicationContext
 
     override fun createFile(displayName: String): UniFile? {
         val child = findFile(displayName)
@@ -58,11 +48,11 @@ internal class TreeDocumentFile : UniFile {
                 val extension = displayName.substring(index + 1)
                 val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
                 if (!mimeType.isNullOrEmpty()) {
-                    val result = DocumentsContractApi21.createFile(mContext, uri, mimeType, name)
+                    val result = DocumentsContractUtils.createFile(context, uri, mimeType, name)
                     return if (result != null) {
                         TreeDocumentFile(
                             this,
-                            mContext,
+                            context,
                             result,
                             displayName,
                         )
@@ -73,8 +63,8 @@ internal class TreeDocumentFile : UniFile {
             }
 
             // Not dot in displayName or dot is the first char or can't get MimeType
-            val result = DocumentsContractApi21.createFile(
-                mContext,
+            val result = DocumentsContractUtils.createFile(
+                context,
                 uri,
                 "application/octet-stream",
                 displayName,
@@ -82,7 +72,7 @@ internal class TreeDocumentFile : UniFile {
             if (result != null) {
                 TreeDocumentFile(
                     this,
-                    mContext,
+                    context,
                     result,
                     displayName,
                 )
@@ -101,11 +91,11 @@ internal class TreeDocumentFile : UniFile {
                 null
             }
         } else {
-            val result = DocumentsContractApi21.createDirectory(mContext, uri, displayName)
+            val result = DocumentsContractUtils.createDirectory(context, uri, displayName)
             if (result != null) {
                 TreeDocumentFile(
                     this,
-                    mContext,
+                    context,
                     result,
                     displayName,
                 )
@@ -116,21 +106,21 @@ internal class TreeDocumentFile : UniFile {
     }
 
     override val name: String?
-        get() = DocumentsContractApi19.getName(mContext, uri)
+        get() = DocumentsContractUtils.getName(context, uri)
     override val type: String?
-        get() = DocumentsContractApi19.getType(mContext, uri)
+        get() = DocumentsContractUtils.getType(context, uri)
     override val isDirectory: Boolean
-        get() = DocumentsContractApi19.isDirectory(mContext, uri)
+        get() = DocumentsContractUtils.isDirectory(context, uri)
     override val isFile: Boolean
-        get() = DocumentsContractApi19.isFile(mContext, uri)
+        get() = DocumentsContractUtils.isFile(context, uri)
 
-    override fun lastModified(): Long = DocumentsContractApi19.lastModified(mContext, uri)
+    override fun lastModified(): Long = DocumentsContractUtils.lastModified(context, uri)
 
-    override fun length(): Long = DocumentsContractApi19.length(mContext, uri)
+    override fun length(): Long = DocumentsContractUtils.length(context, uri)
 
-    override fun canRead(): Boolean = DocumentsContractApi19.canRead(mContext, uri)
+    override fun canRead(): Boolean = DocumentsContractUtils.canRead(context, uri)
 
-    override fun canWrite(): Boolean = DocumentsContractApi19.canWrite(mContext, uri)
+    override fun canWrite(): Boolean = DocumentsContractUtils.canWrite(context, uri)
 
     override fun ensureDir(): Boolean {
         if (isDirectory) {
@@ -138,12 +128,8 @@ internal class TreeDocumentFile : UniFile {
         } else if (isFile) {
             return false
         }
-        val parent = parentFile
-        return if (parent != null && parent.ensureDir() && mFilename != null) {
-            parent.createDirectory(mFilename!!) != null
-        } else {
-            false
-        }
+        val filename = filename ?: return false
+        return parentFile?.takeIf { it.ensureDir() }?.createDirectory(filename) != null
     }
 
     override fun ensureFile(): Boolean {
@@ -152,60 +138,48 @@ internal class TreeDocumentFile : UniFile {
         } else if (isDirectory) {
             return false
         }
-        val parent = parentFile
-        return if (parent != null && parent.ensureDir() && mFilename != null) {
-            parent.createFile(mFilename!!) != null
-        } else {
-            false
-        }
+        val filename = filename ?: return false
+        return parentFile?.takeIf { it.ensureDir() }?.createFile(filename) != null
     }
 
     override fun subFile(displayName: String): UniFile {
-        val childUri = DocumentsContractApi21.buildChildUri(uri, displayName)
-        return TreeDocumentFile(this, mContext, childUri, displayName)
+        val childUri = DocumentsContractUtils.buildChildUri(uri, displayName)
+        return TreeDocumentFile(this, context, childUri, displayName)
     }
 
-    override fun delete(): Boolean = DocumentsContractApi19.delete(mContext, uri)
+    override fun delete(): Boolean = DocumentsContractUtils.delete(context, uri)
 
-    override fun exists(): Boolean = DocumentsContractApi19.exists(mContext, uri)
+    override fun exists(): Boolean = DocumentsContractUtils.exists(context, uri)
 
-    private fun getFilenameForUri(uri: Uri): String? {
-        val path = uri.path
-        if (path != null) {
-            val index = path.lastIndexOf('/')
-            if (index >= 0) {
-                return path.substring(index + 1)
-            }
-        }
-        return null
-    }
+    private fun getFilenameForUri(uri: Uri): String? = uri.path
+        ?.takeIf { '/' in it }
+        ?.substringAfterLast('/')
 
     override fun listFiles(): Array<UniFile> {
-        val result = DocumentsContractApi21.listFiles(mContext, uri)
-        return result.map { TreeDocumentFile(this, mContext, it, getFilenameForUri(it)) }.toTypedArray()
+        val result = DocumentsContractUtils.listFiles(context, uri)
+        return result.map { TreeDocumentFile(this, context, it, getFilenameForUri(it)) }.toTypedArray()
     }
 
     override fun listFiles(filter: FilenameFilter?): Array<UniFile> {
         if (filter == null) {
             return listFiles()
         }
-        val result = DocumentsContractApi21.listFiles(mContext, uri)
-        val results = ArrayList<UniFile>()
-        for (uri in result) {
-            val name = getFilenameForUri(uri)
+        return DocumentsContractUtils.listFiles(context, uri).mapNotNull { childUri ->
+            val name = getFilenameForUri(childUri)
             if (filter.accept(this, name)) {
-                results.add(TreeDocumentFile(this, mContext, uri, name))
+                TreeDocumentFile(this, context, childUri, name)
+            } else {
+                null
             }
-        }
-        return results.toTypedArray<UniFile>()
+        }.toTypedArray()
     }
 
     override fun findFile(displayName: String): UniFile? {
-        val childUri = DocumentsContractApi21.buildChildUri(uri, displayName)
-        return if (DocumentsContractApi19.exists(mContext, childUri)) {
+        val childUri = DocumentsContractUtils.buildChildUri(uri, displayName)
+        return if (DocumentsContractUtils.exists(context, childUri)) {
             TreeDocumentFile(
                 this,
-                mContext,
+                context,
                 childUri,
                 displayName,
             )
@@ -215,7 +189,7 @@ internal class TreeDocumentFile : UniFile {
     }
 
     override fun renameTo(displayName: String): Boolean {
-        val result = DocumentsContractApi21.renameTo(mContext, uri, displayName)
+        val result = DocumentsContractUtils.renameTo(context, uri, displayName)
         return if (result != null) {
             uri = result
             true
@@ -224,7 +198,7 @@ internal class TreeDocumentFile : UniFile {
         }
     }
 
-    override fun openFileDescriptor(mode: String): ParcelFileDescriptor = Contracts.openFileDescriptor(mContext, uri, mode)
+    override fun openFileDescriptor(mode: String): ParcelFileDescriptor = Contracts.openFileDescriptor(context, uri, mode)
 
     companion object {
         private val TAG = TreeDocumentFile::class.java.simpleName

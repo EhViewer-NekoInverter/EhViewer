@@ -16,44 +16,31 @@
 package com.hippo.ehviewer.client.parser
 
 import com.hippo.ehviewer.client.exception.ParseException
-import com.hippo.yorozuya.StringUtils
-import java.util.regex.Matcher
-import java.util.regex.Pattern
+import com.hippo.yorozuya.unescapeXml
 import org.json.JSONException
 import org.json.JSONObject
 
 object GalleryPageApiParser {
-    private val PATTERN_IMAGE_URL = Pattern.compile("<img[^>]*src=\"([^\"]+)\" style")
-    private val PATTERN_SKIP_HATH_KEY = Pattern.compile("onclick=\"return nl\\('([^)]+)'\\)")
+    private val PATTERN_IMAGE_URL = Regex("""<img[^>]*src="([^"]+)" style""")
+    private val PATTERN_SKIP_HATH_KEY = Regex("""onclick="return nl\('([^)]+)'\)""")
     private val PATTERN_ORIGIN_IMAGE_URL =
-        Pattern.compile("<a href=\"([^\"]+)fullimg([^\"]+)\">")
+        Regex("""<a href="([^"]+)fullimg([^"]+)">""")
 
     fun parse(body: String): Result = try {
-        var m: Matcher
         val jo = JSONObject(body)
         if (jo.has("error")) {
             throw ParseException(jo.getString("error"))
         }
         val i3 = jo.getString("i3")
-        m = PATTERN_IMAGE_URL.matcher(i3)
-        val imageUrl = if (m.find()) {
-            StringUtils.unescapeXml(m.group(1)?.let { StringUtils.trim(it) })
-        } else {
-            null
-        }
+        val imageUrl = PATTERN_IMAGE_URL.find(i3)?.groupValues?.get(1)
+            ?.trim()
+            ?.unescapeXml()
         val i6 = jo.getString("i6")
-        m = PATTERN_SKIP_HATH_KEY.matcher(i6)
-        val skipHathKey = if (m.find()) {
-            StringUtils.unescapeXml(m.group(1)?.let { StringUtils.trim(it) })
-        } else {
-            null
-        }
-        m = PATTERN_ORIGIN_IMAGE_URL.matcher(i6)
-        val originImageUrl = if (m.find()) {
-            StringUtils.unescapeXml(m.group(1)) + "fullimg" +
-                StringUtils.unescapeXml(m.group(2))
-        } else {
-            null
+        val skipHathKey = PATTERN_SKIP_HATH_KEY.find(i6)?.groupValues?.get(1)
+            ?.trim()
+            ?.unescapeXml()
+        val originImageUrl = PATTERN_ORIGIN_IMAGE_URL.find(i6)?.groupValues?.let {
+            it[1].unescapeXml() + "fullimg" + it[2].unescapeXml()
         }
         if (!imageUrl.isNullOrEmpty()) {
             Result(imageUrl, skipHathKey, originImageUrl)

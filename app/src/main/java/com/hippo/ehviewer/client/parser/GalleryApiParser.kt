@@ -35,11 +35,11 @@ object GalleryApiParser {
             gi.uploader = g.getString("uploader")
             gi.posted =
                 ParserUtils.formatDate(ParserUtils.parseLong(g.getString("posted"), 0) * 1000)
-            gi.rating = NumberUtils.parseFloatSafely(g.getString("rating"), 0.0f)
+            gi.rating = NumberUtils.parseFloatOr(g.getString("rating"), 0.0f)
             // tags
             val tagJa = g.getJSONArray("tags")
             gi.simpleTags = (0 until tagJa.length()).map { tagJa.getString(it) }.toTypedArray()
-            gi.pages = NumberUtils.parseIntSafely(g.getString("filecount"), 0)
+            gi.pages = NumberUtils.parseIntOr(g.getString("filecount"), 0)
             gi.generateSLang()
         }
     }

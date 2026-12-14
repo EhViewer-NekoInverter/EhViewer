@@ -25,8 +25,10 @@ import org.jsoup.Jsoup
 object GalleryNotAvailableParser {
     fun parse(body: String): String? = runCatching {
         val document = Jsoup.parse(body)
-        val d = JsoupUtils.getElementByClass(document, "d")
-        d!!.child(0).html().replace("<br>", "\n")
+        checkNotNull(JsoupUtils.getElementByClass(document, "d"))
+            .child(0)
+            .html()
+            .replace("<br>", "\n")
     }.getOrElse {
         ExceptionUtils.throwIfFatal(it)
         Log.e("GalleryNotAvailableParser", "Error", it)

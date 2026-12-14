@@ -21,7 +21,7 @@ import com.hippo.drawable.UnikeryDrawable
 import com.hippo.widget.ObservedTextView
 
 class URLImageGetter(
-    private val mTextView: ObservedTextView,
+    private val textView: ObservedTextView,
 ) : ImageGetter {
-    override fun getDrawable(source: String): Drawable = UnikeryDrawable(mTextView).apply { load(source) }
+    override fun getDrawable(source: String): Drawable = UnikeryDrawable(textView).apply { load(source) }
 }

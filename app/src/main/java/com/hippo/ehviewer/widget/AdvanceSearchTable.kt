@@ -32,40 +32,40 @@ import com.hippo.ehviewer.R
 import com.hippo.util.getParcelableCompat
 import com.hippo.yorozuya.NumberUtils
 
-class AdvanceSearchTable @JvmOverloads constructor(
+class AdvanceSearchTable(
     context: Context,
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
-    private var mSh: CheckBox
-    private var mSto: CheckBox
-    private var mSr: CheckBox
-    private var mMinRating: Spinner
-    private var mSp: CheckBox
-    private var mSpf: EditText
-    private var mSpt: EditText
-    private var mSfl: CheckBox
-    private var mSfu: CheckBox
-    private var mSft: CheckBox
+    private var sh: CheckBox
+    private var sto: CheckBox
+    private var sr: CheckBox
+    private var minRatingSpinner: Spinner
+    private var sp: CheckBox
+    private var spf: EditText
+    private var spt: EditText
+    private var sfl: CheckBox
+    private var sfu: CheckBox
+    private var sft: CheckBox
 
     init {
         orientation = VERTICAL
         val inflater = LayoutInflater.from(context)
         inflater.inflate(R.layout.widget_advance_search_table, this)
         val row0 = getChildAt(0) as ViewGroup
-        mSh = row0.getChildAt(0) as CheckBox
-        mSto = row0.getChildAt(1) as CheckBox
+        sh = row0.getChildAt(0) as CheckBox
+        sto = row0.getChildAt(1) as CheckBox
         val row1 = getChildAt(1) as ViewGroup
-        mSr = row1.getChildAt(0) as CheckBox
-        mMinRating = row1.getChildAt(1) as Spinner
+        sr = row1.getChildAt(0) as CheckBox
+        minRatingSpinner = row1.getChildAt(1) as Spinner
         val row2 = getChildAt(2) as ViewGroup
-        mSp = row2.getChildAt(0) as CheckBox
-        mSpf = row2.getChildAt(1) as EditText
-        mSpt = row2.getChildAt(3) as EditText
+        sp = row2.getChildAt(0) as CheckBox
+        spf = row2.getChildAt(1) as EditText
+        spt = row2.getChildAt(3) as EditText
         val row4 = getChildAt(4) as ViewGroup
-        mSfl = row4.getChildAt(0) as CheckBox
-        mSfu = row4.getChildAt(1) as CheckBox
-        mSft = row4.getChildAt(2) as CheckBox
-        mSpt.setOnEditorActionListener { v: TextView, _: Int, _: KeyEvent? ->
+        sfl = row4.getChildAt(0) as CheckBox
+        sfu = row4.getChildAt(1) as CheckBox
+        sft = row4.getChildAt(2) as CheckBox
+        spt.setOnEditorActionListener { v: TextView, _: Int, _: KeyEvent? ->
             val nextView = v.focusSearch(FOCUS_DOWN)
             nextView?.requestFocus(FOCUS_DOWN)
             true
@@ -75,25 +75,25 @@ class AdvanceSearchTable @JvmOverloads constructor(
     var advanceSearch: Int
         get() {
             var advanceSearch = 0
-            if (mSh.isChecked) advanceSearch = advanceSearch or SH
-            if (mSto.isChecked) advanceSearch = advanceSearch or STO
-            if (mSfl.isChecked) advanceSearch = advanceSearch or SFL
-            if (mSfu.isChecked) advanceSearch = advanceSearch or SFU
-            if (mSft.isChecked) advanceSearch = advanceSearch or SFT
+            if (sh.isChecked) advanceSearch = advanceSearch or SH
+            if (sto.isChecked) advanceSearch = advanceSearch or STO
+            if (sfl.isChecked) advanceSearch = advanceSearch or SFL
+            if (sfu.isChecked) advanceSearch = advanceSearch or SFU
+            if (sft.isChecked) advanceSearch = advanceSearch or SFT
             return advanceSearch
         }
         set(advanceSearch) {
-            mSh.isChecked = NumberUtils.int2boolean(advanceSearch and SH)
-            mSto.isChecked = NumberUtils.int2boolean(advanceSearch and STO)
-            mSfl.isChecked = NumberUtils.int2boolean(advanceSearch and SFL)
-            mSfu.isChecked = NumberUtils.int2boolean(advanceSearch and SFU)
-            mSft.isChecked = NumberUtils.int2boolean(advanceSearch and SFT)
+            sh.isChecked = NumberUtils.isNonZero(advanceSearch and SH)
+            sto.isChecked = NumberUtils.isNonZero(advanceSearch and STO)
+            sfl.isChecked = NumberUtils.isNonZero(advanceSearch and SFL)
+            sfu.isChecked = NumberUtils.isNonZero(advanceSearch and SFU)
+            sft.isChecked = NumberUtils.isNonZero(advanceSearch and SFT)
         }
 
     var minRating: Int
         get() {
-            val position = mMinRating.selectedItemPosition
-            return if (mSr.isChecked && position >= 0) {
+            val position = minRatingSpinner.selectedItemPosition
+            return if (sr.isChecked && position >= 0) {
                 position + 2
             } else {
                 -1
@@ -101,16 +101,16 @@ class AdvanceSearchTable @JvmOverloads constructor(
         }
         set(minRating) {
             if (minRating in 2..5) {
-                mSr.isChecked = true
-                mMinRating.setSelection(minRating - 2)
+                sr.isChecked = true
+                minRatingSpinner.setSelection(minRating - 2)
             } else {
-                mSr.isChecked = false
+                sr.isChecked = false
             }
         }
 
     var pageFrom: Int
-        get() = if (mSp.isChecked) {
-            NumberUtils.parseIntSafely(mSpf.text.toString(), -1)
+        get() = if (sp.isChecked) {
+            NumberUtils.parseIntOr(spf.text.toString(), -1)
         } else {
             -1
         }
@@ -118,17 +118,17 @@ class AdvanceSearchTable @JvmOverloads constructor(
         @SuppressLint("SetTextI18n")
         set(pageFrom) {
             if (pageFrom > 0) {
-                mSpf.setText(pageFrom.toString())
-                mSp.isChecked = true
+                spf.setText(pageFrom.toString())
+                sp.isChecked = true
             } else {
-                mSp.isChecked = false
-                mSpf.text = null
+                sp.isChecked = false
+                spf.text = null
             }
         }
 
     var pageTo: Int
-        get() = if (mSp.isChecked) {
-            NumberUtils.parseIntSafely(mSpt.text.toString(), -1)
+        get() = if (sp.isChecked) {
+            NumberUtils.parseIntOr(spt.text.toString(), -1)
         } else {
             -1
         }
@@ -136,10 +136,10 @@ class AdvanceSearchTable @JvmOverloads constructor(
         @SuppressLint("SetTextI18n")
         set(pageTo) {
             if (pageTo > 0) {
-                mSpt.setText(pageTo.toString())
-                mSp.isChecked = true
+                spt.setText(pageTo.toString())
+                sp.isChecked = true
             } else {
-                mSp.isChecked = false
+                sp.isChecked = false
             }
         }
 

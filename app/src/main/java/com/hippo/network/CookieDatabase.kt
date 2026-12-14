@@ -86,45 +86,52 @@ abstract class CookiesDatabase : RoomDatabase() {
 }
 
 internal class CookieDatabase(context: Context, name: String) {
+    private val db = Room.databaseBuilder(context, CookiesDatabase::class.java, name).build()
+    private val cookiesDao = db.cookiesDao()
+
     private val cookiesList by lazy {
         val now = System.currentTimeMillis()
-        db.cookiesDao().list().mapNotNull {
-            it.takeUnless { !it.persistent || it.expiresAt <= now } ?: run {
-                db.cookiesDao().delete(it)
+        cookiesDao.list().mapNotNull { cookie ->
+            if (cookie.persistent && cookie.expiresAt > now) {
+                cookie
+            } else {
+                cookiesDao.delete(cookie)
                 null
             }
         }.toMutableList()
     }
-    private val db = Room.databaseBuilder(context, CookiesDatabase::class.java, name).build()
 
     val allCookies by lazy {
-        hashMapOf<String, CookieSet>().also { map ->
-            cookiesList.map { it.toOkHttp3Cookie() }.forEach {
-                val set = map[it.domain] ?: CookieSet().apply { map[it.domain] = this }
-                set.add(it)
+        mutableMapOf<String, CookieSet>().also { map ->
+            cookiesList.map(Cookie::toOkHttp3Cookie).forEach { cookie ->
+                map.getOrPut(cookie.domain, ::CookieSet).add(cookie)
             }
         }
     }
 
-    private fun findCookieWithOkHttpCookies(cookie: OkHttpCookie): Cookie? = cookiesList.find { it.name == cookie.name && it.domain == cookie.domain && it.value == cookie.value }
+    private fun findCookie(cookie: OkHttpCookie): Cookie? = cookiesList.find {
+        it.name == cookie.name &&
+            it.domain == cookie.domain &&
+            it.value == cookie.value
+    }
 
     fun add(cookie: OkHttpCookie) {
-        val c = cookie.toCookie()
-        c.id = db.cookiesDao().insert(c)
-        cookiesList.add(c)
+        val entity = cookie.toCookie()
+        entity.id = cookiesDao.insert(entity)
+        cookiesList.add(entity)
     }
 
     fun update(from: OkHttpCookie, to: OkHttpCookie) {
-        val origin = findCookieWithOkHttpCookies(from) ?: return
-        val new = to.toCookie(origin.id)
+        val origin = findCookie(from) ?: return
+        val entity = to.toCookie(origin.id)
         cookiesList.remove(origin)
-        cookiesList.add(new)
-        db.cookiesDao().update(new)
+        cookiesList.add(entity)
+        cookiesDao.update(entity)
     }
 
     fun remove(cookie: OkHttpCookie) {
-        val origin = findCookieWithOkHttpCookies(cookie) ?: return
-        db.cookiesDao().delete(origin)
+        val origin = findCookie(cookie) ?: return
+        cookiesDao.delete(origin)
         cookiesList.remove(origin)
     }
 
@@ -145,5 +152,14 @@ fun Cookie.toOkHttp3Cookie(): OkHttpCookie = OkHttpCookie.Builder().apply {
 }.build()
 
 private fun OkHttpCookie.toCookie(id: Long? = null): Cookie = Cookie(
-    name, value, expiresAt, domain, path, secure, httpOnly, persistent, hostOnly, id,
+    name = name,
+    value = value,
+    expiresAt = expiresAt,
+    domain = domain,
+    path = path,
+    secure = secure,
+    httpOnly = httpOnly,
+    persistent = persistent,
+    hostOnly = hostOnly,
+    id = id,
 )

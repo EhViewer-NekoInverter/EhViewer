@@ -16,12 +16,11 @@
 package com.hippo.ehviewer.client.parser
 
 import com.hippo.ehviewer.client.exception.ParseException
-import java.util.regex.Pattern
 import org.jsoup.Jsoup
 
 object TorrentParser {
     private val PATTERN_TORRENT =
-        Pattern.compile(">\\s?([0-9-]+) [0-9:]+</[\\s\\S]+>\\s?([0-9.]+ [KMGT]iB)</[\\s\\S]+>\\s?([0-9]+)</[\\s\\S]+>\\s?([0-9]+)</[\\s\\S]+>\\s?([0-9]+)</[\\s\\S]+</[^>]+>\\s?([^<]+)</[\\s\\S]+onclick=\"document.location='([^\"]+)'[^<]+>([^<]+)</a>")
+        Regex(""">\s?([0-9-]+) [0-9:]+</[\s\S]+>\s?([0-9.]+ [KMGT]iB)</[\s\S]+>\s?([0-9]+)</[\s\S]+>\s?([0-9]+)</[\s\S]+>\s?([0-9]+)</[\s\S]+</[^>]+>\s?([^<]+)</[\s\S]+onclick="document.location='([^"]+)'[^<]+>([^<]+)</a>""")
 
     fun parse(body: String): List<Result> {
         val torrentList = ArrayList<Result>()
@@ -30,19 +29,20 @@ object TorrentParser {
         for (e in es) {
             val html = e.html()
             if (!html.contains("Expunged")) {
-                val m = PATTERN_TORRENT.matcher(html)
-                if (m.find()) {
-                    val posted = m.group(1)!!
-                    val size = m.group(2)!!
-                    val seeds = m.group(3)!!.toInt()
-                    val peers = m.group(4)!!.toInt()
-                    val downloads = m.group(5)!!.toInt()
-                    val url = ParserUtils.trim(m.group(7))
-                    val name = ParserUtils.trim(m.group(8))
-                    torrentList.add(Result(posted, size, seeds, peers, downloads, url, name))
-                } else {
-                    throw ParseException("Can't parse torrent list")
-                }
+                val match = PATTERN_TORRENT.find(html)
+                    ?: throw ParseException("Can't parse torrent list")
+                val groups = match.groupValues
+                torrentList.add(
+                    Result(
+                        groups[1],
+                        groups[2],
+                        groups[3].toInt(),
+                        groups[4].toInt(),
+                        groups[5].toInt(),
+                        ParserUtils.trim(groups[7]),
+                        ParserUtils.trim(groups[8]),
+                    ),
+                )
             }
         }
         return torrentList

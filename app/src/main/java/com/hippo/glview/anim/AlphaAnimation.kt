@@ -26,7 +26,7 @@ open class AlphaAnimation(private val from: Float, private val to: Float) : Canv
         canvas.multiplyAlpha(currentAlpha)
     }
 
-    override fun getCanvasSaveFlags(): Int = GLCanvas.SAVE_FLAG_ALPHA
+    override val canvasSaveFlags: Int = GLCanvas.SAVE_FLAG_ALPHA
 
     override fun onCalculate(progress: Float) {
         currentAlpha = MathUtils.clamp(from + (to - from) * progress, 0f, 1f)

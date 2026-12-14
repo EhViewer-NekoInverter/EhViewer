@@ -23,8 +23,10 @@ import org.jsoup.Jsoup
 object ForumsParser {
     fun parse(body: String): String = runCatching {
         val d = Jsoup.parse(body, EhUrl.URL_FORUMS)
-        val userlinks = d.getElementById("userlinks")
-        val child = userlinks!!.child(0).child(0).child(0)
+        val child = checkNotNull(d.getElementById("userlinks"))
+            .child(0)
+            .child(0)
+            .child(0)
         child.attr("href")
     }.getOrElse {
         ExceptionUtils.throwIfFatal(it)

@@ -86,7 +86,6 @@ open class ImageMovableTextTexture(
     }
 
     companion object {
-        @JvmStatic
         fun create(typeface: Typeface?, size: Int, color: Int, characters: CharArray): ImageMovableTextTexture? {
             val paint = Paint().apply {
                 isAntiAlias = true

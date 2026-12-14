@@ -16,7 +16,7 @@
 package com.hippo.ehviewer.spider
 
 import android.util.Log
-import com.hippo.ehviewer.EhApplication.Companion.imageCache as sCache
+import com.hippo.ehviewer.EhApplication.Companion.imageCache
 import com.hippo.ehviewer.EhApplication.Companion.nonCacheOkHttpClient
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhRequestBuilder
@@ -43,9 +43,9 @@ import okhttp3.coroutines.executeAsync
 import okio.buffer
 import okio.sink
 
-class SpiderDen(private val mGalleryInfo: GalleryInfo) {
+class SpiderDen(private val galleryInfo: GalleryInfo) {
     private val fileHashRegex = Regex("/h/([0-9a-f]{40})")
-    private val mGid = mGalleryInfo.gid
+    private val gid = galleryInfo.gid
     var downloadDir: UniFile? = null
 
     @Volatile
@@ -54,15 +54,15 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
         set(value) {
             field = value
             if (field == SpiderQueen.MODE_DOWNLOAD && downloadDir == null) {
-                val title = getSuitableTitle(mGalleryInfo)
-                val dirname = FileUtils.sanitizeFilename("$mGid-$title")
-                downloadDir = perSafeDownloadDir(mGid, dirname)
+                val title = getSuitableTitle(galleryInfo)
+                val dirname = FileUtils.sanitizeFilename("$gid-$title")
+                downloadDir = perSafeDownloadDir(gid, dirname)
             }
         }
 
     private fun containInCache(index: Int): Boolean {
-        val key = getImageKey(mGid, index)
-        return sCache.openSnapshot(key)?.use { true } == true
+        val key = getImageKey(gid, index)
+        return imageCache.openSnapshot(key)?.use { true } == true
     }
 
     private fun containInDownloadDir(index: Int): Boolean {
@@ -73,9 +73,9 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
     private fun copyFromCacheToDownloadDir(index: Int, skip: Boolean): Boolean {
         val dir = downloadDir ?: return false
         // Find image file in cache
-        val key = getImageKey(mGid, index)
+        val key = getImageKey(gid, index)
         return runCatching {
-            sCache.read(key) {
+            imageCache.read(key) {
                 // Get extension
                 val extension = fixExtension("." + metadata.toFile().readText())
                 // Don't copy from cache if `download original image` enabled, ignore gif
@@ -84,7 +84,7 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
                 }
                 // Copy from cache to download dir
                 val file = dir.createFile(perFilename(index, extension)) ?: return false
-                UniFile.fromFile(data.toFile())!! sendTo file
+                UniFile.fromFile(data.toFile()) sendTo file
             }
         }.getOrElse {
             Log.e(TAG, "Error", it)
@@ -96,7 +96,7 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
         val dir = downloadDir ?: return false
         return runCatching {
             val oldFile = findImageFile(oldDir, oldIndex) ?: return false
-            val extension = oldFile.name.let { name -> FileUtils.getExtensionFromFilename(name) }
+            val extension = FileUtils.extensionOf(oldFile.name)
             val file = dir.createFile(perFilename(index, ".$extension")) ?: return false
             oldFile sendTo file
             true
@@ -121,8 +121,8 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
     }
 
     private fun removeFromCache(index: Int): Boolean {
-        val key = getImageKey(mGid, index)
-        return sCache.remove(key)
+        val key = getImageKey(gid, index)
+        return imageCache.remove(key)
     }
 
     private fun removeFromDownloadDir(index: Int): Boolean = downloadDir?.let { findImageFile(it, index)?.delete() } == true
@@ -219,12 +219,12 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
 
         // Read Mode, allow save to cache
         if (mode == SpiderQueen.MODE_READ) {
-            val key = getImageKey(mGid, index)
+            val key = getImageKey(gid, index)
             var received: Long = 0
             runSuspendCatching {
-                sCache.edit(key) {
+                imageCache.edit(key) {
                     metadata.toFile().writeText(extension)
-                    received = doSave(UniFile.fromFile(data.toFile())!!)
+                    received = doSave(UniFile.fromFile(data.toFile()))
                 }
             }.onFailure {
                 Log.e(TAG, "Error", it)
@@ -237,12 +237,12 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
     }
 
     fun saveToUniFile(index: Int, file: UniFile): Boolean {
-        val key = getImageKey(mGid, index)
+        val key = getImageKey(gid, index)
 
         // Read from diskCache first
-        sCache.read(key) {
+        imageCache.read(key) {
             runCatching {
-                UniFile.fromFile(data.toFile())!! sendTo file
+                UniFile.fromFile(data.toFile()) sendTo file
                 return true
             }.onFailure {
                 Log.e(TAG, "Error", it)
@@ -251,8 +251,10 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
         }
 
         // Read from download dir
+        val dir = downloadDir ?: return false
+        val source = findImageFile(dir, index) ?: return false
         runCatching {
-            findImageFile(downloadDir!!, index)!! sendTo file
+            source sendTo file
         }.onFailure {
             Log.e(TAG, "Error", it)
             return false
@@ -263,17 +265,17 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
     }
 
     fun getExtension(index: Int): String? {
-        val key = getImageKey(mGid, index)
-        return sCache.openSnapshot(key)?.use { it.metadata.toFile().readText() }
+        val key = getImageKey(gid, index)
+        return imageCache.openSnapshot(key)?.use { it.metadata.toFile().readText() }
             ?: downloadDir?.let { findImageFile(it, index) }
-                ?.name.let { FileUtils.getExtensionFromFilename(it) }
+                ?.name.let(FileUtils::extensionOf)
     }
 
     fun getImageSource(index: Int): UniFileSource? {
         if (mode == SpiderQueen.MODE_READ) {
-            val key = getImageKey(mGid, index)
-            sCache.openSnapshot(key)?.let {
-                val source = UniFile.fromFile(it.data.toFile())!!
+            val key = getImageKey(gid, index)
+            imageCache.openSnapshot(key)?.let {
+                val source = UniFile.fromFile(it.data.toFile())
                 return object : UniFileSource, AutoCloseable by it {
                     override val source = source
                 }
@@ -303,7 +305,7 @@ class SpiderDen(private val mGalleryInfo: GalleryInfo) {
         /**
          * @param extension with dot
          */
-        fun perFilename(index: Int, extension: String?): String = String.format(Locale.US, "%08d%s", index + 1, extension)
+        fun perFilename(index: Int, extension: String?): String = "%08d%s".format(Locale.US, index + 1, extension)
 
         fun getGalleryDownloadDir(gid: Long): UniFile? {
             val dir = Settings.downloadLocation ?: return null

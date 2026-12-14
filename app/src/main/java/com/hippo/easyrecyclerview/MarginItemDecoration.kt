@@ -34,20 +34,11 @@ class MarginItemDecoration(
     paddingRight: Int,
     paddingBottom: Int,
 ) : ItemDecoration() {
-    private var mMargin = 0
-    private var mPaddingLeft = 0
-    private var mPaddingTop = 0
-    private var mPaddingRight = 0
-    private var mPaddingBottom = 0
-
-    init {
-        val halfMargin = margin / 2
-        mMargin = halfMargin
-        mPaddingLeft = paddingLeft - halfMargin
-        mPaddingTop = paddingTop - halfMargin
-        mPaddingRight = paddingRight - halfMargin
-        mPaddingBottom = paddingBottom - halfMargin
-    }
+    private val margin = margin / 2
+    private val paddingLeft = paddingLeft - this.margin
+    private val paddingTop = paddingTop - this.margin
+    private val paddingRight = paddingRight - this.margin
+    private val paddingBottom = paddingBottom - this.margin
 
     override fun getItemOffsets(
         outRect: Rect,
@@ -55,10 +46,10 @@ class MarginItemDecoration(
         parent: RecyclerView,
         state: RecyclerView.State,
     ) {
-        outRect[mMargin, mMargin, mMargin] = mMargin
+        outRect[this.margin, this.margin, this.margin] = this.margin
     }
 
     fun applyPaddings(view: View) {
-        view.setPadding(mPaddingLeft, mPaddingTop, mPaddingRight, mPaddingBottom)
+        view.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom)
     }
 }

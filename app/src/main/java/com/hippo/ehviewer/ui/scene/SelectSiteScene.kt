@@ -40,9 +40,9 @@ class SelectSiteScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_select_site, container, false)
-        mButtonGroup = ViewUtils.`$$`(view, R.id.button_group) as MaterialButtonToggleGroup
-        (ViewUtils.`$$`(view, R.id.site_ex) as MaterialButton).isChecked = true
-        mOk = ViewUtils.`$$`(view, R.id.ok)
+        mButtonGroup = ViewUtils.requireViewById(view, R.id.button_group) as MaterialButtonToggleGroup
+        (ViewUtils.requireViewById(view, R.id.site_ex) as MaterialButton).isChecked = true
+        mOk = ViewUtils.requireViewById(view, R.id.ok)
         mOk!!.setOnClickListener(this)
         return view
     }

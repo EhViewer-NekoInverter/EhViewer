@@ -18,7 +18,6 @@ package com.hippo.ehviewer.preference
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
-import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.View
 import android.widget.EditText
@@ -32,31 +31,30 @@ import com.hippo.ehviewer.Settings
 import com.hippo.network.InetValidator
 import com.hippo.preference.DialogPreference
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.ViewUtils
 
 class ProxyPreference(
     context: Context,
     attrs: AttributeSet? = null,
 ) : DialogPreference(context, attrs),
     View.OnClickListener {
-    private var mType: Spinner? = null
-    private var mIpInputLayout: TextInputLayout? = null
-    private var mIp: EditText? = null
-    private var mPortInputLayout: TextInputLayout? = null
-    private var mPort: EditText? = null
-    private val mArray: Array<String> = context.resources.getStringArray(R.array.proxy_types)
+    private var typeView: Spinner? = null
+    private var ipInputLayout: TextInputLayout? = null
+    private var ipView: EditText? = null
+    private var portInputLayout: TextInputLayout? = null
+    private var portView: EditText? = null
+    private val proxyTypes: Array<String> = context.resources.getStringArray(R.array.proxy_types)
 
     init {
         dialogLayoutResource = R.layout.preference_dialog_proxy
         updateSummary(Settings.proxyType, Settings.proxyIp, Settings.proxyPort)
     }
 
-    private fun getProxyTypeText(type: Int): String = mArray[MathUtils.clamp(type, 0, mArray.size - 1)]
+    private fun getProxyTypeText(type: Int): String = proxyTypes[MathUtils.clamp(type, 0, proxyTypes.lastIndex)]
 
     private fun updateSummary(type: Int, ip: String?, port: Int) {
         var type1 = type
         if ((type1 == EhProxySelector.TYPE_HTTP || type1 == EhProxySelector.TYPE_SOCKS) &&
-            (TextUtils.isEmpty(ip) || !InetValidator.isValidInetPort(port))
+            (ip.isNullOrEmpty() || !InetValidator.isValidInetPort(port))
         ) {
             type1 = EhProxySelector.TYPE_SYSTEM
         }
@@ -86,80 +84,76 @@ class ProxyPreference(
     override fun onDialogCreated(dialog: AlertDialog) {
         super.onDialogCreated(dialog)
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(this)
-        mType = ViewUtils.`$$`(dialog, R.id.type) as Spinner
-        mIpInputLayout = ViewUtils.`$$`(dialog, R.id.ip_input_layout) as TextInputLayout
-        mIp = ViewUtils.`$$`(dialog, R.id.ip) as EditText
-        mPortInputLayout = ViewUtils.`$$`(dialog, R.id.port_input_layout) as TextInputLayout
-        mPort = ViewUtils.`$$`(dialog, R.id.port) as EditText
+        typeView = dialog.findViewById(R.id.type)
+        ipInputLayout = dialog.findViewById(R.id.ip_input_layout)
+        ipView = dialog.findViewById(R.id.ip)
+        portInputLayout = dialog.findViewById(R.id.port_input_layout)
+        portView = dialog.findViewById(R.id.port)
         val type = Settings.proxyType
-        mType!!.setSelection(
+        typeView?.setSelection(
             MathUtils.clamp(
                 type,
                 0,
-                mArray.size,
+                proxyTypes.lastIndex,
             ),
         )
-        mIp!!.setText(Settings.proxyIp)
-        val portString: String?
+        ipView?.setText(Settings.proxyIp)
         val port = Settings.proxyPort
-        portString = if (!InetValidator.isValidInetPort(port)) {
+        val portString = if (!InetValidator.isValidInetPort(port)) {
             null
         } else {
             port.toString()
         }
-        mPort!!.setText(portString)
+        portView?.setText(portString)
     }
 
     override fun onDialogClosed(positiveResult: Boolean) {
         super.onDialogClosed(positiveResult)
-        mType = null
-        mIpInputLayout = null
-        mIp = null
-        mPortInputLayout = null
-        mPort = null
+        typeView = null
+        ipInputLayout = null
+        ipView = null
+        portInputLayout = null
+        portView = null
     }
 
     override fun onClick(v: View) {
-        val dialog = dialog
-        val context: Context = context
-        if (null == dialog || null == mType || null == mIpInputLayout || null == mIp || null == mPortInputLayout || null == mPort) {
-            return
-        }
-        val type = mType!!.selectedItemPosition
-        val ip = mIp!!.text.toString().trim { it <= ' ' }
+        val typeView = typeView ?: return
+        val ipInputLayout = ipInputLayout ?: return
+        val ipView = ipView ?: return
+        val portInputLayout = portInputLayout ?: return
+        val portView = portView ?: return
+        val currentDialog = dialog ?: return
+        val type = typeView.selectedItemPosition
+        val ip = ipView.text.toString().trim()
         if (ip.isEmpty()) {
             if (type == EhProxySelector.TYPE_HTTP || type == EhProxySelector.TYPE_SOCKS) {
-                mIpInputLayout!!.error = context.getString(R.string.text_is_empty)
+                ipInputLayout.error = context.getString(R.string.text_is_empty)
                 return
             }
         }
-        mIpInputLayout!!.error = null
+        ipInputLayout.error = null
         val port: Int
-        val portString = mPort!!.text.toString().trim { it <= ' ' }
+        val portString = portView.text.toString().trim()
         if (portString.isEmpty()) {
             if (type == EhProxySelector.TYPE_HTTP || type == EhProxySelector.TYPE_SOCKS) {
-                mPortInputLayout!!.error = context.getString(R.string.text_is_empty)
+                portInputLayout.error = context.getString(R.string.text_is_empty)
                 return
             } else {
                 port = -1
             }
         } else {
-            port = try {
-                portString.toInt()
-            } catch (_: NumberFormatException) {
-                -1
-            }
+            port = portString.toIntOrNull() ?: -1
             if (!InetValidator.isValidInetPort(port)) {
-                mPortInputLayout!!.error = context.getString(R.string.proxy_invalid_port)
+                portInputLayout.error = context.getString(R.string.proxy_invalid_port)
                 return
             }
         }
-        mPortInputLayout!!.error = null
+        portInputLayout.error = null
         Settings.putProxyType(type)
         Settings.putProxyIp(ip)
         Settings.putProxyPort(port)
         updateSummary(type, ip, port)
         EhApplication.ehProxySelector.updateProxy()
-        dialog.dismiss()
+        currentDialog.dismiss()
     }
 }

@@ -49,8 +49,8 @@ open class GalleryPageView(
 
     init {
         addComponent(image, GravityLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        info.setOrientation(GLLinearLayout.VERTICAL)
-        info.setInterval(infoInterval)
+        info.orientation = GLLinearLayout.VERTICAL
+        info.interval = infoInterval
         addComponent(
             info,
             GravityLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
@@ -60,8 +60,8 @@ open class GalleryPageView(
         page.setTextTexture(pageTextTexture)
         info.addComponent(page, infoLayoutParams())
         info.addComponent(error, infoLayoutParams())
-        progress.setBgColor(progressBgColor)
-        progress.setColor(progressColor)
+        progress.setBackgroundColor(progressBgColor)
+        progress.color = progressColor
         progress.setMinimumWidth(progressSize)
         progress.setMinimumHeight(progressSize)
         info.addComponent(progress, infoLayoutParams())
@@ -118,26 +118,26 @@ open class GalleryPageView(
             PROGRESS_GONE -> this.progress.setVisibility(GONE)
             PROGRESS_INDETERMINATE -> {
                 this.progress.setVisibility(VISIBLE)
-                this.progress.setIndeterminate(true)
+                this.progress.isIndeterminate = true
             }
             else -> {
                 this.progress.setVisibility(VISIBLE)
-                this.progress.setIndeterminate(false)
+                this.progress.isIndeterminate = false
                 this.progress.setProgress(progress)
             }
         }
     }
 
     open fun setError(error: String?, galleryView: GalleryView?) {
-        this.error.getTexture()?.let {
-            this.error.setTexture(null)
+        this.error.texture?.let {
+            this.error.texture = null
             if (it is BasicTexture) it.recycle()
         }
         if (error == null) {
             this.error.setVisibility(GONE)
         } else {
             this.error.setVisibility(VISIBLE)
-            galleryView!!.bindErrorView(this.error, error)
+            galleryView?.bindErrorView(this.error, error)
         }
     }
 

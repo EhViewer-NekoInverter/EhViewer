@@ -16,6 +16,7 @@
 package com.hippo.ehviewer.ui.scene
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
@@ -114,7 +115,6 @@ import com.hippo.widget.SearchBarMover
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleAnimatorListener
 import com.hippo.yorozuya.ViewUtils
 import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
@@ -177,7 +177,7 @@ class GalleryListScene :
         }
 
     private val mActionFabAnimatorListener: Animator.AnimatorListener =
-        object : SimpleAnimatorListener() {
+        object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (null != mFabLayout) {
                     (mFabLayout!!.primaryFab as View?)!!.visibility = View.INVISIBLE
@@ -186,7 +186,7 @@ class GalleryListScene :
         }
 
     private val mSearchFabAnimatorListener: Animator.AnimatorListener =
-        object : SimpleAnimatorListener() {
+        object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (null != mSearchFab) {
                     mSearchFab!!.visibility = View.INVISIBLE
@@ -236,7 +236,7 @@ class GalleryListScene :
             ACTION_HOMEPAGE -> ListUrlBuilder()
             ACTION_SUBSCRIPTION -> ListUrlBuilder(MODE_SUBSCRIPTION)
             ACTION_WHATS_HOT -> ListUrlBuilder(MODE_WHATS_HOT)
-            ACTION_TOP_LIST -> ListUrlBuilder(MODE_TOPLIST, mKeyword = Settings.defaultTopList)
+            ACTION_TOP_LIST -> ListUrlBuilder(MODE_TOPLIST, searchKeyword = Settings.defaultTopList)
             ACTION_LIST_URL_BUILDER -> args.getParcelableCompat<ListUrlBuilder>(KEY_LIST_URL_BUILDER)
                 ?.copy() ?: ListUrlBuilder()
             else -> throw IllegalStateException("Wrong KEY_ACTION:${args.getString(KEY_ACTION)} when handle args!")
@@ -351,7 +351,7 @@ class GalleryListScene :
         if (isTopList != mIsTopList) {
             mIsTopList = isTopList
             recreateDrawerView()
-            mFabLayout!!.getSecondaryFabAt(0)!!.setImageResource(if (isTopList) R.drawable.ic_baseline_format_list_numbered_24 else R.drawable.v_magnify_x24)
+            mFabLayout!!.secondaryFabAt(0)!!.setImageResource(if (isTopList) R.drawable.ic_baseline_format_list_numbered_24 else R.drawable.v_magnify_x24)
         }
 
         // Update fab visibility
@@ -396,14 +396,14 @@ class GalleryListScene :
         val context = requireContext()
         mHideActionFabSlop = ViewConfiguration.get(context).scaledTouchSlop
         mShowActionFab = true
-        val mainLayout = ViewUtils.`$$`(view, R.id.main_layout)
-        val mContentLayout = ViewUtils.`$$`(mainLayout, R.id.content_layout) as ContentLayout
+        val mainLayout = ViewUtils.requireViewById(view, R.id.main_layout)
+        val mContentLayout = ViewUtils.requireViewById(mainLayout, R.id.content_layout) as ContentLayout
         mRecyclerView = mContentLayout.recyclerView
         val fastScroller = mContentLayout.fastScroller
-        mSearchLayout = ViewUtils.`$$`(mainLayout, R.id.search_layout) as SearchLayout
-        mSearchBar = ViewUtils.`$$`(mainLayout, R.id.search_bar) as SearchBar
-        mFabLayout = ViewUtils.`$$`(mainLayout, R.id.fab_layout) as FabLayout
-        mSearchFab = ViewUtils.`$$`(mainLayout, R.id.search_fab)
+        mSearchLayout = ViewUtils.requireViewById(mainLayout, R.id.search_layout) as SearchLayout
+        mSearchBar = ViewUtils.requireViewById(mainLayout, R.id.search_bar) as SearchBar
+        mFabLayout = ViewUtils.requireViewById(mainLayout, R.id.fab_layout) as FabLayout
+        mSearchFab = ViewUtils.requireViewById(mainLayout, R.id.search_fab)
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
             WindowInsetsAnimationHelper(
@@ -614,15 +614,15 @@ class GalleryListScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.drawer_list_rv, container, false)
-        val toolbar = ViewUtils.`$$`(view, R.id.toolbar) as Toolbar
-        val tip = ViewUtils.`$$`(view, R.id.tip) as TextView
+        val toolbar = ViewUtils.requireViewById(view, R.id.toolbar) as Toolbar
+        val tip = ViewUtils.requireViewById(view, R.id.tip) as TextView
         val recyclerView = view.findViewById<EasyRecyclerView>(R.id.recycler_view_drawer)
         mDrawerViewTransition = ViewTransition(recyclerView, tip)
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(requireContext(), 1f),
+            LayoutUtils.dpToPx(requireContext(), 1f),
         )
         decoration.setShowLastDivider(true)
         recyclerView.addItemDecoration(decoration)
@@ -692,14 +692,15 @@ class GalleryListScene :
         if (null == mHelper || null == mRecyclerView) {
             return
         }
-        val gi = mHelper!!.getDataAtEx(position) ?: return
+        val gi = mHelper!!.dataAt(position) ?: return
         val args = Bundle()
         args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
         args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
-        val announcer = Announcer(GalleryDetailScene::class.java).setArgs(args)
-        view.findViewById<View>(R.id.thumb)?.let {
-            announcer.setTranHelper(EnterGalleryDetailTransaction(it))
-        }
+        val announcer = Announcer(
+            GalleryDetailScene::class.java,
+            args,
+            view.findViewById<View>(R.id.thumb)?.let(::EnterGalleryDetailTransaction),
+        )
         startScene(announcer)
     }
 
@@ -842,7 +843,7 @@ class GalleryListScene :
         if (null == context || null == activity || null == mHelper) {
             return false
         }
-        val gi = mHelper!!.getDataAtEx(position) ?: return true
+        val gi = mHelper!!.dataAt(position) ?: return true
         val downloaded = mDownloadManager.getDownloadState(gi.gid) != DownloadInfo.STATE_INVALID
         val favourited = gi.favoriteSlot != -2
         val items = if (downloaded) {
@@ -956,7 +957,7 @@ class GalleryListScene :
             fab.rotation = -45.0f
             fabAnimator = fab.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
                 .setDuration(ANIMATE_TIME).setStartDelay(0L)
-                .setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR)
+                .setInterpolator(AnimationUtils.fastSlowInterpolator)
             fabAnimator!!.start()
         }
     }
@@ -969,7 +970,7 @@ class GalleryListScene :
             fabAnimator =
                 fab!!.animate().scaleX(0.0f).scaleY(0.0f).setListener(mActionFabAnimatorListener)
                     .setDuration(ANIMATE_TIME).setStartDelay(0L)
-                    .setInterpolator(AnimationUtils.SLOW_FAST_INTERPOLATOR)
+                    .setInterpolator(AnimationUtils.slowFastInterpolator)
             fabAnimator!!.start()
         }
     }
@@ -989,13 +990,13 @@ class GalleryListScene :
                 mFabLayout!!.setExpanded(expanded = false, animation = true)
                 fab.animate().scaleX(0.0f).scaleY(0.0f).setListener(mActionFabAnimatorListener)
                     .setDuration(ANIMATE_TIME).setStartDelay(0L)
-                    .setInterpolator(AnimationUtils.SLOW_FAST_INTERPOLATOR).start()
+                    .setInterpolator(AnimationUtils.slowFastInterpolator).start()
             }
             mSearchFab!!.visibility = View.VISIBLE
             mSearchFab!!.rotation = -45.0f
             mSearchFab!!.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
                 .setDuration(ANIMATE_TIME).setStartDelay(delay)
-                .setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR).start()
+                .setInterpolator(AnimationUtils.fastSlowInterpolator).start()
         } else {
             mFabLayout!!.setExpanded(expanded = false, animation = false)
             val fab: View? = mFabLayout!!.primaryFab
@@ -1022,14 +1023,14 @@ class GalleryListScene :
                 mSearchFab!!.animate().scaleX(0.0f).scaleY(0.0f)
                     .setListener(mSearchFabAnimatorListener)
                     .setDuration(ANIMATE_TIME).setStartDelay(0L)
-                    .setInterpolator(AnimationUtils.SLOW_FAST_INTERPOLATOR).start()
+                    .setInterpolator(AnimationUtils.slowFastInterpolator).start()
             }
             val fab: View? = mFabLayout!!.primaryFab
             fab!!.visibility = View.VISIBLE
             fab.rotation = -45.0f
             fab.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
                 .setDuration(ANIMATE_TIME).setStartDelay(delay)
-                .setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR).start()
+                .setInterpolator(AnimationUtils.fastSlowInterpolator).start()
         } else {
             mFabLayout!!.setExpanded(expanded = false, animation = false)
             val fab: View? = mFabLayout!!.primaryFab
@@ -1360,8 +1361,8 @@ class GalleryListScene :
         itemView: View,
     ) : RecyclerView.ViewHolder(itemView),
         View.OnTouchListener {
-        val key: TextView = ViewUtils.`$$`(itemView, R.id.tv_key) as TextView
-        val option: ImageView = ViewUtils.`$$`(itemView, R.id.iv_option) as ImageView
+        val key: TextView = ViewUtils.requireViewById(itemView, R.id.tv_key) as TextView
+        val option: ImageView = ViewUtils.requireViewById(itemView, R.id.iv_option) as ImageView
 
         init {
             option.setOnTouchListener(this)
@@ -1513,7 +1514,7 @@ class GalleryListScene :
             args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
             args.putLong(GalleryDetailScene.KEY_GID, mGid)
             args.putString(GalleryDetailScene.KEY_TOKEN, mToken)
-            return Announcer(GalleryDetailScene::class.java).setArgs(args)
+            return Announcer(GalleryDetailScene::class.java, args)
         }
     }
 
@@ -1528,7 +1529,7 @@ class GalleryListScene :
             args.putLong(ProgressScene.KEY_GID, mGid)
             args.putString(ProgressScene.KEY_PTOKEN, mPToken)
             args.putInt(ProgressScene.KEY_PAGE, mPage)
-            return Announcer(ProgressScene::class.java).setArgs(args)
+            return Announcer(ProgressScene::class.java, args)
         }
     }
 
@@ -1538,7 +1539,7 @@ class GalleryListScene :
         recyclerView: RecyclerView,
         type: Int,
     ) : GalleryAdapter(inflater, resources, recyclerView, type, true) {
-        override fun getItemCount(): Int = mHelper?.size() ?: 0
+        override fun getItemCount(): Int = mHelper?.size ?: 0
 
         override fun onItemClick(view: View, position: Int) {
             this@GalleryListScene.onItemClick(view, position)
@@ -1546,7 +1547,7 @@ class GalleryListScene :
 
         override fun onItemLongClick(view: View, position: Int): Boolean = this@GalleryListScene.onItemLongClick(position)
 
-        override fun getDataAt(position: Int): GalleryInfo? = mHelper?.getDataAtEx(position)
+        override fun getDataAt(position: Int): GalleryInfo? = mHelper?.dataAt(position)
     }
 
     private inner class GalleryListHelper : GalleryInfoContentHelper() {
@@ -1707,7 +1708,7 @@ class GalleryListScene :
             val args = Bundle()
             args.putString(KEY_ACTION, ACTION_LIST_URL_BUILDER)
             args.putParcelable(KEY_LIST_URL_BUILDER, lub)
-            return Announcer(GalleryListScene::class.java).setArgs(args)
+            return Announcer(GalleryListScene::class.java, args)
         }
     }
 }

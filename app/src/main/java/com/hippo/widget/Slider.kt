@@ -39,7 +39,11 @@ import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.SimpleHandler
 
-class Slider : View {
+class Slider @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : View(context, attrs, defStyleAttr) {
     private val leftRect = RectF()
     private val rightRect = RectF()
     private val location = IntArray(2)
@@ -67,7 +71,7 @@ class Slider : View {
     private var reverse = false
     private var showBubble = false
     private var drawBubbleScale = 0f
-    private var progressAnimation: ValueAnimator? = null
+    private lateinit var progressAnimation: ValueAnimator
     private lateinit var bubbleScaleAnimation: ValueAnimator
     private var listener: OnSetProgressListener? = null
     private var checkForShowBubble: Runnable? = null
@@ -82,7 +86,7 @@ class Slider : View {
                 currentProgress = newProgress
                 percent = MathUtils.delerp(start, end, currentProgress)
                 targetProgress = newProgress
-                if (progressAnimation == null) {
+                if (!::progressAnimation.isInitialized) {
                     drawPercent = percent
                     drawProgress = currentProgress
                     updateBubblePosition()
@@ -95,11 +99,7 @@ class Slider : View {
             listener?.onSetProgress(this, newProgress, oldProgress, false, true)
         }
 
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+    init {
         init(context, attrs)
     }
 
@@ -138,7 +138,7 @@ class Slider : View {
             a.recycle()
         }
         progressAnimation = ValueAnimator().apply {
-            interpolator = AnimationUtils.FAST_SLOW_INTERPOLATOR
+            interpolator = AnimationUtils.fastSlowInterpolator
             addUpdateListener {
                 drawPercent = it.animatedValue as Float
                 drawProgress = Math.round(MathUtils.lerp(start.toFloat(), end.toFloat(), drawPercent))
@@ -169,8 +169,8 @@ class Slider : View {
     private fun updateBubbleSize() {
         val oldWidth = bubbleWidth
         val oldHeight = bubbleHeight
-        bubbleWidth = Math.max(bubbleMinWidth.toFloat(), end.toString().length * charWidth + LayoutUtils.dp2pix(context, 8f)).toInt()
-        bubbleHeight = Math.max(bubbleMinHeight.toFloat(), charHeight + LayoutUtils.dp2pix(context, 8f)).toInt()
+        bubbleWidth = Math.max(bubbleMinWidth.toFloat(), end.toString().length * charWidth + LayoutUtils.dpToPx(context, 8f)).toInt()
+        bubbleHeight = Math.max(bubbleMinHeight.toFloat(), charHeight + LayoutUtils.dpToPx(context, 8f)).toInt()
         if (oldWidth != bubbleWidth && oldHeight != bubbleHeight) {
             val lp = bubble.layoutParams as RelativeLayout.LayoutParams
             lp.width = bubbleWidth
@@ -186,7 +186,7 @@ class Slider : View {
         popupY = (
             location[1] - bubbleHeight + paddingTop +
                 (height - paddingTop - paddingBottom).toFloat() / 2 -
-                radius - LayoutUtils.dp2pix(context, 2f)
+                radius - LayoutUtils.dpToPx(context, 2f)
             ).toInt()
         popup.update(popupX, popupY, popupWidth, bubbleHeight, false)
     }
@@ -212,7 +212,7 @@ class Slider : View {
     }
 
     private fun startProgressAnimation(percent: Float) {
-        val animation = progressAnimation!!
+        val animation = progressAnimation
         val currentValue = if (animation.isRunning) {
             animation.currentPlayTime = animation.currentPlayTime
             animation.animatedValue as? Float ?: drawPercent
@@ -231,7 +231,7 @@ class Slider : View {
             bubbleScaleAnimation.cancel()
             val target = if (show) 1f else 0f
             bubbleScaleAnimation.setFloatValues(drawBubbleScale, target)
-            bubbleScaleAnimation.interpolator = if (show) AnimationUtils.FAST_SLOW_INTERPOLATOR else AnimationUtils.SLOW_FAST_INTERPOLATOR
+            bubbleScaleAnimation.interpolator = if (show) AnimationUtils.fastSlowInterpolator else AnimationUtils.slowFastInterpolator
             bubbleScaleAnimation.duration = (300 * Math.abs(drawBubbleScale - target)).toLong()
             bubbleScaleAnimation.start()
         }
@@ -262,7 +262,7 @@ class Slider : View {
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (width < LayoutUtils.dp2pix(context, 24f)) {
+        if (width < LayoutUtils.dpToPx(context, 24f)) {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         } else {
             val halfThickness = thickness / 2
@@ -320,11 +320,11 @@ class Slider : View {
                 listener?.onSetProgress(this, progress, value, true, false)
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                checkForShowBubble?.let { SimpleHandler.getInstance().removeCallbacks(it) }
+                checkForShowBubble?.let { SimpleHandler.instance.removeCallbacks(it) }
                 setShowBubble(false)
             } else if (action == MotionEvent.ACTION_DOWN) {
-                if (checkForShowBubble == null) checkForShowBubble = Runnable { setShowBubble(true) }
-                SimpleHandler.getInstance().postDelayed(checkForShowBubble!!, ViewConfiguration.getTapTimeout().toLong())
+                val runnable = checkForShowBubble ?: Runnable { setShowBubble(true) }.also { checkForShowBubble = it }
+                SimpleHandler.instance.postDelayed(runnable, ViewConfiguration.getTapTimeout().toLong())
             }
             if (action == MotionEvent.ACTION_UP) {
                 val oldProgress = progress

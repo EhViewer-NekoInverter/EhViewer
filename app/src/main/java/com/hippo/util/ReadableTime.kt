@@ -37,20 +37,12 @@ object ReadableTime {
     private const val DAY_MILLIS = 24 * HOUR_MILLIS
     private const val WEEK_MILLIS = 7 * DAY_MILLIS
     private const val YEAR_MILLIS = 365 * DAY_MILLIS
-    private val MULTIPLES = longArrayOf(
-        YEAR_MILLIS,
-        DAY_MILLIS,
-        HOUR_MILLIS,
-        MINUTE_MILLIS,
-        SECOND_MILLIS,
-    )
-    private const val SIZE = 5
-    private val UNITS = intArrayOf(
-        R.plurals.year,
-        R.plurals.day,
-        R.plurals.hour,
-        R.plurals.minute,
-        R.plurals.second,
+    private val INTERVAL_UNITS = listOf(
+        YEAR_MILLIS to R.plurals.year,
+        DAY_MILLIS to R.plurals.day,
+        HOUR_MILLIS to R.plurals.hour,
+        MINUTE_MILLIS to R.plurals.minute,
+        SECOND_MILLIS to R.plurals.second,
     )
     private val DATE_FORMAT_WITHOUT_YEAR = LocalDate.Format {
         monthName(MonthNames.ENGLISH_ABBREVIATED)
@@ -108,34 +100,33 @@ object ReadableTime {
         char(':')
         minute()
     }
-    private var sResources: Resources? = null
+    private lateinit var appResources: Resources
 
     fun initialize(context: Context) {
-        sResources = context.applicationContext.resources
+        appResources = context.applicationContext.resources
     }
 
     fun getTimeAgo(time: Long): String {
-        val resources = sResources!!
         val nowInstant = Clock.System.now()
         val now = nowInstant.toEpochMilliseconds()
         val diff = now - time
         return when {
-            (diff < 0 || time <= 0) -> resources.getString(R.string.from_the_future)
-            diff < MINUTE_MILLIS -> resources.getString(R.string.just_now)
-            diff < 2 * MINUTE_MILLIS -> resources.getQuantityString(R.plurals.some_minutes_ago, 1, 1)
+            diff < 0 || time <= 0 -> appResources.getString(R.string.from_the_future)
+            diff < MINUTE_MILLIS -> appResources.getString(R.string.just_now)
+            diff < 2 * MINUTE_MILLIS -> appResources.getQuantityString(R.plurals.some_minutes_ago, 1, 1)
             diff < 50 * MINUTE_MILLIS -> {
                 val minutes = (diff / MINUTE_MILLIS).toInt()
-                resources.getQuantityString(R.plurals.some_minutes_ago, minutes, minutes)
+                appResources.getQuantityString(R.plurals.some_minutes_ago, minutes, minutes)
             }
-            diff < 90 * MINUTE_MILLIS -> resources.getQuantityString(R.plurals.some_hours_ago, 1, 1)
+            diff < 90 * MINUTE_MILLIS -> appResources.getQuantityString(R.plurals.some_hours_ago, 1, 1)
             diff < 24 * HOUR_MILLIS -> {
                 val hours = (diff / HOUR_MILLIS).toInt()
-                resources.getQuantityString(R.plurals.some_hours_ago, hours, hours)
+                appResources.getQuantityString(R.plurals.some_hours_ago, hours, hours)
             }
             diff < 48 * HOUR_MILLIS -> {
-                resources.getString(R.string.yesterday)
+                appResources.getString(R.string.yesterday)
             }
-            diff < WEEK_MILLIS -> resources.getString(R.string.some_days_ago, (diff / DAY_MILLIS).toInt())
+            diff < WEEK_MILLIS -> appResources.getString(R.string.some_days_ago, (diff / DAY_MILLIS).toInt())
             else -> {
                 val timeZone = TimeZone.currentSystemDefault()
                 val nowDate = nowInstant.toLocalDateTime(timeZone).date
@@ -153,20 +144,18 @@ object ReadableTime {
     }
 
     fun getShortTimeInterval(time: Long): String = buildString {
-        val resources: Resources = sResources!!
-        for (i in 0 until SIZE) {
-            val multiple = MULTIPLES[i]
+        for ((index, intervalUnit) in INTERVAL_UNITS.withIndex()) {
+            val (multiple, unit) = intervalUnit
             val quotient = time / multiple
-            if (time > multiple * 1.5 || i == SIZE - 1) {
+            if (time > multiple * 1.5 || index == INTERVAL_UNITS.lastIndex) {
                 append(quotient)
                     .append(" ")
-                    .append(resources.getQuantityString(UNITS[i], quotient.toInt()))
+                    .append(appResources.getQuantityString(unit, quotient.toInt()))
                 break
             }
         }
     }
 
-    @JvmOverloads
     fun getFilenamableTime(time: Instant = Clock.System.now()): String = FILENAMABLE_DATE_FORMAT.format(time.toLocalDateTime(TimeZone.currentSystemDefault()))
 
     fun getShortTime(time: Long): String = DATE_FORMAT_SHORT.format(time.toLocalDateTime(TimeZone.currentSystemDefault()))

@@ -25,15 +25,7 @@ object ResourcesUtils {
     private val accessLock = Any()
     private val tempValue = TypedValue()
 
-    @JvmStatic
-    fun getFloat(resources: Resources, resId: Int): Float {
-        val value = TypedValue()
-        resources.getValue(resId, value, true)
-        return value.float
-    }
-
-    @JvmStatic
-    fun getAttrColor(context: Context, @AttrRes attrId: Int): Int = synchronized(accessLock) {
+    fun attrColor(context: Context, @AttrRes attrId: Int): Int = synchronized(accessLock) {
         context.theme.resolveAttribute(attrId, tempValue, true)
         if (tempValue.type in TypedValue.TYPE_FIRST_INT..TypedValue.TYPE_LAST_INT) {
             tempValue.data
@@ -41,19 +33,7 @@ object ResourcesUtils {
             throw invalidAttribute(attrId, tempValue.type)
         }
     }
-
-    @JvmStatic
-    fun getAttrBoolean(context: Context, @AttrRes attrId: Int): Boolean = synchronized(accessLock) {
-        context.theme.resolveAttribute(attrId, tempValue, true)
-        if (tempValue.type in TypedValue.TYPE_FIRST_INT..TypedValue.TYPE_LAST_INT) {
-            tempValue.data != 0
-        } else {
-            throw invalidAttribute(attrId, tempValue.type)
-        }
-    }
-
-    @JvmStatic
-    fun getAttrDimensionPixelOffset(context: Context, @AttrRes attrId: Int): Int = synchronized(accessLock) {
+    fun attrDimensionPixelOffset(context: Context, @AttrRes attrId: Int): Int = synchronized(accessLock) {
         context.theme.resolveAttribute(attrId, tempValue, true)
         if (tempValue.type == TypedValue.TYPE_DIMENSION) {
             TypedValue.complexToDimensionPixelOffset(tempValue.data, context.resources.displayMetrics)
@@ -63,6 +43,6 @@ object ResourcesUtils {
     }
 
     private fun invalidAttribute(attrId: Int, type: Int) = Resources.NotFoundException(
-        "Attribute ID #0x${Integer.toHexString(attrId)} type #0x${Integer.toHexString(type)} is not valid",
+        "Attribute ID #0x${attrId.toString(16)} type #0x${type.toString(16)} is not valid",
     )
 }

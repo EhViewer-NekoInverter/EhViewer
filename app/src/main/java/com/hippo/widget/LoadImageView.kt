@@ -36,23 +36,23 @@ open class LoadImageView @JvmOverloads constructor(
 ) : FixedAspectImageView(context, attrs, defStyleAttr),
     View.OnClickListener,
     View.OnLongClickListener {
-    private var mOffsetX = Int.MIN_VALUE
-    private var mOffsetY = Int.MIN_VALUE
-    private var mClipWidth = Int.MIN_VALUE
-    private var mClipHeight = Int.MIN_VALUE
-    private var mKey: String? = null
-    private var mUrl: String? = null
-    private var mCrossfade = true
-    private var mHardware = true
+    private var offsetX = Int.MIN_VALUE
+    private var offsetY = Int.MIN_VALUE
+    private var clipWidth = Int.MIN_VALUE
+    private var clipHeight = Int.MIN_VALUE
+    private var key: String? = null
+    private var url: String? = null
+    private var crossfade = true
+    private var hardware = true
 
     @RetryType
-    private val mRetryType: Int =
+    private val retryType: Int =
         context.obtainStyledAttributes(attrs, R.styleable.LoadImageView, defStyleAttr, 0).run {
             getInt(R.styleable.LoadImageView_retryType, 0).also { recycle() }
         }
 
     private fun setRetry(canRetry: Boolean) {
-        when (mRetryType) {
+        when (retryType) {
             RETRY_TYPE_CLICK -> {
                 setOnClickListener(if (canRetry) this else null)
                 isClickable = canRetry
@@ -66,17 +66,17 @@ open class LoadImageView @JvmOverloads constructor(
     }
 
     fun setClip(offsetX: Int, offsetY: Int, clipWidth: Int, clipHeight: Int) {
-        mOffsetX = offsetX
-        mOffsetY = offsetY
-        mClipWidth = clipWidth
-        mClipHeight = clipHeight
+        this.offsetX = offsetX
+        this.offsetY = offsetY
+        this.clipWidth = clipWidth
+        this.clipHeight = clipHeight
     }
 
     fun resetClip() {
-        mOffsetX = Int.MIN_VALUE
-        mOffsetY = Int.MIN_VALUE
-        mClipWidth = Int.MIN_VALUE
-        mClipHeight = Int.MIN_VALUE
+        offsetX = Int.MIN_VALUE
+        offsetY = Int.MIN_VALUE
+        clipWidth = Int.MIN_VALUE
+        clipHeight = Int.MIN_VALUE
     }
 
     fun load(
@@ -85,10 +85,10 @@ open class LoadImageView @JvmOverloads constructor(
         crossfade: Boolean = true,
         hardware: Boolean = true,
     ) {
-        mKey = key
-        mUrl = url
-        mCrossfade = crossfade
-        mHardware = hardware
+        this.key = key
+        this.url = url
+        this.crossfade = crossfade
+        this.hardware = hardware
         load(url) {
             // https://coil-kt.github.io/coil/recipes/#shared-element-transitions
             allowHardware(hardware)
@@ -117,15 +117,17 @@ open class LoadImageView @JvmOverloads constructor(
     }
 
     private fun reload() {
-        mKey?.let { this.load(it, mUrl!!, mCrossfade, mHardware) }
+        val cacheKey = key ?: return
+        val imageUrl = url ?: return
+        load(cacheKey, imageUrl, crossfade, hardware)
     }
 
     override fun setImageDrawable(drawable: Drawable?) {
         var newDrawable = drawable
         if (newDrawable != null) {
-            if (Int.MIN_VALUE != mOffsetX) {
+            if (Int.MIN_VALUE != offsetX) {
                 newDrawable =
-                    PreciselyClipDrawable(newDrawable, mOffsetX, mOffsetY, mClipWidth, mClipHeight)
+                    PreciselyClipDrawable(newDrawable, offsetX, offsetY, clipWidth, clipHeight)
             }
             onPreSetImageDrawable(newDrawable, true)
         }

@@ -28,7 +28,7 @@ internal abstract class Fling(context: Context) : Animation() {
         (context.resources.displayMetrics.density * 160f) * 0.84f
 
     init {
-        setInterpolator(FLING_INTERPOLATOR)
+        interpolator = FLING_INTERPOLATOR
     }
 
     private fun getSplineDeceleration(velocity: Int): Double = Math.log((INFLEXION * abs(velocity) / (FLING_FRICTION * physicalCoeff)).toDouble())

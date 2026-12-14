@@ -23,7 +23,6 @@ import com.hippo.glview.view.GLView
 import com.hippo.glview.widget.GLProgressView
 import com.hippo.glview.widget.GLTextureView
 import com.hippo.yorozuya.AnimationUtils
-import com.hippo.yorozuya.AssertUtils
 import com.hippo.yorozuya.MathUtils
 import java.util.LinkedList
 
@@ -58,7 +57,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             this.interval = interval
             onAttach(adapter)
             setCurrentIndex(index)
-            mGalleryView.requestFill()
+            galleryView.requestFill()
         } else {
             this.interval = interval
         }
@@ -77,36 +76,36 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     private fun cancelAllAnimations(): Boolean {
-        val running = pageFling.isRunning() || smoothScaler.isRunning()
+        val running = pageFling.isRunning || smoothScaler.isRunning
         pageFling.cancel()
         smoothScaler.cancel()
         return running
     }
 
     override fun onAttach(iterator: GalleryView.Adapter) {
-        AssertUtils.assertNull("The ScrollLayoutManager is attached", adapter)
+        check(adapter == null) { "The ScrollLayoutManager is attached" }
         adapter = iterator
         resetParameters()
     }
 
     private fun removeProgress() {
-        progress?.let { mGalleryView.removeComponent(it) }
+        progress?.let { galleryView.removeComponent(it) }
         progress = null
     }
 
     private fun removeErrorView() {
         errorView?.let {
-            mGalleryView.removeComponent(it)
-            mGalleryView.releaseErrorView(it)
+            galleryView.removeComponent(it)
+            galleryView.releaseErrorView(it)
             errorView = null
             errorStr = null
         }
     }
 
     private fun removePage(page: GalleryPageView) {
-        mGalleryView.removeComponent(page)
+        galleryView.removeComponent(page)
         adapter!!.unbind(page)
-        mGalleryView.releasePage(page)
+        galleryView.releasePage(page)
     }
 
     private fun removeAllPages() {
@@ -115,7 +114,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     override fun onDetach(): GalleryView.Adapter {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         cancelAllAnimations()
         removeProgress()
         removeErrorView()
@@ -125,7 +124,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         return result
     }
 
-    private fun obtainPage(): GalleryPageView = mGalleryView.obtainPage().also {
+    private fun obtainPage(): GalleryPageView = galleryView.obtainPage().also {
         it.getImageView().setScaleOffset(ImageView.SCALE_FIT, ImageView.START_POSITION_TOP_RIGHT, 1f)
     }
 
@@ -142,7 +141,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     private fun isInScreen(page: GalleryPageView, includeFirst: Boolean): Boolean {
-        val height = mGalleryView.getHeight()
+        val height = galleryView.getHeight()
         val bounds = page.bounds()
         return (includeFirst && bounds.top >= 0 && bounds.top < height) ||
             (bounds.bottom > 0 && bounds.bottom <= height) || (bounds.top < 0 && bounds.bottom > height)
@@ -154,7 +153,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         var startIndex = initialIndex
         var startOffset = initialOffset
         val adapter = adapter!!
-        val gallery = mGalleryView
+        val gallery = galleryView
         val width = gallery.getWidth()
         val height = gallery.getHeight()
         val pageWidth = (width * scale).toInt()
@@ -283,20 +282,20 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     override fun onFill() {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         val adapter = adapter!!
         val size = adapter.size()
         if (size == 0) {
-            val error = mGalleryView.getEmptyStr()
+            val error = galleryView.getEmptyStr()
             removeProgress()
             removeAllPages()
             if (errorView == null) {
-                errorView = mGalleryView.obtainErrorView()
-                mGalleryView.addComponent(errorView)
+                errorView = galleryView.obtainErrorView()
+                galleryView.addComponent(errorView)
             }
             if (error != errorStr) {
                 errorStr = error
-                mGalleryView.bindErrorView(errorView!!, error)
+                galleryView.bindErrorView(errorView!!, error)
             }
             placeCenter(errorView!!)
         } else {
@@ -377,8 +376,8 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
 
     private fun scrollInternal(dx: Float, dy: Float): Boolean {
         if (pages.isEmpty()) return false
-        val width = mGalleryView.getWidth()
-        val height = mGalleryView.getHeight()
+        val width = galleryView.getWidth()
+        val height = galleryView.getHeight()
         val pageWidth = (width * scale).toInt()
         val reservation = getReservation()
         var needsFill = false
@@ -402,7 +401,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     offsetY = limit
                     ++offsetY
                     ++remainY
-                    mGalleryView.forceFill()
+                    galleryView.forceFill()
                     needsFill = false
                 } else {
                     if (offsetY != limit) {
@@ -427,7 +426,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     remainY += limit - bottom
                     --offsetY
                     --remainY
-                    mGalleryView.forceFill()
+                    galleryView.forceFill()
                     needsFill = false
                 } else {
                     if (offsetY != limit) {
@@ -439,7 +438,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 }
             }
         }
-        if (needsFill) mGalleryView.requestFill()
+        if (needsFill) galleryView.requestFill()
         return result
     }
 
@@ -455,12 +454,12 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         keepTopPageIndex = GalleryPageView.INVALID_INDEX
         keepTop = INVALID_TOP
         flingUp = velocityY > 0
-        val margin = (mGalleryView.getWidth() * scale).toInt() - mGalleryView.getWidth()
+        val margin = (galleryView.getWidth() * scale).toInt() - galleryView.getWidth()
         val maxX = if (margin > 0) -offsetX else 0
         val minX = if (margin > 0) -margin + offsetX else 0
         val maxY = if (index > 0) Int.MAX_VALUE else -offsetY
         getBottomState()
-        val minY = if (bottomStateHasNext) Int.MIN_VALUE else mGalleryView.getHeight() - bottomStateBottom
+        val minY = if (bottomStateHasNext) Int.MIN_VALUE else galleryView.getHeight() - bottomStateBottom
         pageFling.startFling(velocityX.toInt(), minX, maxX, velocityY.toInt(), minY, maxY)
     }
 
@@ -479,7 +478,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             if (page != null) {
                 keepTopPageIndex = page.getIndex()
                 keepTop = page.bounds().top
-                mGalleryView.forceFill()
+                galleryView.forceFill()
                 val oldTop = keepTop
                 keepTop = INVALID_TOP
                 val newOffsetX = (focusX - (focusX - offsetX) * factor).toInt()
@@ -489,7 +488,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 Log.e(TAG, "Can't find target page")
                 keepTopPageIndex = GalleryPageView.INVALID_INDEX
                 keepTop = INVALID_TOP
-                mGalleryView.forceFill()
+                galleryView.forceFill()
             }
         }
     }
@@ -501,13 +500,13 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     override fun onDataChanged() {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         cancelAllAnimations()
         removeProgress()
         removeErrorView()
         removeAllPages()
         resetParameters()
-        mGalleryView.requestFill()
+        galleryView.requestFill()
     }
 
     override fun onPageLeft() {
@@ -523,7 +522,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 }
                 previous = page
             }
-            val height = mGalleryView.getHeight()
+            val height = galleryView.getHeight()
             val maxOffset = height - interval
             if (first == null) {
                 Log.e(TAG, "Can't find first shown page when paging left")
@@ -541,14 +540,14 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     offsetY += Math.min(maxOffset, -top)
                 }
             }
-            mGalleryView.requestFill()
+            galleryView.requestFill()
         }
     }
 
     override fun onPageRight() {
         if (adapter!!.size() <= 0 || pages.isEmpty()) return
         getBottomState()
-        if (bottomStateHasNext || bottomStateBottom > mGalleryView.getHeight()) {
+        if (bottomStateHasNext || bottomStateBottom > galleryView.getHeight()) {
             cancelAllAnimations()
             var last: GalleryPageView? = null
             var next: GalleryPageView? = null
@@ -560,7 +559,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     break
                 }
             }
-            val height = mGalleryView.getHeight()
+            val height = galleryView.getHeight()
             val maxOffset = height - interval
             if (last == null) {
                 Log.e(TAG, "Can't find last shown page when paging left")
@@ -578,7 +577,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     offsetY -= Math.min(maxOffset, bottom - height)
                 }
             }
-            mGalleryView.requestFill()
+            galleryView.requestFill()
         }
     }
 
@@ -605,7 +604,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             if (target != null) {
                 cancelAllAnimations()
                 offsetY -= target.bounds().top
-                mGalleryView.requestFill()
+                galleryView.requestFill()
             } else {
                 this.index = index
                 offsetY = 0
@@ -613,7 +612,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 removeProgress()
                 removeErrorView()
                 removeAllPages()
-                mGalleryView.requestFill()
+                galleryView.requestFill()
             }
         }
     }
@@ -658,9 +657,9 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 dy = maxY
             }
             if (dx == 0 && dy == 0) return
-            setDuration(Math.max(durationX, durationY).toLong())
+            duration = Math.max(durationX, durationY).toLong()
             start()
-            mGalleryView.invalidate()
+            galleryView.invalidate()
         }
 
         override fun onCalculate(progress: Float) {
@@ -690,7 +689,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         private var lastScale = 0f
 
         init {
-            setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR)
+            interpolator = AnimationUtils.fastSlowInterpolator
         }
 
         fun startSmoothScaler(focusX: Float, focusY: Float, startScale: Float, endScale: Float, duration: Int) {
@@ -699,9 +698,9 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             this.startScale = startScale
             this.endScale = endScale
             lastScale = startScale
-            setDuration(duration.toLong())
+            this.duration = duration.toLong()
             start()
-            mGalleryView.invalidate()
+            galleryView.invalidate()
         }
 
         override fun onCalculate(progress: Float) {

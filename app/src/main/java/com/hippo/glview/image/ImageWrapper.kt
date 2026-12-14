@@ -60,9 +60,7 @@ open class ImageWrapper(private val image: Image) {
         if (references <= 0 && !image.isRecycled) image.recycle()
     }
 
-    open fun isImageRecycled(): Boolean = image.isRecycled
-
-    open val animated: Boolean?
+    open val animated: Boolean
         get() = image.animated
 
     open val width: Int
@@ -73,7 +71,8 @@ open class ImageWrapper(private val image: Image) {
 
     open fun prepareFrame(): Long = image.prepareFrame()
 
-    open fun isAnimationRunning(): Boolean = image.isAnimationRunning
+    open val isAnimationRunning: Boolean
+        get() = image.isAnimationRunning
 
     open fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
         image.texImage(init, offsetX + cut.left, offsetY + cut.top, width, height)
@@ -83,7 +82,9 @@ open class ImageWrapper(private val image: Image) {
         image.start()
     }
 
-    open fun isOpaque(): Boolean = image.isOpaque
+    open val isOpaque: Boolean
+        get() = image.isOpaque
 
-    open fun isRecycled(): Boolean = image.isRecycled
+    open val isRecycled: Boolean
+        get() = image.isRecycled
 }

@@ -23,8 +23,9 @@ import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import com.hippo.yorozuya.MathUtils
 
-class WindowInsetsAnimationHelper(dispatchMode: Int, private vararg val views: View?) :
+class WindowInsetsAnimationHelper(dispatchMode: Int, vararg views: View?) :
     WindowInsetsAnimationCompat.Callback(dispatchMode) {
+    private val views = views.filterNotNull()
     private val startPaddings = HashMap<View, Int>()
     private val endPaddings = HashMap<View, Int>()
     private var animation: WindowInsetsAnimationCompat? = null
@@ -32,9 +33,7 @@ class WindowInsetsAnimationHelper(dispatchMode: Int, private vararg val views: V
     override fun onPrepare(animation: WindowInsetsAnimationCompat) {
         super.onPrepare(animation)
         this.animation = animation
-        for (view in views) {
-            if (view != null) startPaddings[view] = view.paddingBottom
-        }
+        for (view in views) startPaddings[view] = view.paddingBottom
     }
 
     override fun onStart(
@@ -43,7 +42,6 @@ class WindowInsetsAnimationHelper(dispatchMode: Int, private vararg val views: V
     ): WindowInsetsAnimationCompat.BoundsCompat {
         this.animation = animation
         for (view in views) {
-            if (view == null) continue
             endPaddings[view] = view.paddingBottom
             val startPadding = startPaddings[view] ?: 0
             view.translationY = (-(startPadding - view.paddingBottom)).toFloat()
@@ -58,7 +56,6 @@ class WindowInsetsAnimationHelper(dispatchMode: Int, private vararg val views: V
         val currentAnimation = animation ?: return insets
         if (runningAnimations.none { it.typeMask and WindowInsetsCompat.Type.ime() != 0 }) return insets
         for (view in views) {
-            if (view == null) continue
             val startPadding = startPaddings[view] ?: 0
             val endPadding = endPaddings[view] ?: 0
             view.translationY = MathUtils.lerp(endPadding - startPadding, 0, currentAnimation.interpolatedFraction).toFloat()
@@ -71,8 +68,6 @@ class WindowInsetsAnimationHelper(dispatchMode: Int, private vararg val views: V
         startPaddings.clear()
         endPaddings.clear()
         this.animation = null
-        for (view in views) {
-            if (view != null) view.translationY = 0f
-        }
+        for (view in views) view.translationY = 0f
     }
 }

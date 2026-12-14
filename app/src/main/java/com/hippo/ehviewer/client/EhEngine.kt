@@ -76,7 +76,7 @@ private val MEDIA_TYPE_JSON: MediaType = "application/json; charset=utf-8".toMed
 private const val TAG = "EhEngine"
 private const val MAX_REQUEST_SIZE = 25
 private val MEDIA_TYPE_JPEG: MediaType = "image/jpeg".toMediaType()
-private var sEhFilter = EhFilter
+private val ehFilter = EhFilter
 
 private fun rethrowExactly(code: Int, body: String, e: Throwable) {
     // Check sad panda (without panda)
@@ -169,7 +169,7 @@ object EhEngine {
     ) {
         // Filter title and uploader
         if (filter) {
-            list.removeAll { !sEhFilter.filterTitle(it) || !sEhFilter.filterUploader(it) }
+            list.removeAll { !ehFilter.filterTitle(it) || !ehFilter.filterUploader(it) }
         }
         var hasTags = false
         var hasPages = false
@@ -185,7 +185,7 @@ object EhEngine {
                 hasRated = true
             }
         }
-        val needApi = filter && sEhFilter.needTags() && !hasTags || Settings.showGalleryPages && !hasPages || hasRated
+        val needApi = filter && ehFilter.needTags() && !hasTags || Settings.showGalleryPages && !hasPages || hasRated
         if (needApi) {
             fillGalleryListByApi(list, url)
         }
@@ -194,7 +194,7 @@ object EhEngine {
         if (filter) {
             // Thumbnail mode need filter uploader again
             list.removeAll {
-                !sEhFilter.filterUploader(it) || !sEhFilter.filterTag(it) || !sEhFilter.filterTagNamespace(it)
+                !ehFilter.filterUploader(it) || !ehFilter.filterTag(it) || !ehFilter.filterTagNamespace(it)
             }
         }
     }
@@ -302,6 +302,7 @@ object EhEngine {
         comment: String,
         id: String?,
     ): GalleryCommentList {
+        val url = url ?: throw EhException("Invalid URL")
         val builder = FormBody.Builder()
         if (id == null) {
             builder.add("commenttext_new", comment)
@@ -310,7 +311,7 @@ object EhEngine {
             builder.add("edit_comment", id)
         }
         val origin = EhUrl.origin
-        Log.d(TAG, url!!)
+        Log.d(TAG, url)
         return EhRequestBuilder(url, url, origin)
             .post(builder.build())
             .executeAndParsingWith {
@@ -395,7 +396,7 @@ object EhEngine {
         gidArray: LongArray,
         tokenArray: Array<String?>,
         dstCat: Int,
-    ): Void? {
+    ) {
         check(gidArray.size == tokenArray.size)
         var i = 0
         val n = gidArray.size
@@ -403,7 +404,6 @@ object EhEngine {
             addFavorites(gidArray[i], tokenArray[i], dstCat, null)
             i++
         }
-        return null
     }
 
     suspend fun modifyFavorites(
@@ -684,8 +684,9 @@ object EhEngine {
         gid: Long,
         token: String?,
     ): GalleryPageParser.Result {
+        val url = url ?: throw EhException("Invalid URL")
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
-        Log.d(TAG, url!!)
+        Log.d(TAG, url)
         return EhRequestBuilder(url, referer).executeAndParsingWith(GalleryPageParser::parse)
     }
 
@@ -720,7 +721,8 @@ object EhEngine {
         token: String?,
         sha1: Boolean = false,
     ): List<String> {
-        val url = EhUrl.getGalleryMultiPageViewerUrl(gid, token!!, sha1)
+        val token = token ?: throw EhException("Invalid token")
+        val url = EhUrl.getGalleryMultiPageViewerUrl(gid, token, sha1)
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
         val parser = if (sha1) GalleryMultiPageViewerParser::parseSha1 else GalleryMultiPageViewerParser::parsePToken
         Log.d(TAG, url)

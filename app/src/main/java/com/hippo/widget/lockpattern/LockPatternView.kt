@@ -39,7 +39,7 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import com.hippo.ehviewer.R
 
-class LockPatternView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val cells = Array(3) { row -> Array(3) { column -> Cell.of(row, column) } }
     private val dotSize = resources.getDimensionPixelSize(R.dimen.lock_pattern_dot_size)
     private val dotSizeActivated = resources.getDimensionPixelSize(R.dimen.lock_pattern_dot_size_activated)
@@ -346,11 +346,10 @@ class LockPatternView @JvmOverloads constructor(context: Context, attrs: Attribu
             patternInProgress = false
             for (row in cellStates) {
                 for (state in row) {
-                    if (state.lineAnimator != null) {
-                        state.lineAnimator!!.cancel()
-                        state.lineEndX = Float.MIN_VALUE
-                        state.lineEndY = Float.MIN_VALUE
-                    }
+                    state.lineAnimator?.cancel()
+                    state.lineAnimator = null
+                    state.lineEndX = Float.MIN_VALUE
+                    state.lineEndY = Float.MIN_VALUE
                 }
             }
             listener?.onPatternDetected(pattern)
@@ -467,14 +466,11 @@ class LockPatternView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     class Cell private constructor(internal val row: Int, internal val column: Int) {
-        fun getRow(): Int = row
-        fun getColumn(): Int = column
         override fun toString(): String = "(row=$row,clmn=$column)"
 
         companion object {
             private val cells = Array(3) { row -> Array(3) { column -> Cell(row, column) } }
 
-            @JvmStatic
             @Synchronized
             fun of(row: Int, column: Int): Cell {
                 require(row in 0..2) { "row must be in range 0-2" }
@@ -485,11 +481,11 @@ class LockPatternView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     class CellState {
-        @JvmField var lineEndX = Float.MIN_VALUE
+        internal var lineEndX = Float.MIN_VALUE
 
-        @JvmField var lineEndY = Float.MIN_VALUE
+        internal var lineEndY = Float.MIN_VALUE
 
-        @JvmField var lineAnimator: ValueAnimator? = null
+        internal var lineAnimator: ValueAnimator? = null
         internal var row = 0
         internal var col = 0
         internal var radius = 0f
@@ -512,10 +508,10 @@ class LockPatternView @JvmOverloads constructor(context: Context, attrs: Attribu
 
         @SuppressLint("ParcelClassLoader")
         constructor(source: Parcel) : super(source) {
-            serializedPattern = source.readString()!!
+            serializedPattern = source.readString().orEmpty()
             displayMode = source.readInt()
-            inputEnabled = source.readValue(null) as Boolean
-            inStealthMode = source.readValue(null) as Boolean
+            inputEnabled = source.readValue(null) as? Boolean ?: true
+            inStealthMode = source.readValue(null) as? Boolean ?: false
         }
 
         override fun writeToParcel(dest: Parcel, flags: Int) {

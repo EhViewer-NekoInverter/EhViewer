@@ -17,32 +17,26 @@ package com.hippo.ehviewer.client.parser
 
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.yorozuya.NumberUtils
-import java.util.regex.Pattern
 
 /**
  * Like http://exhentai.org/s/91ea4b6d89/901103-12
  */
 object GalleryPageUrlParser {
-    private val URL_STRICT_PATTERN = Pattern.compile(
-        "https?://(?:" + EhUrl.DOMAIN_EX + "|" + EhUrl.DOMAIN_E + "|" + EhUrl.DOMAIN_LOFI + ")/s/([0-9a-f]{10}|[0-9a-f]{40})/(\\d+)-(\\d+)",
+    private val URL_STRICT_PATTERN = Regex(
+        """https?://(?:${Regex.escape(EhUrl.DOMAIN_EX)}|${Regex.escape(EhUrl.DOMAIN_E)}|${Regex.escape(EhUrl.DOMAIN_LOFI)})/s/([0-9a-f]{10}|[0-9a-f]{40})/(\d+)-(\d+)""",
     )
-    private val URL_PATTERN = Pattern.compile("([0-9a-f]{10})/(\\d+)-(\\d+)")
+    private val URL_PATTERN = Regex("""([0-9a-f]{10})/(\d+)-(\d+)""")
 
     fun parse(url: String?, strict: Boolean = true): Result? {
         url ?: return null
         val pattern = if (strict) URL_STRICT_PATTERN else URL_PATTERN
-        val m = pattern.matcher(url)
-        return if (m.find()) {
-            val gid = NumberUtils.parseLongSafely(m.group(2), -1L)
-            val pToken = m.group(1)!!
-            val page = NumberUtils.parseIntSafely(m.group(3), 0) - 1
-            if (gid < 0 || page < 0) {
-                null
-            } else {
-                Result(gid, pToken, page)
-            }
-        } else {
+        val match = pattern.find(url) ?: return null
+        val gid = NumberUtils.parseLongOr(match.groupValues[2], -1L)
+        val page = NumberUtils.parseIntOr(match.groupValues[3], 0) - 1
+        return if (gid < 0 || page < 0) {
             null
+        } else {
+            Result(gid, match.groupValues[1], page)
         }
     }
 

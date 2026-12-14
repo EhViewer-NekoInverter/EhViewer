@@ -74,7 +74,6 @@ import com.hippo.widget.FabLayout.OnClickFabListener
 import com.hippo.widget.FabLayout.OnExpandListener
 import com.hippo.widget.SearchBarMover
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.ViewUtils
 import kotlin.time.Clock
@@ -204,11 +203,11 @@ class FavoritesScene :
         val context = requireContext()
         val mContentLayout = view.findViewById<ContentLayout>(R.id.content_layout)
         val activity = mainActivity!!
-        mDrawerLayout = ViewUtils.`$$`(activity, R.id.draw_view) as DrawerLayout
+        mDrawerLayout = ViewUtils.requireViewById(activity, R.id.draw_view) as DrawerLayout
         mRecyclerView = mContentLayout.recyclerView
         val fastScroller = mContentLayout.fastScroller
-        mSearchBar = ViewUtils.`$$`(view, R.id.search_bar) as SearchBar
-        mFabLayout = ViewUtils.`$$`(view, R.id.fab_layout) as FabLayout
+        mSearchBar = ViewUtils.requireViewById(view, R.id.search_bar) as SearchBar
+        mFabLayout = ViewUtils.requireViewById(view, R.id.fab_layout) as FabLayout
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
             WindowInsetsAnimationHelper(
@@ -286,22 +285,19 @@ class FavoritesScene :
         }
         val keyword = mUrlBuilder!!.keyword
         if (TextUtils.isEmpty(keyword)) {
-            if (!ObjectUtils.equal(favCatName, mOldFavCat)) {
+            if (favCatName != mOldFavCat) {
                 mSearchBar!!.setTitle(getString(R.string.favorites_title, favCatName))
             }
         } else {
-            if (!ObjectUtils.equal(favCatName, mOldFavCat) ||
-                !ObjectUtils.equal(
-                    keyword,
-                    mOldKeyword,
-                )
+            if (favCatName != mOldFavCat ||
+                keyword != mOldKeyword
             ) {
                 mSearchBar!!.setTitle(getString(R.string.favorites_title_2, favCatName, keyword))
             }
         }
 
         // Update hint
-        if (!ObjectUtils.equal(favCatName, mOldFavCat)) {
+        if (favCatName != mOldFavCat) {
             mSearchBar!!.setEditTextHint(getString(R.string.favorites_search_bar_hint, favCatName))
         }
         mOldFavCat = favCatName
@@ -356,7 +352,7 @@ class FavoritesScene :
     ): View? {
         val view = inflater.inflate(R.layout.drawer_list_rv, container, false)
         val context = requireContext()
-        val toolbar = ViewUtils.`$$`(view, R.id.toolbar) as Toolbar
+        val toolbar = ViewUtils.requireViewById(view, R.id.toolbar) as Toolbar
         toolbar.setTitle(R.string.collections)
         toolbar.inflateMenu(R.menu.drawer_favorites)
         toolbar.setOnMenuItemClickListener { item: MenuItem ->
@@ -387,7 +383,7 @@ class FavoritesScene :
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(context, 1f),
+            LayoutUtils.dpToPx(context, 1f),
         )
         decoration.setShowLastDivider(true)
         recyclerView.addItemDecoration(decoration)
@@ -454,17 +450,18 @@ class FavoritesScene :
             if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
                 mRecyclerView!!.toggleItemChecked(position)
             } else if (mHelper != null) {
-                val gi = mHelper!!.getDataAtEx(position) ?: return false
+                val gi = mHelper!!.dataAt(position) ?: return false
                 val args = Bundle()
                 args.putString(
                     GalleryDetailScene.KEY_ACTION,
                     GalleryDetailScene.ACTION_GALLERY_INFO,
                 )
                 args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
-                val announcer = Announcer(GalleryDetailScene::class.java).setArgs(args)
-                view.findViewById<View>(R.id.thumb)?.let {
-                    announcer.setTranHelper(EnterGalleryDetailTransaction(it))
-                }
+                val announcer = Announcer(
+                    GalleryDetailScene::class.java,
+                    args,
+                    view.findViewById<View>(R.id.thumb)?.let(::EnterGalleryDetailTransaction),
+                )
                 startScene(announcer)
             }
         }
@@ -629,7 +626,7 @@ class FavoritesScene :
         mRecyclerView!!.checkedItemPositions?.let {
             for (i in 0 until it.size) {
                 if (it.valueAt(i)) {
-                    mHelper!!.getDataAtEx(it.keyAt(i))?.let { gi ->
+                    mHelper!!.dataAt(it.keyAt(i))?.let { gi ->
                         mModifyGiList.add(gi)
                     }
                 }
@@ -683,12 +680,12 @@ class FavoritesScene :
 
     private fun showNormalFabs() {
         // Delay showing normal fabs to avoid mutation
-        SimpleHandler.getInstance().removeCallbacks(showNormalFabsRunnable)
-        SimpleHandler.getInstance().postDelayed(showNormalFabsRunnable, 300)
+        SimpleHandler.instance.removeCallbacks(showNormalFabsRunnable)
+        SimpleHandler.instance.postDelayed(showNormalFabsRunnable, 300)
     }
 
     private fun showSelectionFabs() {
-        SimpleHandler.getInstance().removeCallbacks(showNormalFabsRunnable)
+        SimpleHandler.instance.removeCallbacks(showNormalFabsRunnable)
         if (mFabLayout != null) {
             mFabLayout!!.setSecondaryFabVisibilityAt(0, false)
             mFabLayout!!.setSecondaryFabVisibilityAt(1, false)
@@ -706,7 +703,7 @@ class FavoritesScene :
             showSelectionFabs()
             mFabLayout!!.setAutoCancel(false)
             // Delay expanding action to make layout work fine
-            SimpleHandler.getInstance().post { mFabLayout!!.isExpanded = true }
+            SimpleHandler.instance.post { mFabLayout!!.isExpanded = true }
         }
         mHelper?.setRefreshLayoutEnable(false)
         // Lock drawer
@@ -813,8 +810,8 @@ class FavoritesScene :
     }
 
     private class FavDrawerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        val key: TextView = ViewUtils.`$$`(itemView, R.id.key) as TextView
-        val value: TextView = ViewUtils.`$$`(itemView, R.id.value) as TextView
+        val key: TextView = ViewUtils.requireViewById(itemView, R.id.key) as TextView
+        val value: TextView = ViewUtils.requireViewById(itemView, R.id.value) as TextView
     }
 
     private inner class AddFavoritesListener(
@@ -1013,7 +1010,7 @@ class FavoritesScene :
         recyclerView: RecyclerView,
         type: Int,
     ) : GalleryAdapter(inflater, resources, recyclerView, type, false) {
-        override fun getItemCount(): Int = if (null != mHelper) mHelper!!.size() else 0
+        override fun getItemCount(): Int = if (null != mHelper) mHelper!!.size else 0
 
         override fun onItemClick(view: View, position: Int) {
             this@FavoritesScene.onItemClick(view, position)
@@ -1021,7 +1018,7 @@ class FavoritesScene :
 
         override fun onItemLongClick(view: View, position: Int): Boolean = this@FavoritesScene.onItemLongClick(position)
 
-        override fun getDataAt(position: Int): GalleryInfo? = if (null != mHelper) mHelper!!.getDataAtEx(position) else null
+        override fun getDataAt(position: Int): GalleryInfo? = if (null != mHelper) mHelper!!.dataAt(position) else null
     }
 
     private inner class FavoritesHelper : GalleryInfoContentHelper() {
@@ -1098,7 +1095,7 @@ class FavoritesScene :
                 }
             } else if (mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
                 val keyword = mUrlBuilder!!.keyword
-                SimpleHandler.getInstance().post { onGetFavoritesLocal(keyword, taskId) }
+                SimpleHandler.instance.post { onGetFavoritesLocal(keyword, taskId) }
             } else {
                 mUrlBuilder!!.setIndex(index, isNext)
                 mUrlBuilder!!.jumpTo = jumpTo

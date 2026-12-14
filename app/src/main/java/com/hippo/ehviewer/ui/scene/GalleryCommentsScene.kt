@@ -16,6 +16,7 @@
 package com.hippo.ehviewer.ui.scene
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
@@ -89,8 +90,6 @@ import com.hippo.widget.ObservedTextView
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ResourcesUtils
-import com.hippo.yorozuya.SimpleAnimatorListener
-import com.hippo.yorozuya.StringUtils
 import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.IntList
 import kotlin.math.hypot
@@ -154,14 +153,14 @@ class GalleryCommentsScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_gallery_comments, container, false) as View
-        mRecyclerView = ViewUtils.`$$`(view, R.id.recycler_view) as EasyRecyclerView
-        val tip = ViewUtils.`$$`(view, R.id.tip) as TextView
-        mEditPanel = ViewUtils.`$$`(view, R.id.edit_panel)
-        mSendImage = ViewUtils.`$$`(mEditPanel, R.id.send) as ImageView
-        mEditText = ViewUtils.`$$`(mEditPanel, R.id.edit_text) as EditText
-        mFabLayout = ViewUtils.`$$`(view, R.id.fab_layout) as FabLayout
-        mFab = ViewUtils.`$$`(view, R.id.fab) as FloatingActionButton
-        mRefreshLayout = ViewUtils.`$$`(view, R.id.refresh_layout) as SwipeRefreshLayout
+        mRecyclerView = ViewUtils.requireViewById(view, R.id.recycler_view) as EasyRecyclerView
+        val tip = ViewUtils.requireViewById(view, R.id.tip) as TextView
+        mEditPanel = ViewUtils.requireViewById(view, R.id.edit_panel)
+        mSendImage = ViewUtils.requireViewById(mEditPanel, R.id.send) as ImageView
+        mEditText = ViewUtils.requireViewById(mEditPanel, R.id.edit_text) as EditText
+        mFabLayout = ViewUtils.requireViewById(view, R.id.fab_layout) as FabLayout
+        mFab = ViewUtils.requireViewById(view, R.id.fab) as FloatingActionButton
+        mRefreshLayout = ViewUtils.requireViewById(view, R.id.refresh_layout) as SwipeRefreshLayout
 
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
@@ -196,7 +195,7 @@ class GalleryCommentsScene :
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(context, 1.0f),
+            LayoutUtils.dpToPx(context, 1.0f),
         )
         decoration.setShowLastDivider(true)
         mRecyclerView!!.addItemDecoration(decoration)
@@ -389,20 +388,20 @@ class GalleryCommentsScene :
     @SuppressLint("InflateParams")
     fun showVoteStatusDialog(context: Context?, voteStatus: String?) {
         var mContext = context
-        val temp = StringUtils.split(voteStatus, ',')!!
+        val temp = voteStatus?.split(',')?.filter(String::isNotEmpty) ?: return
         val length = temp.size
         val userArray = arrayOfNulls<String>(length)
         val voteArray = arrayOfNulls<String>(length)
         for (i in 0 until length) {
-            val str = StringUtils.trim(temp[i])
+            val str = temp[i].trim()
             val index = str.lastIndexOf(' ')
             if (index < 0) {
                 Log.d(TAG, "Something wrong happened about vote state")
                 userArray[i] = str
                 voteArray[i] = ""
             } else {
-                userArray[i] = StringUtils.trim(str.substring(0, index))
-                voteArray[i] = StringUtils.trim(str.substring(index + 1))
+                userArray[i] = str.substring(0, index).trim()
+                voteArray[i] = str.substring(index + 1).trim()
             }
         }
         val builder = AlertDialog.Builder(mContext!!)
@@ -423,9 +422,9 @@ class GalleryCommentsScene :
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(mContext, 1.0f),
+            LayoutUtils.dpToPx(mContext, 1.0f),
         )
-        decoration.setPadding(ResourcesUtils.getAttrDimensionPixelOffset(mContext, androidx.appcompat.R.attr.dialogPreferredPadding))
+        decoration.setPadding(ResourcesUtils.attrDimensionPixelOffset(mContext, androidx.appcompat.R.attr.dialogPreferredPadding))
         rv.addItemDecoration(decoration)
         rv.clipToPadding = false
         builder.setView(rv).show()
@@ -491,7 +490,7 @@ class GalleryCommentsScene :
         val activity = mainActivity ?: return false
         val holder = parent!!.getChildViewHolder(view2!!)
         if (holder is ActualCommentHolder) {
-            val span = holder.comment.getCurrentSpan()
+            val span = holder.comment.currentClickableSpan
             holder.comment.clearCurrentSpan()
             if (span is URLSpan) {
                 UrlOpener.openUrl(activity, span.url, true, mGalleryDetail)
@@ -553,8 +552,8 @@ class GalleryCommentsScene :
         val fabEndX = mEditPanel!!.left + mEditPanel!!.width / 2 - mFab!!.width / 2
         val fabEndY = mEditPanel!!.top + mEditPanel!!.height / 2 - mFab!!.height / 2
         mFab!!.animate().x(fabEndX.toFloat()).y(fabEndY.toFloat()).scaleX(0.0f).scaleY(0.0f)
-            .setInterpolator(AnimationUtils.SLOW_FAST_SLOW_INTERPOLATOR)
-            .setDuration(300L).setListener(object : SimpleAnimatorListener() {
+            .setInterpolator(AnimationUtils.slowFastSlowInterpolator)
+            .setDuration(300L).setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (null == mFab || null == mEditPanel) {
                         return
@@ -570,7 +569,7 @@ class GalleryCommentsScene :
                         0f,
                         hypot(halfW.toDouble(), halfH.toDouble()).toFloat(),
                     ).setDuration(300L)
-                    animator.addListener(object : SimpleAnimatorListener() {
+                    animator.addListener(object : AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: Animator) {
                             mInAnimation = false
                         }
@@ -598,7 +597,7 @@ class GalleryCommentsScene :
             hypot(halfW.toDouble(), halfH.toDouble()).toFloat(),
             0.0f,
         ).setDuration(300L)
-        animator.addListener(object : SimpleAnimatorListener() {
+        animator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (null == mFab || null == mEditPanel) {
                     return
@@ -620,8 +619,8 @@ class GalleryCommentsScene :
                 mFab!!.rotation = -45.0f
                 mFab!!.animate().translationX(0.0f).translationY(0.0f).scaleX(1.0f).scaleY(1.0f)
                     .rotation(0.0f)
-                    .setInterpolator(AnimationUtils.SLOW_FAST_SLOW_INTERPOLATOR)
-                    .setDuration(300L).setListener(object : SimpleAnimatorListener() {
+                    .setInterpolator(AnimationUtils.slowFastSlowInterpolator)
+                    .setDuration(300L).setListener(object : AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: Animator) {
                             mInAnimation = false
                         }
@@ -858,8 +857,8 @@ class GalleryCommentsScene :
         RecyclerView.ViewHolder(
             itemView!!,
         ) {
-        val key: TextView = ViewUtils.`$$`(itemView, R.id.key) as TextView
-        val value: TextView = ViewUtils.`$$`(itemView, R.id.value) as TextView
+        val key: TextView = ViewUtils.requireViewById(itemView, R.id.key) as TextView
+        val value: TextView = ViewUtils.requireViewById(itemView, R.id.value) as TextView
     }
 
     private abstract class CommentHolder(inflater: LayoutInflater, resId: Int, parent: ViewGroup?) : RecyclerView.ViewHolder(inflater.inflate(resId, parent, false))

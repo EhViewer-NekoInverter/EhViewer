@@ -17,25 +17,14 @@ package com.hippo.scene
 
 import android.os.Bundle
 
-class Announcer(var clazz: Class<*>) {
-    var args: Bundle? = null
-    var tranHelper: TransitionHelper? = null
-    var requestFrom: SceneFragment? = null
-    var requestCode = 0
-
-    fun setArgs(args: Bundle?): Announcer {
+class Announcer(
+    val clazz: Class<*>,
+    var args: Bundle? = null,
+    var tranHelper: TransitionHelper? = null,
+    var requestFrom: SceneFragment? = null,
+    var requestCode: Int = 0,
+) {
+    fun setArgs(args: Bundle?): Announcer = apply {
         this.args = args
-        return this
-    }
-
-    fun setTranHelper(tranHelper: TransitionHelper?): Announcer {
-        this.tranHelper = tranHelper
-        return this
-    }
-
-    fun setRequestCode(requestFrom: SceneFragment?, requestCode: Int): Announcer {
-        this.requestFrom = requestFrom
-        this.requestCode = requestCode
-        return this
     }
 }

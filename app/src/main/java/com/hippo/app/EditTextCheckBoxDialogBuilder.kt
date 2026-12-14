@@ -41,44 +41,38 @@ class EditTextCheckBoxDialogBuilder(
     context,
 ),
     OnEditorActionListener {
-    private val mCheckBox: CheckBox
+    private val checkBox: CheckBox
     val isChecked: Boolean
-        get() = mCheckBox.isChecked
-    private val mTextInputLayout: TextInputLayout
+        get() = checkBox.isChecked
+    private val textInputLayout: TextInputLayout
     private val editText: EditText
-    private var mDialog: AlertDialog? = null
+    private var dialog: AlertDialog? = null
     val text: String
         get() = editText.text.toString()
 
     fun setError(error: CharSequence?) {
-        mTextInputLayout.error = error
+        textInputLayout.error = error
     }
 
-    override fun create(): AlertDialog {
-        mDialog = super.create()
-        return mDialog as AlertDialog
-    }
+    override fun create(): AlertDialog = super.create().also { dialog = it }
 
-    override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean = if (mDialog != null) {
-        val button = mDialog!!.getButton(DialogInterface.BUTTON_POSITIVE)
-        button?.performClick()
+    override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean = dialog?.let {
+        it.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
         true
-    } else {
-        false
-    }
+    } ?: false
 
     init {
-        val view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edittextcheckbox_builder, null)
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_edittextcheckbox_builder, null)
         setView(view)
-        mCheckBox = view.findViewById(R.id.checkbox)
-        mCheckBox.text = checkText
-        mCheckBox.isChecked = checked
-        view.setOnClickListener { mCheckBox.toggle() }
+        checkBox = view.findViewById(R.id.checkbox)
+        checkBox.text = checkText
+        checkBox.isChecked = checked
+        view.setOnClickListener { checkBox.toggle() }
         editText = view.findViewById(R.id.edit_text)
         editText.setText(text)
         editText.setSelection(editText.text.length)
         editText.setOnEditorActionListener(this)
-        mTextInputLayout = view.findViewById(R.id.text_input_layout)
-        mTextInputLayout.hint = hint
+        textInputLayout = view.findViewById(R.id.text_input_layout)
+        textInputLayout.hint = hint
     }
 }

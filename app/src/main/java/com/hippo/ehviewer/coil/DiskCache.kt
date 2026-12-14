@@ -21,14 +21,13 @@ import coil3.disk.DiskCache
 
 inline fun DiskCache.edit(key: String, block: DiskCache.Editor.() -> Unit): Boolean {
     val editor = openEditor(key) ?: return false
-    editor.runCatching {
-        block(this)
-    }.onFailure {
+    try {
+        editor.block()
+    } catch (t: Throwable) {
         editor.abort()
-        throw it
-    }.onSuccess {
-        editor.commit()
+        throw t
     }
+    editor.commit()
     return true
 }
 

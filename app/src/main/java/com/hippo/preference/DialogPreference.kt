@@ -28,10 +28,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
 import androidx.core.content.withStyledAttributes
 import androidx.preference.Preference
 import com.hippo.ehviewer.R
@@ -50,142 +47,36 @@ abstract class DialogPreference(
 ),
     DialogInterface.OnClickListener,
     DialogInterface.OnDismissListener {
-    private var mBuilder: AlertDialog.Builder? = null
-    private var mDialogTitle: CharSequence? = null
-    private var mDialogIcon: Drawable? = null
-    private var mPositiveButtonText: CharSequence? = null
-    private var mNegativeButtonText: CharSequence? = null
-    private var mDialogLayoutResId: Int = 0
+    var dialogTitle: CharSequence? = null
+    var dialogIcon: Drawable? = null
+    var positiveButtonText: CharSequence? = null
+    var negativeButtonText: CharSequence? = null
+    var dialogLayoutResource: Int = 0
 
     /**
      * The dialog, if it is showing.
      */
-    private var mDialog: AlertDialog? = null
+    private var currentDialog: AlertDialog? = null
 
     /**
      * Which button was clicked.
      */
-    private var mWhichButtonClicked = 0
+    private var whichButtonClicked = 0
 
     init {
         context.withStyledAttributes(attrs, R.styleable.DialogPreference, 0, 0) {
-            mDialogTitle = getString(R.styleable.DialogPreference_dialogTitle)
-            if (mDialogTitle == null) {
+            dialogTitle = getString(R.styleable.DialogPreference_dialogTitle)
+            if (dialogTitle == null) {
                 // Fallback on the regular title of the preference
                 // (the one that is seen in the list)
-                mDialogTitle = title
+                dialogTitle = title
             }
-            mDialogIcon = getDrawable(R.styleable.DialogPreference_dialogIcon)
-            mPositiveButtonText = getString(R.styleable.DialogPreference_positiveButtonText)
-            mNegativeButtonText = getString(R.styleable.DialogPreference_negativeButtonText)
-            mDialogLayoutResId =
-                getResourceId(R.styleable.DialogPreference_dialogLayout, mDialogLayoutResId)
+            dialogIcon = getDrawable(R.styleable.DialogPreference_dialogIcon)
+            positiveButtonText = getString(R.styleable.DialogPreference_positiveButtonText)
+            negativeButtonText = getString(R.styleable.DialogPreference_negativeButtonText)
+            dialogLayoutResource =
+                getResourceId(R.styleable.DialogPreference_dialogLayout, dialogLayoutResource)
         }
-    }
-
-    /**
-     * Returns the title to be shown on subsequent dialogs.
-     * @return The title.
-     *
-     * Sets the title of the dialog. This will be shown on subsequent dialogs.
-     * @param dialogTitle The title.
-     */
-    var dialogTitle: CharSequence?
-        get() = mDialogTitle
-        set(dialogTitle) {
-            mDialogTitle = dialogTitle
-        }
-
-    /**
-     * Returns the icon to be shown on subsequent dialogs.
-     * @return The icon, as a [Drawable].
-     *
-     * Sets the icon of the dialog. This will be shown on subsequent dialogs.
-     * @param dialogIcon The icon, as a [Drawable].
-     */
-    var dialogIcon: Drawable?
-        get() = mDialogIcon
-        set(dialogIcon) {
-            mDialogIcon = dialogIcon
-        }
-
-    /**
-     * Returns the text of the negative button to be shown on subsequent
-     * dialogs.
-     * @return The text of the positive button.
-     *
-     * Sets the text of the negative button of the dialog. This will be shown on
-     * subsequent dialogs.
-     * @param positiveButtonText The text of the negative button.
-     */
-    var positiveButtonText: CharSequence?
-        get() = mPositiveButtonText
-        set(positiveButtonText) {
-            mPositiveButtonText = positiveButtonText
-        }
-
-    /**
-     * Returns the text of the negative button to be shown on subsequent
-     * dialogs.
-     * @return The text of the negative button.
-     *
-     * Sets the text of the negative button of the dialog. This will be shown on
-     * subsequent dialogs.
-     * @param negativeButtonText The text of the negative button.
-     */
-    var negativeButtonText: CharSequence?
-        get() = mNegativeButtonText
-        set(negativeButtonText) {
-            mNegativeButtonText = negativeButtonText
-        }
-
-    /**
-     * Returns the layout resource that is used as the content View for
-     * subsequent dialogs.
-     * @return The layout resource.
-     *
-     * Sets the layout resource that is inflated as the [View] to be shown
-     * as the content View of subsequent dialogs.
-     * @param dialogLayoutResource The layout resource ID to be inflated.
-     */
-    var dialogLayoutResource: Int
-        get() = mDialogLayoutResId
-        set(dialogLayoutResource) {
-            mDialogLayoutResId = dialogLayoutResource
-        }
-
-    /**
-     * @param dialogTitleResId The dialog title as a resource.
-     * @see .setDialogTitle
-     */
-    fun setDialogTitle(dialogTitleResId: Int) {
-        mDialogTitle = context.getString(dialogTitleResId)
-    }
-
-    /**
-     * Sets the icon (resource ID) of the dialog. This will be shown on
-     * subsequent dialogs.
-     *
-     * @param dialogIconRes The icon, as a resource ID.
-     */
-    fun setDialogIcon(@DrawableRes dialogIconRes: Int) {
-        mDialogIcon = ContextCompat.getDrawable(context, dialogIconRes)
-    }
-
-    /**
-     * @param positiveButtonTextResId The positive button text as a resource.
-     * @see .setPositiveButtonText
-     */
-    fun setPositiveButtonText(@StringRes positiveButtonTextResId: Int) {
-        mPositiveButtonText = context.getString(positiveButtonTextResId)
-    }
-
-    /**
-     * @param negativeButtonTextResId The negative button text as a resource.
-     * @see .setNegativeButtonText
-     */
-    fun setNegativeButtonText(@StringRes negativeButtonTextResId: Int) {
-        mNegativeButtonText = context.getString(negativeButtonTextResId)
     }
 
     /**
@@ -198,7 +89,7 @@ abstract class DialogPreference(
     protected open fun onPrepareDialogBuilder(builder: AlertDialog.Builder) {}
 
     override fun onClick() {
-        if (mDialog != null && mDialog!!.isShowing) return
+        if (currentDialog?.isShowing == true) return
         showDialog(null)
     }
 
@@ -212,27 +103,24 @@ abstract class DialogPreference(
     protected open fun showDialog(state: Bundle?) {
         val context = context
 
-        mWhichButtonClicked = DialogInterface.BUTTON_NEGATIVE
-        mBuilder = AlertDialog.Builder(context)
-            .setTitle(mDialogTitle)
-            .setIcon(mDialogIcon)
-            .setPositiveButton(mPositiveButtonText, this)
-            .setNegativeButton(mNegativeButtonText, this)
+        whichButtonClicked = DialogInterface.BUTTON_NEGATIVE
+        val builder = AlertDialog.Builder(context)
+            .setTitle(dialogTitle)
+            .setIcon(dialogIcon)
+            .setPositiveButton(positiveButtonText, this)
+            .setNegativeButton(negativeButtonText, this)
 
         onCreateDialogView()?.let { view ->
-            view.parent?.let {
-                (it as ViewGroup).removeView(view)
-            }
+            (view.parent as? ViewGroup)?.removeView(view)
             onBindDialogView(view)
-            mBuilder!!.setView(view)
+            builder.setView(view)
         }
 
-        onPrepareDialogBuilder(mBuilder!!)
-        // PreferenceUtils.registerOnActivityDestroyListener(this, this);
+        onPrepareDialogBuilder(builder)
 
         // Create the dialog
-        mDialog = mBuilder!!.create()
-        val dialog = mDialog!!
+        val dialog = builder.create()
+        currentDialog = dialog
         state?.let { dialog.onRestoreInstanceState(it) }
         if (needInputMethod) {
             requestInputMethod(dialog)
@@ -263,12 +151,11 @@ abstract class DialogPreference(
      * set.
      *
      * @return The content View for the dialog.
-     * @see .setLayoutResource
+     * @see dialogLayoutResource
      */
     protected open fun onCreateDialogView(): View? {
-        if (mDialogLayoutResId == 0) return null
-        val inflater = LayoutInflater.from(mBuilder!!.context)
-        return inflater.inflate(mDialogLayoutResId, null)
+        if (dialogLayoutResource == 0) return null
+        return LayoutInflater.from(context).inflate(dialogLayoutResource, null)
     }
 
     /**
@@ -281,12 +168,12 @@ abstract class DialogPreference(
     protected open fun onDialogCreated(dialog: AlertDialog) {}
 
     override fun onClick(dialog: DialogInterface, which: Int) {
-        mWhichButtonClicked = which
+        whichButtonClicked = which
     }
 
     override fun onDismiss(dialog: DialogInterface) {
-        mDialog = null
-        onDialogClosed(mWhichButtonClicked == DialogInterface.BUTTON_POSITIVE)
+        currentDialog = null
+        onDialogClosed(whichButtonClicked == DialogInterface.BUTTON_POSITIVE)
     }
 
     /**
@@ -304,17 +191,18 @@ abstract class DialogPreference(
      * @return The dialog, or null if a dialog is not being shown.
      */
     val dialog: Dialog?
-        get() = mDialog
+        get() = currentDialog
 
     override fun onSaveInstanceState(): Parcelable? {
         val superState = super.onSaveInstanceState()
-        if (mDialog == null || !mDialog!!.isShowing) {
+        val dialog = currentDialog
+        if (dialog?.isShowing != true) {
             return superState
         }
 
         val myState = SavedState(superState)
         myState.isDialogShowing = true
-        myState.dialogBundle = mDialog!!.onSaveInstanceState()
+        myState.dialogBundle = dialog.onSaveInstanceState()
         return myState
     }
 

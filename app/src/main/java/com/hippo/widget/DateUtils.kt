@@ -20,10 +20,8 @@ internal object DateUtils {
     const val QUOTE = '\''
     const val SECONDS = 's'
 
-    @JvmStatic
     fun hasSeconds(inFormat: CharSequence?): Boolean = hasDesignator(inFormat, SECONDS)
 
-    @JvmStatic
     fun hasDesignator(inFormat: CharSequence?, designator: Char): Boolean {
         if (inFormat == null) return false
         var index = 0

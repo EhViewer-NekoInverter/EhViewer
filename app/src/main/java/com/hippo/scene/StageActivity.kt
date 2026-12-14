@@ -25,15 +25,14 @@ import androidx.fragment.app.Fragment
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.ui.EhActivity
 import com.hippo.scene.SceneFragment.LaunchMode
-import com.hippo.yorozuya.AssertUtils
 import com.hippo.yorozuya.IntIdGenerator
 import java.util.concurrent.atomic.AtomicInteger
 
 abstract class StageActivity : EhActivity() {
-    private val mSceneTagList = ArrayList<String?>()
-    private val mDelaySceneTagList = ArrayList<String?>()
-    private val mIdGenerator = AtomicInteger()
-    private val mSceneViewComparator = SceneViewComparator()
+    private val sceneTags = ArrayList<String>()
+    private val delayedSceneTags = ArrayList<String>()
+    private val idGenerator = AtomicInteger()
+    private val sceneViewComparator = SceneViewComparator()
     private var stageId = IntIdGenerator.INVALID_ID
     abstract val containerViewId: Int
 
@@ -60,7 +59,7 @@ abstract class StageActivity : EhActivity() {
      *
      * @return `null` for do not start scene
      */
-    protected open fun onStartSceneFromIntent(clazz: Class<*>, args: Bundle?): Announcer? = Announcer(clazz).setArgs(args)
+    protected open fun onStartSceneFromIntent(clazz: Class<*>, args: Bundle?): Announcer? = Announcer(clazz, args)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -88,10 +87,10 @@ abstract class StageActivity : EhActivity() {
             stageId = savedInstanceState.getInt(KEY_STAGE_ID, IntIdGenerator.INVALID_ID)
             val list = savedInstanceState.getStringArrayList(KEY_SCENE_TAG_LIST)
             if (list != null) {
-                mSceneTagList.addAll(list)
-                mDelaySceneTagList.addAll(list)
+                sceneTags.addAll(list)
+                delayedSceneTags.addAll(list)
             }
-            mIdGenerator.lazySet(savedInstanceState.getInt(KEY_NEXT_ID))
+            idGenerator.lazySet(savedInstanceState.getInt(KEY_NEXT_ID))
         }
         if (stageId == IntIdGenerator.INVALID_ID) {
             (applicationContext as SceneApplication).registerStageActivity(this)
@@ -126,8 +125,8 @@ abstract class StageActivity : EhActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_STAGE_ID, stageId)
-        outState.putStringArrayList(KEY_SCENE_TAG_LIST, mSceneTagList)
-        outState.putInt(KEY_NEXT_ID, mIdGenerator.getAndIncrement())
+        outState.putStringArrayList(KEY_SCENE_TAG_LIST, sceneTags)
+        outState.putInt(KEY_NEXT_ID, idGenerator.getAndIncrement())
     }
 
     override fun onDestroy() {
@@ -140,7 +139,7 @@ abstract class StageActivity : EhActivity() {
     open fun onSceneViewDestroyed(scene: SceneFragment) {}
 
     fun onSceneDestroyed(scene: SceneFragment) {
-        mDelaySceneTagList.remove(scene.tag)
+        delayedSceneTags.remove(scene.tag)
     }
 
     internal fun onRegister(id: Int) {
@@ -152,25 +151,22 @@ abstract class StageActivity : EhActivity() {
     protected open fun onTransactScene() {}
 
     val sceneCount: Int
-        get() = mSceneTagList.size
+        get() = sceneTags.size
 
-    private fun getSceneLaunchMode(clazz: Class<*>): Int {
-        val integer = sLaunchModeMap[clazz]
-        return integer ?: throw RuntimeException("Not register " + clazz.getName())
-    }
+    private fun getSceneLaunchMode(clazz: Class<*>): Int = launchModes[clazz] ?: throw RuntimeException("Not register ${clazz.name}")
 
     private fun newSceneInstance(clazz: Class<*>): SceneFragment = try {
         clazz.getDeclaredConstructor().newInstance() as SceneFragment
     } catch (e: InstantiationException) {
-        throw IllegalStateException("Can't instance " + clazz.getName(), e)
+        throw IllegalStateException("Can't instance ${clazz.name}", e)
     } catch (e: IllegalAccessException) {
         throw IllegalStateException(
             "The constructor of " +
-                clazz.getName() + " is not visible",
+                clazz.name + " is not visible",
             e,
         )
     } catch (e: ClassCastException) {
-        throw IllegalStateException(clazz.getName() + " can not cast to scene", e)
+        throw IllegalStateException("${clazz.name} can not cast to scene", e)
     }
 
     fun startScene(announcer: Announcer, horizontal: Boolean = false) {
@@ -183,9 +179,9 @@ abstract class StageActivity : EhActivity() {
         // Check LAUNCH_MODE_SINGLE_TASK
         if (launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK) {
             var i = 0
-            val n = mSceneTagList.size
+            val n = sceneTags.size
             while (i < n) {
-                val tag = mSceneTagList[i]
+                val tag = sceneTags[i]
                 val fragment = fragmentManager.findFragmentByTag(tag)
                 if (fragment == null) {
                     Log.e(TAG, "Can't find fragment with tag: $tag")
@@ -210,9 +206,9 @@ abstract class StageActivity : EhActivity() {
 
                     // Remove top fragments
                     for (j in i + 1 until n) {
-                        val topTag = mSceneTagList[j]
+                        val topTag = sceneTags[j]
                         val topFragment = fragmentManager.findFragmentByTag(topTag)
-                        if (null == topFragment) {
+                        if (topFragment == null) {
                             Log.e(TAG, "Can't find fragment with tag: $topTag")
                             continue
                         }
@@ -226,8 +222,8 @@ abstract class StageActivity : EhActivity() {
                     }
 
                     // Remove tag from index i+1
-                    mSceneTagList.subList(i + 1, mSceneTagList.size).clear()
-                    mDelaySceneTagList.subList(i + 1, mDelaySceneTagList.size).clear()
+                    sceneTags.subList(i + 1, sceneTags.size).clear()
+                    delayedSceneTags.subList(i + 1, delayedSceneTags.size).clear()
 
                     // Attach fragment
                     if (fragment.isDetached) {
@@ -251,20 +247,18 @@ abstract class StageActivity : EhActivity() {
 
         // Get current fragment
         var currentScene: SceneFragment? = null
-        if (mSceneTagList.isNotEmpty()) {
+        if (sceneTags.isNotEmpty()) {
             // Get last tag
-            val tag = mSceneTagList[mSceneTagList.size - 1]
+            val tag = sceneTags.last()
             val fragment = fragmentManager.findFragmentByTag(tag)
-            if (fragment != null) {
-                AssertUtils.assertTrue(fragment is SceneFragment)
-                currentScene = fragment as SceneFragment?
-            }
+            check(fragment == null || fragment is SceneFragment)
+            currentScene = fragment
         }
 
         // Check LAUNCH_MODE_SINGLE_TASK
         if (clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
             if (args != null) {
-                currentScene!!.onNewArguments(args)
+                currentScene?.onNewArguments(args)
             }
             return
         }
@@ -274,11 +268,11 @@ abstract class StageActivity : EhActivity() {
         newScene.setArguments(args)
 
         // Create new scene tag
-        val newTag = mIdGenerator.getAndIncrement().toString()
+        val newTag = idGenerator.getAndIncrement().toString()
 
         // Add new tag to list
-        mSceneTagList.add(newTag)
-        mDelaySceneTagList.add(newTag)
+        sceneTags.add(newTag)
+        delayedSceneTags.add(newTag)
         val transaction = fragmentManager.beginTransaction()
         // Animation
         if (currentScene != null) {
@@ -325,8 +319,8 @@ abstract class StageActivity : EhActivity() {
         onTransactScene()
 
         // Check request
-        if (announcer.requestFrom != null && announcer.requestFrom!!.tag != null) {
-            newScene.addRequest(announcer.requestFrom!!.tag!!, announcer.requestCode)
+        announcer.requestFrom?.tag?.let {
+            newScene.addRequest(it, announcer.requestCode)
         }
     }
 
@@ -345,9 +339,9 @@ abstract class StageActivity : EhActivity() {
         transaction.setCustomAnimations(R.anim.scene_open_enter, R.anim.scene_open_exit)
         var findSceneTag: String? = null
         var i = 0
-        val n = mSceneTagList.size
+        val n = sceneTags.size
         while (i < n) {
-            val tag = mSceneTagList[i]
+            val tag = sceneTags[i]
             val fragment = fragmentManager.findFragmentByTag(tag)
             if (fragment == null) {
                 Log.e(TAG, "Can't find fragment with tag: $tag")
@@ -367,7 +361,7 @@ abstract class StageActivity : EhActivity() {
                 clazz.isInstance(fragment) &&
                 (launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK || !fragment.isDetached)
             ) {
-                scene = fragment as SceneFragment?
+                scene = fragment as? SceneFragment
                 findScene = true
                 createNewScene = false
                 findSceneTag = tag
@@ -382,20 +376,20 @@ abstract class StageActivity : EhActivity() {
         }
 
         // Handle tag list
-        mSceneTagList.clear()
+        sceneTags.clear()
         if (null != findSceneTag) {
-            mSceneTagList.add(findSceneTag)
+            sceneTags.add(findSceneTag)
         }
         if (createNewScene) {
             scene = newSceneInstance(clazz)
             scene.setArguments(args)
 
             // Create scene tag
-            val tag = mIdGenerator.getAndIncrement().toString()
+            val tag = idGenerator.getAndIncrement().toString()
 
             // Add tag to list
-            mSceneTagList.add(tag)
-            mDelaySceneTagList.add(tag)
+            sceneTags.add(tag)
+            delayedSceneTags.add(tag)
 
             // Add scene
             transaction.add(containerViewId, scene, tag)
@@ -406,16 +400,16 @@ abstract class StageActivity : EhActivity() {
         onTransactScene()
         if (!createNewScene && args != null) {
             // TODO Call onNewArguments when view created ?
-            scene!!.onNewArguments(args)
+            scene?.onNewArguments(args)
         }
     }
 
     fun getSceneIndex(scene: SceneFragment): Int = getTagIndex(scene.tag)
 
-    private fun getTagIndex(tag: String?): Int = mSceneTagList.indexOf(tag)
+    private fun getTagIndex(tag: String?): Int = sceneTags.indexOf(tag)
 
-    fun sortSceneViews(views: ArrayList<View>) {
-        views.sortWith(mSceneViewComparator)
+    fun sortSceneViews(views: MutableList<View>) {
+        views.sortWith(sceneViewComparator)
     }
 
     fun finishScene(scene: SceneFragment, transitionHelper: TransitionHelper? = null) {
@@ -433,21 +427,21 @@ abstract class StageActivity : EhActivity() {
         }
 
         // Get scene index
-        val index = mSceneTagList.indexOf(tag)
+        val index = sceneTags.indexOf(tag)
         if (index < 0) {
             Log.e(TAG, "finishScene: Can't find the tag in tag list: $tag")
             return
         }
-        if (mSceneTagList.size == 1) {
+        if (sceneTags.size == 1) {
             // It is the last fragment, finish Activity now
             Log.i(TAG, "finishScene: It is the last scene, finish activity now")
             finish()
             return
         }
         var next: Fragment? = null
-        if (index == mSceneTagList.size - 1) {
+        if (index == sceneTags.lastIndex) {
             // It is first fragment, show the next one
-            next = fragmentManager.findFragmentByTag(mSceneTagList[index - 1])
+            next = fragmentManager.findFragmentByTag(sceneTags[index - 1])
         }
         val transaction = fragmentManager.beginTransaction()
         if (next != null) {
@@ -479,7 +473,7 @@ abstract class StageActivity : EhActivity() {
         onTransactScene()
 
         // Remove tag
-        mSceneTagList.removeAt(index)
+        sceneTags.removeAt(index)
 
         // Return result
         if (scene is SceneFragment) {
@@ -488,11 +482,7 @@ abstract class StageActivity : EhActivity() {
     }
 
     fun refreshTopScene() {
-        val index = mSceneTagList.size - 1
-        if (index < 0) {
-            return
-        }
-        val tag = mSceneTagList[index]
+        val tag = sceneTags.lastOrNull() ?: return
         val fragmentManager = supportFragmentManager
         val fragment = fragmentManager.findFragmentByTag(tag) ?: return
         fragmentManager.beginTransaction().detach(fragment).commitAllowingStateLoss()
@@ -502,9 +492,7 @@ abstract class StageActivity : EhActivity() {
     @Deprecated("Deprecated in Java")
     @SuppressLint("MissingSuperCall")
     override fun onBackPressed() {
-        val size = mSceneTagList.size
-        val tag = mSceneTagList[size - 1]
-        val scene: SceneFragment
+        val tag = sceneTags.lastOrNull() ?: return
         val fragment = supportFragmentManager.findFragmentByTag(tag)
         if (fragment == null) {
             Log.e(TAG, "onBackPressed: Can't find scene by tag: $tag")
@@ -514,14 +502,12 @@ abstract class StageActivity : EhActivity() {
             Log.e(TAG, "onBackPressed: The fragment is not SceneFragment")
             return
         }
-        scene = fragment
-        scene.onBackPressed()
+        fragment.onBackPressed()
     }
 
     override fun onProvideAssistContent(outContent: AssistContent) {
         super.onProvideAssistContent(outContent)
-        val size = mSceneTagList.size
-        val tag = mSceneTagList[size - 1]
+        val tag = sceneTags.lastOrNull() ?: return
         val fragment = supportFragmentManager.findFragmentByTag(tag)
         if (fragment == null) {
             Log.e(TAG, "onProvideAssistContent: Can't find scene by tag: $tag")
@@ -534,23 +520,11 @@ abstract class StageActivity : EhActivity() {
             )
     }
 
-    fun findSceneByTag(tag: String?): SceneFragment? {
-        val fragmentManager = supportFragmentManager
-        val fragment = fragmentManager.findFragmentByTag(tag)
-        return if (fragment != null) {
-            fragment as SceneFragment?
-        } else {
-            null
-        }
-    }
+    fun findSceneByTag(tag: String?): SceneFragment? = supportFragmentManager.findFragmentByTag(tag) as? SceneFragment
 
     val topSceneClass: Class<*>?
         get() {
-            val index = mSceneTagList.size - 1
-            if (index < 0) {
-                return null
-            }
-            val tag = mSceneTagList[index]
+            val tag = sceneTags.lastOrNull() ?: return null
             val fragment = supportFragmentManager.findFragmentByTag(tag) ?: return null
             return fragment.javaClass
         }
@@ -559,7 +533,7 @@ abstract class StageActivity : EhActivity() {
         private fun getIndex(view: View): Int {
             val o = view.getTag(R.id.fragment_tag)
             return if (o is String) {
-                mDelaySceneTagList.indexOf(o)
+                delayedSceneTags.indexOf(o)
             } else {
                 -1
             }
@@ -572,14 +546,18 @@ abstract class StageActivity : EhActivity() {
         const val ACTION_START_SCENE = "start_scene"
         const val KEY_SCENE_NAME = "stage_activity_scene_name"
         const val KEY_SCENE_ARGS = "stage_activity_scene_args"
-        private val TAG = StageActivity::class.java.getSimpleName()
+        private val TAG = StageActivity::class.java.simpleName
         private const val KEY_STAGE_ID = "stage_activity_stage_id"
         private const val KEY_SCENE_TAG_LIST = "stage_activity_scene_tag_list"
         private const val KEY_NEXT_ID = "stage_activity_next_id"
-        private val sLaunchModeMap: MutableMap<Class<*>, Int> = HashMap()
+        private val launchModes = mutableMapOf<Class<*>, Int>()
         fun registerLaunchMode(clazz: Class<*>, @LaunchMode launchMode: Int) {
-            check(!(launchMode != SceneFragment.LAUNCH_MODE_STANDARD && launchMode != SceneFragment.LAUNCH_MODE_SINGLE_TOP && launchMode != SceneFragment.LAUNCH_MODE_SINGLE_TASK)) { "Invalid launch mode: $launchMode" }
-            sLaunchModeMap[clazz] = launchMode
+            check(
+                launchMode == SceneFragment.LAUNCH_MODE_STANDARD ||
+                    launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP ||
+                    launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK,
+            ) { "Invalid launch mode: $launchMode" }
+            launchModes[clazz] = launchMode
         }
     }
 }

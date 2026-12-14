@@ -36,7 +36,6 @@ import com.hippo.glview.glrenderer.GLES11Canvas
 import com.hippo.glview.glrenderer.GLES20Canvas
 import com.hippo.glview.glrenderer.UploadedTexture
 import com.hippo.glview.util.GalleryUtils
-import com.hippo.yorozuya.AssertUtils
 import java.util.ArrayDeque
 import java.util.concurrent.locks.ReentrantLock
 import javax.microedition.khronos.egl.EGL10
@@ -48,7 +47,7 @@ import javax.microedition.khronos.opengles.GL11
 import kotlin.concurrent.withLock
 
 // Rendering runs on the GL thread; entry points shared with the UI use renderLock.
-open class GLRootView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
+open class GLRootView(context: Context, attrs: AttributeSet? = null) :
     GLSurfaceView(context, attrs), GLRoot {
     private val compensationMatrix = Matrix()
     private val animations = ArrayList<CanvasAnimation>()
@@ -193,11 +192,12 @@ open class GLRootView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private fun onDrawFrameLocked() {
         if (DEBUG_FPS) outputFps()
-        val currentCanvas = canvas!!
+        val currentCanvas = checkNotNull(canvas)
         currentCanvas.deleteRecycledResources()
         UploadedTexture.resetUploadLimit()
         renderRequested = false
-        if ((orientationSource != null && displayRotation != orientationSource!!.getDisplayRotation()) ||
+        val sourceRotation = orientationSource?.getDisplayRotation()
+        if ((sourceRotation != null && displayRotation != sourceRotation) ||
             flags and FLAG_NEED_LAYOUT != 0
         ) {
             layoutContentPane()
@@ -227,7 +227,7 @@ open class GLRootView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (degrees == 0) return
         val centerX = getWidth() / 2
         val centerY = getHeight() / 2
-        val currentCanvas = canvas!!
+        val currentCanvas = checkNotNull(canvas)
         currentCanvas.translate(centerX.toFloat(), centerY.toFloat())
         currentCanvas.rotate(degrees.toFloat(), 0f, 0f, 1f)
         if (degrees % 180 != 0) {
@@ -357,8 +357,8 @@ open class GLRootView @JvmOverloads constructor(context: Context, attrs: Attribu
             Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
             GalleryUtils.setRenderThread()
             val currentGl = gl1 as GL11
-            AssertUtils.assertTrue(gl === currentGl)
-            canvas!!.setSize(width, height)
+            check(gl === currentGl)
+            checkNotNull(canvas).setSize(width, height)
         }
 
         override fun onDrawFrame(gl: GL10) {
@@ -383,7 +383,7 @@ open class GLRootView @JvmOverloads constructor(context: Context, attrs: Attribu
                 idleListeners.removeFirst()
             }
             val keepInQueue = renderLock.withLock {
-                listener.onGLIdle(canvas!!, renderRequested)
+                listener.onGLIdle(checkNotNull(canvas), renderRequested)
             }
             synchronized(idleListeners) {
                 if (keepInQueue) idleListeners.addLast(listener)
@@ -419,7 +419,7 @@ open class GLRootView @JvmOverloads constructor(context: Context, attrs: Attribu
             var configIndex = 0
             var maxScore = 0
             for (i in configs.indices) {
-                val config = configs[i]!!
+                val config = requireNotNull(configs[i])
                 val red = findConfigAttrib(egl, display, config, EGL10.EGL_RED_SIZE)
                 val green = findConfigAttrib(egl, display, config, EGL10.EGL_GREEN_SIZE)
                 val blue = findConfigAttrib(egl, display, config, EGL10.EGL_BLUE_SIZE)

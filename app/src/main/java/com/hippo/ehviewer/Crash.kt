@@ -51,16 +51,16 @@ object Crash {
         fw.write("${collectClassStaticInfo(Build::class.java)}\n")
         fw.write("${collectClassStaticInfo(Build.VERSION::class.java)}\n")
         fw.write("MEMORY=")
-        fw.write(FileUtils.humanReadableByteCount(OSUtils.getAppAllocatedMemory(), false))
+        fw.write(FileUtils.humanReadableByteCount(OSUtils.appAllocatedMemory, false))
         fw.write("\n")
         fw.write("MEMORY_NATIVE=")
         fw.write(FileUtils.humanReadableByteCount(Debug.getNativeHeapAllocatedSize(), false))
         fw.write("\n")
         fw.write("MEMORY_MAX=")
-        fw.write(FileUtils.humanReadableByteCount(OSUtils.getAppMaxMemory(), false))
+        fw.write(FileUtils.humanReadableByteCount(OSUtils.appMaxMemory, false))
         fw.write("\n")
         fw.write("MEMORY_TOTAL=")
-        fw.write(FileUtils.humanReadableByteCount(OSUtils.getTotalMemory(), false))
+        fw.write(FileUtils.humanReadableByteCount(OSUtils.totalMemory, false))
         fw.write("\n")
         fw.write("\n")
     }
@@ -76,7 +76,7 @@ object Crash {
     }
 
     fun saveCrashLog(t: Throwable) {
-        val dir = AppConfig.getExternalCrashDir() ?: return
+        val dir = AppConfig.externalCrashDir ?: return
         val nowString = ReadableTime.getFilenamableTime()
         val fileName = "crash-$nowString.log"
         val file = File(dir, fileName)

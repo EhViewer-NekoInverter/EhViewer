@@ -15,7 +15,6 @@
  */
 package com.hippo.ehviewer
 
-import android.text.TextUtils
 import android.util.Log
 import com.hippo.ehviewer.Settings.proxyIp
 import com.hippo.ehviewer.Settings.proxyPort
@@ -32,7 +31,7 @@ import java.net.URI
 
 class EhProxySelector internal constructor() : ProxySelector() {
     private var delegation: ProxySelector? = null
-    private var alternative: ProxySelector?
+    private val alternative: ProxySelector
 
     init {
         alternative = getDefault() ?: NullProxySelector()
@@ -54,7 +53,7 @@ class EhProxySelector internal constructor() : ProxySelector() {
             runCatching {
                 val ip = proxyIp
                 val port = proxyPort
-                if (!TextUtils.isEmpty(ip) && isValidInetPort(port)) {
+                if (!ip.isNullOrEmpty() && isValidInetPort(port)) {
                     val inetAddress = InetAddress.getByName(ip)
                     val socketAddress = InetSocketAddress(inetAddress, port)
                     return listOf(
@@ -69,7 +68,7 @@ class EhProxySelector internal constructor() : ProxySelector() {
                 Log.e("EhProxySelector", "Error", it)
             }
         }
-        return delegation?.select(uri) ?: alternative!!.select(uri)
+        return delegation?.select(uri) ?: alternative.select(uri)
     }
 
     override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) {

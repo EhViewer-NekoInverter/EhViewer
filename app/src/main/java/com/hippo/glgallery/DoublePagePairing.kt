@@ -18,10 +18,8 @@ package com.hippo.glgallery
 import java.util.BitSet
 
 internal object DoublePagePairing {
-    @JvmStatic
     fun isSpread(detectedSpreads: BitSet, index: Int): Boolean = index >= 0 && detectedSpreads[index]
 
-    @JvmStatic
     fun updateSpread(detectedSpreads: BitSet, index: Int, width: Int, height: Int): Boolean {
         val wasSpread = isSpread(detectedSpreads, index)
         detectedSpreads.set(index, width > height)
@@ -40,14 +38,12 @@ internal object DoublePagePairing {
         slot * 2
     }
 
-    @JvmStatic
     fun pairStart(doublePage: Boolean, offset: Boolean, detectedSpreads: BitSet, index: Int): Int {
         if (!doublePage || index < 0 || isSpread(detectedSpreads, index)) return index
         val start = slotStart(offset, slotForIndex(offset, index))
         return if (start != index && isSpread(detectedSpreads, start)) index else start
     }
 
-    @JvmStatic
     fun pairSize(doublePage: Boolean, offset: Boolean, detectedSpreads: BitSet, size: Int, index: Int): Int {
         if (!doublePage || isSpread(detectedSpreads, index) || (offset && index == 0) ||
             index >= size - 1 || isSpread(detectedSpreads, index + 1)

@@ -20,29 +20,27 @@ import android.util.SparseArray
 import com.hippo.yorozuya.IntIdGenerator
 
 abstract class SceneApplication : Application() {
-    private val mIdGenerator = IntIdGenerator()
-    private val mStageMap = SparseArray<StageActivity>()
+    private val idGenerator = IntIdGenerator()
+    private val stageMap = SparseArray<StageActivity>()
 
     fun registerStageActivity(stage: StageActivity) {
-        val id = mIdGenerator.nextId()
-        mStageMap.put(id, stage)
+        val id = idGenerator.nextId()
+        stageMap.put(id, stage)
         stage.onRegister(id)
     }
 
     fun registerStageActivity(stage: StageActivity, id: Int) {
-        check(mStageMap.indexOfKey(id) < 0) { "The id exists: $id" }
-        mStageMap.put(id, stage)
+        check(stageMap.indexOfKey(id) < 0) { "The id exists: $id" }
+        stageMap[id] = stage
         stage.onRegister(id)
     }
 
     fun unregisterStageActivity(id: Int) {
-        val index = mStageMap.indexOfKey(id)
-        if (index >= 0) {
-            val stage = mStageMap.valueAt(index)
-            mStageMap.remove(id)
+        stageMap[id]?.let { stage ->
+            stageMap.remove(id)
             stage.onUnregister()
         }
     }
 
-    fun findStageActivityById(id: Int): StageActivity = mStageMap[id]
+    fun findStageActivityById(id: Int): StageActivity? = stageMap[id]
 }

@@ -40,7 +40,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
     private val tiles: Array<Tile>
     private val imageWidth = image.width
     private val imageHeight = image.height
-    private val opaque = image.isOpaque()
+    private val opaque = image.isOpaque
     private val srcRect = RectF()
     private val destRect = RectF()
     private val running = AtomicBoolean()
@@ -110,14 +110,14 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
         tiles = list.toTypedArray()
     }
 
-    open fun getCallback(): Callback? = callback?.get()
-
-    fun setCallback(callback: Callback?) {
-        this.callback = WeakReference(callback)
-    }
+    open var textureCallback: Callback?
+        get() = callback?.get()
+        set(value) {
+            callback = WeakReference(value)
+        }
 
     open fun invalidateSelf() {
-        getCallback()?.invalidateImageTexture(this)
+        textureCallback?.invalidateImageTexture(this)
     }
 
     override fun start() {
@@ -129,8 +129,8 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
                 return
             }
         }
-        val end = released.get() || image.isImageRecycled() || needRelease.get() ||
-            !image.animated!! || running.get()
+        val end = released.get() || image.isRecycled || needRelease.get() ||
+            !image.animated || running.get()
         synchronized(image) {
             imageBusy = false
         }
@@ -333,18 +333,17 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
             }
             contentWidth = width
             contentHeight = height
-            mWidth = width + 2 * borderSize
-            mHeight = height + 2 * borderSize
-            mTextureWidth = tileSize
-            mTextureHeight = tileSize
+            pixelWidth = width + 2 * borderSize
+            pixelHeight = height + 2 * borderSize
+            pixelTextureWidth = tileSize
+            pixelTextureHeight = tileSize
         }
 
         override fun texImage(init: Boolean) {
-            if (image != null && !image!!.isRecycled()) {
-                val width = if (init) mTextureWidth else mWidth
-                val height = if (init) mTextureHeight else mHeight
-                image!!.texImage(init, offsetX - borderSize, offsetY - borderSize, width, height)
-            }
+            val image = image?.takeUnless { it.isRecycled } ?: return
+            val uploadWidth = if (init) pixelTextureWidth else pixelWidth
+            val uploadHeight = if (init) pixelTextureHeight else pixelHeight
+            image.texImage(init, offsetX - borderSize, offsetY - borderSize, uploadWidth, uploadHeight)
         }
 
         private fun invalidate() {
@@ -383,7 +382,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
 
         private fun prepareAnimation(): Boolean {
             synchronized(image) {
-                if (released.get() || image.isImageRecycled() || imageBusy || needRelease.get()) {
+                if (released.get() || image.isRecycled || imageBusy || needRelease.get()) {
                     animateRunnable = null
                     return false
                 }
@@ -391,7 +390,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
             }
             synchronized(image) {
                 imageBusy = false
-                if (needRelease.get() || !image.animated!!) {
+                if (needRelease.get() || !image.animated) {
                     animateRunnable = null
                     return false
                 }
@@ -417,7 +416,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
                     val frameRenderTimeNanos: Long
                     setImageBusy(true)
                     try {
-                        if (!image.isAnimationRunning()) image.start()
+                        if (!image.isAnimationRunning) image.start()
                         frameRenderTimeNanos = image.prepareFrame()
                         frameDirty.lazySet(true)
                         invalidateSelf()
@@ -441,7 +440,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
         }
 
         private fun shouldContinueAnimation(): Boolean = synchronized(image) {
-            !(released.get() || image.isImageRecycled() || imageBusy || needRelease.get()) && running.get()
+            !(released.get() || image.isRecycled || imageBusy || needRelease.get()) && running.get()
         }
 
         private fun setImageBusy(busy: Boolean) {
@@ -453,7 +452,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
         private fun performReleaseIfNeeded() {
             while (needRelease.get()) {
                 synchronized(image) {
-                    if (released.get() || image.isImageRecycled() || imageBusy) return
+                    if (released.get() || image.isRecycled || imageBusy) return
                     imageBusy = true
                 }
                 if (!released.get()) {

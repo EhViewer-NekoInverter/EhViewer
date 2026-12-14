@@ -122,14 +122,14 @@ class GalleryInfoScene : ToolbarScene() {
     ): View {
         val view = inflater.inflate(R.layout.scene_gallery_info, container, false)
         val context = requireContext()
-        mRecyclerView = ViewUtils.`$$`(view, R.id.recycler_view) as EasyRecyclerView
+        mRecyclerView = ViewUtils.requireViewById(view, R.id.recycler_view) as EasyRecyclerView
         val adapter = InfoAdapter()
         mRecyclerView!!.adapter = adapter
         mRecyclerView!!.layoutManager = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(context, 1f),
+            LayoutUtils.dpToPx(context, 1f),
         )
         val keylineMargin = context.resources.getDimensionPixelOffset(R.dimen.keyline_margin)
         decoration.setPadding(keylineMargin)

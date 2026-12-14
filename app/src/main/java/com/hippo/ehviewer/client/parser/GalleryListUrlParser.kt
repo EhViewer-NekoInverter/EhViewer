@@ -15,13 +15,11 @@
  */
 package com.hippo.ehviewer.client.parser
 
-import android.text.TextUtils
 import android.util.Log
 import androidx.core.net.toUri
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.util.isAtLeastT
-import com.hippo.yorozuya.Utilities
 import java.io.UnsupportedEncodingException
 import java.net.MalformedURLException
 import java.net.URL
@@ -30,7 +28,7 @@ import java.nio.charset.StandardCharsets
 
 object GalleryListUrlParser {
     private val TAG = GalleryListUrlParser::class.java.simpleName
-    private val VALID_HOSTS = arrayOf(EhUrl.DOMAIN_EX, EhUrl.DOMAIN_E, EhUrl.DOMAIN_LOFI)
+    private val VALID_HOSTS = setOf(EhUrl.DOMAIN_EX, EhUrl.DOMAIN_E, EhUrl.DOMAIN_LOFI)
     private const val PATH_NORMAL = "/"
     private const val PATH_UPLOADER = "/uploader/"
     private const val PATH_TAG = "/tag/"
@@ -41,11 +39,11 @@ object GalleryListUrlParser {
         } catch (_: MalformedURLException) {
             return null
         }
-        if (!Utilities.contain(VALID_HOSTS, url.host)) {
+        if (url.host !in VALID_HOSTS) {
             return null
         }
         val path = url.path ?: return null
-        return if (PATH_NORMAL == path || path.isEmpty()) {
+        return if (path == PATH_NORMAL || path.isEmpty()) {
             val builder = ListUrlBuilder()
             builder.setQuery(url.query)
             builder
@@ -72,25 +70,16 @@ object GalleryListUrlParser {
 
     // TODO get page
     private fun parseUploader(path: String): ListUrlBuilder? {
-        var uploader: String?
         val prefixLength = PATH_UPLOADER.length
         val index = path.indexOf('/', prefixLength)
-        uploader = if (index < 0) {
-            path.substring(prefixLength)
-        } else {
-            path.substring(prefixLength, index)
-        }
-        uploader = if (isAtLeastT) {
-            URLDecoder.decode(uploader, StandardCharsets.UTF_8)
-        } else {
-            try {
-                URLDecoder.decode(uploader, StandardCharsets.UTF_8.displayName())
-            } catch (e: UnsupportedEncodingException) {
-                Log.e(TAG, "Error", e)
-                return null
-            }
-        }
-        if (TextUtils.isEmpty(uploader)) {
+        val uploader = decodePathValue(
+            if (index < 0) {
+                path.substring(prefixLength)
+            } else {
+                path.substring(prefixLength, index)
+            },
+        ) ?: return null
+        if (uploader.isEmpty()) {
             return null
         }
         val builder = ListUrlBuilder()
@@ -101,25 +90,16 @@ object GalleryListUrlParser {
 
     // TODO get page
     private fun parseTag(path: String): ListUrlBuilder? {
-        var tag: String?
         val prefixLength = PATH_TAG.length
         val index = path.indexOf('/', prefixLength)
-        tag = if (index < 0) {
-            path.substring(prefixLength)
-        } else {
-            path.substring(prefixLength, index)
-        }
-        tag = if (isAtLeastT) {
-            URLDecoder.decode(tag, StandardCharsets.UTF_8)
-        } else {
-            try {
-                URLDecoder.decode(tag, StandardCharsets.UTF_8.displayName())
-            } catch (e: UnsupportedEncodingException) {
-                Log.e(TAG, "Error", e)
-                return null
-            }
-        }
-        if (TextUtils.isEmpty(tag)) {
+        val tag = decodePathValue(
+            if (index < 0) {
+                path.substring(prefixLength)
+            } else {
+                path.substring(prefixLength, index)
+            },
+        ) ?: return null
+        if (tag.isEmpty()) {
             return null
         }
         val builder = ListUrlBuilder()
@@ -128,14 +108,22 @@ object GalleryListUrlParser {
         return builder
     }
 
+    private fun decodePathValue(value: String): String? = if (isAtLeastT) {
+        URLDecoder.decode(value, StandardCharsets.UTF_8)
+    } else {
+        try {
+            URLDecoder.decode(value, StandardCharsets.UTF_8.displayName())
+        } catch (e: UnsupportedEncodingException) {
+            Log.e(TAG, "Error", e)
+            null
+        }
+    }
+
     // TODO get page
     private fun parseToplist(path: String): ListUrlBuilder? {
         val uri = path.toUri()
-        if (TextUtils.isEmpty(uri.getQueryParameter("tl"))) {
-            return null
-        }
-        val tl = uri.getQueryParameter("tl")!!.toInt()
-        if (tl > 15 || tl < 11) {
+        val tl = uri.getQueryParameter("tl")?.toIntOrNull() ?: return null
+        if (tl !in 11..15) {
             return null
         }
         val builder = ListUrlBuilder()

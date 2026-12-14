@@ -74,9 +74,10 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
         }
 
         executor.execute {
-            webview = createWebView()
+            val createdWebView = createWebView()
+            webview = createdWebView
 
-            webview.webViewClient = object : WebViewClient() {
+            createdWebView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     cloudflareBypassed = EhCookieStore.saveFromWebView(origRequestUrl) {
                         it.name == EhCookieStore.KEY_CLOUDFLARE
@@ -109,7 +110,7 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
                 }
             }
 
-            webview.loadUrl(origRequestUrl, headers)
+            createdWebView.loadUrl(origRequestUrl, headers)
         }
 
         latch.awaitFor30Seconds()
@@ -134,4 +135,4 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
 }
 
 private val ERROR_CODES = listOf(403, 503)
-private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
+private val SERVER_CHECK = setOf("cloudflare-nginx", "cloudflare")

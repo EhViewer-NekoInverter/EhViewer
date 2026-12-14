@@ -37,25 +37,18 @@ object Gravity {
     const val HORIZONTAL = 0
     const val VERTICAL = 1
 
-    @JvmStatic
     fun centerHorizontal(gravity: Int): Boolean = gravity and HORIZONTAL_MASK == CENTER_HORIZONTAL
 
-    @JvmStatic
     fun right(gravity: Int): Boolean = gravity and HORIZONTAL_MASK == RIGHT
 
-    @JvmStatic
     fun left(gravity: Int): Boolean = gravity and HORIZONTAL_MASK == LEFT
 
-    @JvmStatic
     fun centerVertical(gravity: Int): Boolean = gravity and VERTICAL_MASK == CENTER_VERTICAL
 
-    @JvmStatic
     fun top(gravity: Int): Boolean = gravity and VERTICAL_MASK == TOP
 
-    @JvmStatic
     fun bottom(gravity: Int): Boolean = gravity and VERTICAL_MASK == BOTTOM
 
-    @JvmStatic
     @PositionMode
     fun getPosition(gravity: Int, @DirectionMode direction: Int): Int = if (direction == HORIZONTAL) {
         when {

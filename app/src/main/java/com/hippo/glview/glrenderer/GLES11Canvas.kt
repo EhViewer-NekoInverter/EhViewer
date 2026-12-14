@@ -434,11 +434,11 @@ open class GLES11Canvas(private val gl: GL11) : GLCanvas {
     override fun deleteRecycledResources() {
         synchronized(unboundTextures) {
             if (!unboundTextures.isEmpty()) {
-                glId.glDeleteTextures(gl, unboundTextures.size, unboundTextures.getInternalArray(), 0)
+                glId.glDeleteTextures(gl, unboundTextures.size, unboundTextures.internalArray, 0)
                 unboundTextures.clear()
             }
             if (!deleteBuffers.isEmpty()) {
-                glId.glDeleteBuffers(gl, deleteBuffers.size, deleteBuffers.getInternalArray(), 0)
+                glId.glDeleteBuffers(gl, deleteBuffers.size, deleteBuffers.internalArray, 0)
                 deleteBuffers.clear()
             }
         }
@@ -448,11 +448,11 @@ open class GLES11Canvas(private val gl: GL11) : GLCanvas {
 
     override fun save(saveFlags: Int) {
         val config = obtainRestoreConfig()
-        config.mAlpha = if (saveFlags and SAVE_FLAG_ALPHA != 0) alpha else -1f
+        config.alpha = if (saveFlags and SAVE_FLAG_ALPHA != 0) alpha else -1f
         if (saveFlags and SAVE_FLAG_MATRIX != 0) {
-            System.arraycopy(matrixValues, 0, config.mMatrix, 0, 16)
+            System.arraycopy(matrixValues, 0, config.matrix, 0, 16)
         } else {
-            config.mMatrix[0] = Float.NEGATIVE_INFINITY
+            config.matrix[0] = Float.NEGATIVE_INFINITY
         }
         restoreStack.add(config)
     }
@@ -461,13 +461,13 @@ open class GLES11Canvas(private val gl: GL11) : GLCanvas {
         if (restoreStack.isEmpty()) throw IllegalStateException()
         val config = restoreStack.removeAt(restoreStack.lastIndex)
         config.restore(this, matrixValues)
-        config.mNextFree = recycledRestoreAction
+        config.nextFree = recycledRestoreAction
         recycledRestoreAction = config
     }
 
     private fun obtainRestoreConfig(): ConfigState {
         val result = recycledRestoreAction ?: return ConfigState()
-        recycledRestoreAction = result.mNextFree
+        recycledRestoreAction = result.nextFree
         return result
     }
 

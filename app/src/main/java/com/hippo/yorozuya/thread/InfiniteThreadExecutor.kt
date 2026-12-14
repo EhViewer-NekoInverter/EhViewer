@@ -27,7 +27,7 @@ open class InfiniteThreadExecutor(
     private val workQueue: Queue<Runnable>,
     private val threadFactory: ThreadFactory,
 ) : Executor {
-    private val threadCount = AtomicInteger()
+    private val activeThreads = AtomicInteger()
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
     private val lock = java.lang.Object()
@@ -45,11 +45,12 @@ open class InfiniteThreadExecutor(
         threadFactory.newThread(Task()).start()
     }
 
-    open fun getThreadCount(): Int = threadCount.get()
+    open val threadCount: Int
+        get() = activeThreads.get()
 
     private inner class Task : Runnable {
         override fun run() {
-            threadCount.incrementAndGet()
+            activeThreads.incrementAndGet()
             var hasWaited = false
             while (true) {
                 val command = synchronized(lock) {
@@ -74,7 +75,7 @@ open class InfiniteThreadExecutor(
                 }
                 hasWaited = true
             }
-            threadCount.decrementAndGet()
+            activeThreads.decrementAndGet()
         }
     }
 

@@ -60,13 +60,13 @@ open class GLProgressView : GLView() {
     private fun animation(end: Float, duration: Long, interpolator: Interpolator, update: (Float) -> Unit): FloatAnimation = object : FloatAnimation() {
         override fun onCalculate(progress: Float) {
             super.onCalculate(progress)
-            update(get())
+            update(value)
         }
     }.apply {
         setRange(0f, end)
-        setDuration(duration)
-        setInterpolator(interpolator)
-        setRepeatCount(Animation.INFINITE)
+        this.duration = duration
+        this.interpolator = interpolator
+        repeatCount = Animation.INFINITE
     }
 
     override fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -80,29 +80,31 @@ open class GLProgressView : GLView() {
         radiusY = height / 48f * 19f
     }
 
-    open fun setColor(color: Int) {
-        paint.setColor(color)
-        invalidate()
-    }
+    open var color: Int = Color.WHITE
+        set(value) {
+            field = value
+            paint.setColor(value)
+            invalidate()
+        }
 
-    open fun setBgColor(color: Int) {
+    override fun setBackgroundColor(color: Int) {
+        super.setBackgroundColor(color)
         paint.setBackgroundColor(color)
         invalidate()
     }
-
-    open fun isIndeterminate(): Boolean = indeterminate
-
-    open fun setIndeterminate(indeterminate: Boolean) {
-        if (this.indeterminate != indeterminate) {
-            this.indeterminate = indeterminate
-            if (indeterminate) {
-                animations.forEach { it.reset() }
-            } else {
-                animations.forEach { it.cancel() }
+    open var isIndeterminate: Boolean
+        get() = indeterminate
+        set(value) {
+            if (indeterminate != value) {
+                indeterminate = value
+                if (value) {
+                    animations.forEach { it.reset() }
+                } else {
+                    animations.forEach { it.cancel() }
+                }
+                invalidate()
             }
-            invalidate()
         }
-    }
 
     open fun setProgress(progress: Float) {
         if (!indeterminate) {

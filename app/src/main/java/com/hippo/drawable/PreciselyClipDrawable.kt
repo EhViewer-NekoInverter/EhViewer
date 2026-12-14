@@ -32,13 +32,13 @@ class PreciselyClipDrawable(
     width: Int,
     height: Int,
 ) : DrawableWrapper(drawable) {
-    private val mScale: RectF
-    private val mTemp = Rect()
+    private val scale: RectF
+    private val tempBounds = Rect()
 
     init {
         val originWidth = drawable.intrinsicWidth.toFloat()
         val originHeight = drawable.intrinsicHeight.toFloat()
-        mScale = RectF(
+        scale = RectF(
             (offsetX / originWidth).coerceIn(0.0f, 1.0f),
             (offsetY / originHeight).coerceIn(0.0f, 1.0f),
             ((offsetX + width) / originWidth).coerceIn(0.0f, 1.0f),
@@ -47,16 +47,16 @@ class PreciselyClipDrawable(
     }
 
     override fun onBoundsChange(bounds: Rect) {
-        mTemp.left = ((mScale.left * bounds.right - mScale.right * bounds.left) / (mScale.left * (1 - mScale.right) - mScale.right * (1 - mScale.left))).toInt()
-        mTemp.right = (((1 - mScale.right) * bounds.left - (1 - mScale.left) * bounds.right) / (mScale.left * (1 - mScale.right) - mScale.right * (1 - mScale.left))).toInt()
-        mTemp.top = ((mScale.top * bounds.bottom - mScale.bottom * bounds.top) / (mScale.top * (1 - mScale.bottom) - mScale.bottom * (1 - mScale.top))).toInt()
-        mTemp.bottom = (((1 - mScale.bottom) * bounds.top - (1 - mScale.top) * bounds.bottom) / (mScale.top * (1 - mScale.bottom) - mScale.bottom * (1 - mScale.top))).toInt()
-        super.onBoundsChange(mTemp)
+        tempBounds.left = ((scale.left * bounds.right - scale.right * bounds.left) / (scale.left * (1 - scale.right) - scale.right * (1 - scale.left))).toInt()
+        tempBounds.right = (((1 - scale.right) * bounds.left - (1 - scale.left) * bounds.right) / (scale.left * (1 - scale.right) - scale.right * (1 - scale.left))).toInt()
+        tempBounds.top = ((scale.top * bounds.bottom - scale.bottom * bounds.top) / (scale.top * (1 - scale.bottom) - scale.bottom * (1 - scale.top))).toInt()
+        tempBounds.bottom = (((1 - scale.bottom) * bounds.top - (1 - scale.top) * bounds.bottom) / (scale.top * (1 - scale.bottom) - scale.bottom * (1 - scale.top))).toInt()
+        super.onBoundsChange(tempBounds)
     }
 
-    override fun getIntrinsicWidth(): Int = (super.intrinsicWidth * mScale.width()).toInt()
+    override fun getIntrinsicWidth(): Int = (super.intrinsicWidth * scale.width()).toInt()
 
-    override fun getIntrinsicHeight(): Int = (super.intrinsicHeight * mScale.height()).toInt()
+    override fun getIntrinsicHeight(): Int = (super.intrinsicHeight * scale.height()).toInt()
 
     override fun draw(canvas: Canvas) {
         canvas.withClip(bounds) { super.draw(canvas) }

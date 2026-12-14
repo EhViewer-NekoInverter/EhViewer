@@ -29,47 +29,47 @@ import androidx.recyclerview.widget.RecyclerView.ItemDecoration
  * [android.widget.ListView.setDivider]
  */
 class LinearDividerItemDecoration(orientation: Int, color: Int, thickness: Int) : ItemDecoration() {
-    private val mRect: Rect = Rect()
-    private val mPaint: Paint = Paint()
-    private var mShowFirstDivider = false
-    private var mShowLastDivider = false
-    private var mOrientation = 0
-    private var mThickness = 0
-    private var mPaddingStart = 0
-    private var mPaddingEnd = 0
-    private var mOverlap = false
-    private var mShowDividerHelper: ShowDividerHelper? = null
+    private val rect = Rect()
+    private val paint = Paint()
+    private var showFirstDivider = false
+    private var showLastDivider = false
+    private var orientation = 0
+    private var thickness = 0
+    private var paddingStart = 0
+    private var paddingEnd = 0
+    private var overlap = false
+    private var showDividerHelper: ShowDividerHelper? = null
 
     init {
-        mPaint.style = Paint.Style.FILL
+        paint.style = Paint.Style.FILL
         setOrientation(orientation)
         setColor(color)
         setThickness(thickness)
     }
 
     fun setShowDividerHelper(showDividerHelper: ShowDividerHelper?) {
-        mShowDividerHelper = showDividerHelper
+        this.showDividerHelper = showDividerHelper
     }
 
     fun setOrientation(orientation: Int) {
-        require(!(orientation != HORIZONTAL && orientation != VERTICAL)) { "invalid orientation" }
-        mOrientation = orientation
+        require(orientation == HORIZONTAL || orientation == VERTICAL) { "invalid orientation" }
+        this.orientation = orientation
     }
 
     fun setColor(color: Int) {
-        mPaint.setColor(color)
+        paint.color = color
     }
 
     fun setThickness(thickness: Int) {
-        mThickness = thickness
+        this.thickness = thickness
     }
 
     fun setShowFirstDivider(showFirstDivider: Boolean) {
-        mShowFirstDivider = showFirstDivider
+        this.showFirstDivider = showFirstDivider
     }
 
     fun setShowLastDivider(showLastDivider: Boolean) {
-        mShowLastDivider = showLastDivider
+        this.showLastDivider = showLastDivider
     }
 
     fun setPadding(padding: Int) {
@@ -78,15 +78,15 @@ class LinearDividerItemDecoration(orientation: Int, color: Int, thickness: Int) 
     }
 
     fun setPaddingStart(paddingStart: Int) {
-        mPaddingStart = paddingStart
+        this.paddingStart = paddingStart
     }
 
     fun setPaddingEnd(paddingEnd: Int) {
-        mPaddingEnd = paddingEnd
+        this.paddingEnd = paddingEnd
     }
 
     fun setOverlap(overlap: Boolean) {
-        mOverlap = overlap
+        this.overlap = overlap
     }
 
     override fun getItemOffsets(
@@ -99,43 +99,43 @@ class LinearDividerItemDecoration(orientation: Int, color: Int, thickness: Int) 
             outRect[0, 0, 0] = 0
             return
         }
-        if (mOverlap) {
+        if (overlap) {
             outRect[0, 0, 0] = 0
             return
         }
         val position = parent.getChildLayoutPosition(view)
-        val itemCount = parent.adapter!!.itemCount
-        if (mShowDividerHelper != null) {
-            if (mOrientation == VERTICAL) {
-                if (position == 0 && mShowDividerHelper!!.showDivider(0)) {
-                    outRect.top = mThickness
+        val itemCount = parent.adapter?.itemCount ?: return
+        showDividerHelper?.let { helper ->
+            if (orientation == VERTICAL) {
+                if (position == 0 && helper.showDivider(0)) {
+                    outRect.top = thickness
                 }
-                if (mShowDividerHelper!!.showDivider(position + 1)) {
-                    outRect.bottom = mThickness
+                if (helper.showDivider(position + 1)) {
+                    outRect.bottom = thickness
                 }
             } else {
-                if (position == 0 && mShowDividerHelper!!.showDivider(0)) {
-                    outRect.left = mThickness
+                if (position == 0 && helper.showDivider(0)) {
+                    outRect.left = thickness
                 }
-                if (mShowDividerHelper!!.showDivider(position + 1)) {
-                    outRect.right = mThickness
+                if (helper.showDivider(position + 1)) {
+                    outRect.right = thickness
                 }
             }
-        } else {
-            if (mOrientation == VERTICAL) {
-                if (position == 0 && mShowFirstDivider) {
-                    outRect.top = mThickness
+        } ?: run {
+            if (orientation == VERTICAL) {
+                if (position == 0 && showFirstDivider) {
+                    outRect.top = thickness
                 }
-                outRect.bottom = mThickness
-                if (position == itemCount - 1 && !mShowLastDivider) {
+                outRect.bottom = thickness
+                if (position == itemCount - 1 && !showLastDivider) {
                     outRect.bottom = 0
                 }
             } else {
-                if (position == 0 && mShowFirstDivider) {
-                    outRect.left = mThickness
+                if (position == 0 && showFirstDivider) {
+                    outRect.left = thickness
                 }
-                outRect.right = mThickness
-                if (position == itemCount - 1 && !mShowLastDivider) {
+                outRect.right = thickness
+                if (position == itemCount - 1 && !showLastDivider) {
                     outRect.right = 0
                 }
             }
@@ -149,101 +149,77 @@ class LinearDividerItemDecoration(orientation: Int, color: Int, thickness: Int) 
     ) {
         val adapter = parent.adapter ?: return
         val itemCount = adapter.itemCount
-        val overlap = mOverlap
-        if (mOrientation == VERTICAL) {
+        if (orientation == VERTICAL) {
             val isRtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
-            val mPaddingLeft: Int
-            val mPaddingRight: Int
-            if (isRtl) {
-                mPaddingLeft = mPaddingEnd
-                mPaddingRight = mPaddingStart
-            } else {
-                mPaddingLeft = mPaddingStart
-                mPaddingRight = mPaddingEnd
-            }
-            val left = parent.getPaddingLeft() + mPaddingLeft
-            val right = parent.width - parent.getPaddingRight() - mPaddingRight
+            val paddingLeft = if (isRtl) paddingEnd else paddingStart
+            val paddingRight = if (isRtl) paddingStart else paddingEnd
+            val left = parent.paddingLeft + paddingLeft
+            val right = parent.width - parent.paddingRight - paddingRight
             val childCount = parent.childCount
             for (i in 0 until childCount) {
                 val child = parent.getChildAt(i)
                 val lp = child.layoutParams as RecyclerView.LayoutParams
                 val position = parent.getChildLayoutPosition(child)
-                var show: Boolean
-                show = if (mShowDividerHelper != null) {
-                    mShowDividerHelper!!.showDivider(position + 1)
-                } else {
-                    position != itemCount - 1 || mShowLastDivider
-                }
+                var show = showDividerHelper?.showDivider(position + 1)
+                    ?: (position != itemCount - 1 || showLastDivider)
                 if (show) {
                     var top = child.bottom + lp.bottomMargin
                     if (overlap) {
-                        top -= mThickness
+                        top -= thickness
                     }
-                    val bottom = top + mThickness
-                    mRect[left, top, right] = bottom
-                    c.drawRect(mRect, mPaint)
+                    val bottom = top + thickness
+                    rect[left, top, right] = bottom
+                    c.drawRect(rect, paint)
                 }
                 if (position == 0) {
-                    show = if (mShowDividerHelper != null) {
-                        mShowDividerHelper!!.showDivider(0)
-                    } else {
-                        mShowFirstDivider
-                    }
+                    show = showDividerHelper?.showDivider(0) ?: showFirstDivider
                     if (show) {
                         var bottom = child.top + lp.topMargin
                         if (overlap) {
-                            bottom += mThickness
+                            bottom += thickness
                         }
-                        val top = bottom - mThickness
-                        mRect[left, top, right] = bottom
-                        c.drawRect(mRect, mPaint)
+                        val top = bottom - thickness
+                        rect[left, top, right] = bottom
+                        c.drawRect(rect, paint)
                     }
                 }
             }
         } else {
-            val top = parent.paddingTop + mPaddingStart
-            val bottom = parent.height - parent.paddingBottom - mPaddingEnd
+            val top = parent.paddingTop + paddingStart
+            val bottom = parent.height - parent.paddingBottom - paddingEnd
             val childCount = parent.childCount
             for (i in 0 until childCount) {
                 val child = parent.getChildAt(i)
                 val lp = child.layoutParams as RecyclerView.LayoutParams
                 val position = parent.getChildLayoutPosition(child)
-                var show: Boolean
-                show = if (mShowDividerHelper != null) {
-                    mShowDividerHelper!!.showDivider(position + 1)
-                } else {
-                    position != itemCount - 1 || mShowLastDivider
-                }
+                var show = showDividerHelper?.showDivider(position + 1)
+                    ?: (position != itemCount - 1 || showLastDivider)
                 if (show) {
                     var left = child.right + lp.rightMargin
                     if (overlap) {
-                        left -= mThickness
+                        left -= thickness
                     }
-                    val right = left + mThickness
-                    mRect[left, top, right] = bottom
-                    c.drawRect(mRect, mPaint)
+                    val right = left + thickness
+                    rect[left, top, right] = bottom
+                    c.drawRect(rect, paint)
                 }
                 if (position == 0) {
-                    show = if (mShowDividerHelper != null) {
-                        mShowDividerHelper!!.showDivider(0)
-                    } else {
-                        mShowFirstDivider
-                    }
+                    show = showDividerHelper?.showDivider(0) ?: showFirstDivider
                     if (show) {
                         var right = child.left + lp.leftMargin
                         if (overlap) {
-                            right += mThickness
+                            right += thickness
                         }
-                        val left = right - mThickness
-                        mRect[left, top, right] = bottom
-                        c.drawRect(mRect, mPaint)
+                        val left = right - thickness
+                        rect[left, top, right] = bottom
+                        c.drawRect(rect, paint)
                     }
                 }
             }
         }
     }
 
-    interface ShowDividerHelper {
+    fun interface ShowDividerHelper {
         fun showDivider(index: Int): Boolean
     }
 

@@ -21,17 +21,16 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import com.hippo.ehviewer.R
-import com.hippo.yorozuya.AssertUtils
 
-open class MaxSizeContainer : ViewGroup {
+open class MaxSizeContainer @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : ViewGroup(context, attrs, defStyleAttr) {
     private var maxWidth = 0
     private var maxHeight = 0
 
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+    init {
         init(context, attrs)
     }
 
@@ -60,7 +59,7 @@ open class MaxSizeContainer : ViewGroup {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        AssertUtils.assertEquals("getChildCount() must be 1", 1, childCount)
+        check(childCount == 1) { "getChildCount() must be 1" }
         val child = getChildAt(0)
         if (child.visibility != View.GONE) {
             child.measure(getMeasureSpec(widthMeasureSpec, maxWidth), getMeasureSpec(heightMeasureSpec, maxHeight))
@@ -71,7 +70,7 @@ open class MaxSizeContainer : ViewGroup {
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        AssertUtils.assertEquals("getChildCount() must be 1", 1, childCount)
+        check(childCount == 1) { "getChildCount() must be 1" }
         val child = getChildAt(0)
         if (child.visibility != View.GONE) child.layout(0, 0, right - left, bottom - top)
     }

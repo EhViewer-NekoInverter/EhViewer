@@ -46,7 +46,7 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
     override fun size(): Int = provider.size
 
     override fun onDataChanged() {
-        mGalleryView!!.onDataChanged()
+        galleryView?.onDataChanged()
     }
 
     override fun onPageWait(index: Int) {
@@ -69,7 +69,7 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
 
     override fun onPageSucceed(index: Int, image: ImageWrapper?) {
         val page = findPageByIndex(index) ?: return
-        if (image!!.obtain()) {
+        if (image?.obtain() == true) {
             val imageTexture = ImageTexture(image)
             uploader.addTexture(imageTexture)
             page.showImage()
@@ -88,12 +88,12 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
         page.setImage(null)
         page.setPage(index + 1)
         page.setProgress(GalleryPageView.PROGRESS_GONE)
-        page.setError(error, mGalleryView)
+        page.setError(error, galleryView)
     }
 
     override fun onDataChanged(index: Int) {
         if (findPageByIndex(index) != null) provider.request(index)
     }
 
-    private fun findPageByIndex(index: Int): GalleryPageView? = mGalleryView?.findPageByIndex(index)
+    private fun findPageByIndex(index: Int): GalleryPageView? = galleryView?.findPageByIndex(index)
 }

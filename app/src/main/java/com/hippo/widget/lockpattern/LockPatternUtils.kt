@@ -19,13 +19,13 @@ package com.hippo.widget.lockpattern
 import java.nio.charset.Charset
 
 object LockPatternUtils {
-    @JvmStatic
     fun stringToPattern(string: String): List<LockPatternView.Cell> = string.toByteArray(Charset.defaultCharset()).map { byte -> LockPatternView.Cell.of(byte / 3, byte % 3) }
 
-    @JvmStatic
     fun patternToString(pattern: List<LockPatternView.Cell>?): String {
         if (pattern == null) return ""
-        val bytes = ByteArray(pattern.size) { i -> (pattern[i].getRow() * 3 + pattern[i].getColumn()).toByte() }
+        val bytes = ByteArray(pattern.size) { i ->
+            (pattern[i].row * 3 + pattern[i].column).toByte()
+        }
         return String(bytes, Charset.defaultCharset())
     }
 }

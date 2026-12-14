@@ -21,11 +21,11 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 abstract class SimpleSmoothScroller(context: Context, millisecondsPerInch: Float) : LinearSmoothScroller(context) {
-    private val mMillisecondsPerPx: Float = millisecondsPerInch / context.resources.displayMetrics.densityDpi
+    private val millisecondsPerPx = millisecondsPerInch / context.resources.displayMetrics.densityDpi
 
-    override fun calculateTimeForScrolling(dx: Int): Int = if (mMillisecondsPerPx <= 0) {
+    override fun calculateTimeForScrolling(dx: Int): Int = if (millisecondsPerPx <= 0) {
         super.calculateTimeForScrolling(dx)
     } else {
-        ceil(abs(dx.toDouble()) * mMillisecondsPerPx).toInt()
+        ceil(abs(dx.toDouble()) * millisecondsPerPx).toInt()
     }
 }

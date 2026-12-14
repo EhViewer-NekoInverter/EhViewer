@@ -16,7 +16,6 @@
 package com.hippo.ehviewer.client
 
 import android.os.Bundle
-import android.text.TextUtils
 import android.util.Log
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.parser.GalleryListUrlParser
@@ -29,7 +28,7 @@ import com.hippo.scene.Announcer
 object EhUrlOpener {
     private val TAG = EhUrlOpener::class.java.simpleName
     fun parseUrl(url: String): Announcer? {
-        if (TextUtils.isEmpty(url)) {
+        if (url.isEmpty()) {
             return null
         }
         val listUrlBuilder = GalleryListUrlParser.parse(url)
@@ -37,7 +36,7 @@ object EhUrlOpener {
             val args = Bundle()
             args.putString(GalleryListScene.KEY_ACTION, GalleryListScene.ACTION_LIST_URL_BUILDER)
             args.putParcelable(GalleryListScene.KEY_LIST_URL_BUILDER, listUrlBuilder)
-            return Announcer(GalleryListScene::class.java).setArgs(args)
+            return Announcer(GalleryListScene::class.java, args)
         }
         val result1 = GalleryDetailUrlParser.parse(url)
         if (result1 != null) {
@@ -45,7 +44,7 @@ object EhUrlOpener {
             args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
             args.putLong(GalleryDetailScene.KEY_GID, result1.gid)
             args.putString(GalleryDetailScene.KEY_TOKEN, result1.token)
-            return Announcer(GalleryDetailScene::class.java).setArgs(args)
+            return Announcer(GalleryDetailScene::class.java, args)
         }
         val result2 = GalleryPageUrlParser.parse(url)
         if (result2 != null) {
@@ -54,7 +53,7 @@ object EhUrlOpener {
             args.putLong(ProgressScene.KEY_GID, result2.gid)
             args.putString(ProgressScene.KEY_PTOKEN, result2.pToken)
             args.putInt(ProgressScene.KEY_PAGE, result2.page)
-            return Announcer(ProgressScene::class.java).setArgs(args)
+            return Announcer(ProgressScene::class.java, args)
         }
         Log.i(TAG, "Can't parse url: $url")
         return null

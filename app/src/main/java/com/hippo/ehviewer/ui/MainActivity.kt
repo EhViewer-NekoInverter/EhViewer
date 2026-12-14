@@ -28,7 +28,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
-import android.text.TextUtils
 import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
@@ -96,19 +95,19 @@ class MainActivity :
             if (it.resultCode == RESULT_OK) refreshTopScene()
         }
     private lateinit var connectivityManager: ConnectivityManager
-    private var mSnackBar: CoordinatorLayout? = null
-    private var mDrawerLayout: DrawerLayout? = null
-    private var mStageLayout: EhStageLayout? = null
-    private var mNavView: NavigationView? = null
-    private var mRightDrawer: DrawerView? = null
-    private var mAvatar: LoadImageView? = null
-    private var mDisplayName: TextView? = null
-    private var mNavCheckedItem = 0
+    private var snackBar: CoordinatorLayout? = null
+    private var drawerLayout: DrawerLayout? = null
+    private var stageLayout: EhStageLayout? = null
+    private var navView: NavigationView? = null
+    private var rightDrawer: DrawerView? = null
+    private var avatar: LoadImageView? = null
+    private var displayName: TextView? = null
+    private var navCheckedItem = 0
 
     override var containerViewId: Int = R.id.fragment_container
 
     override var launchAnnouncer: Announcer =
-        if (!TextUtils.isEmpty(Settings.security)) {
+        if (!Settings.security.isNullOrEmpty()) {
             Announcer(SecurityScene::class.java)
         } else if (EhUtils.needSignedIn()) {
             Announcer(SignInScene::class.java)
@@ -129,7 +128,7 @@ class MainActivity :
             val newArgs = Bundle()
             newArgs.putString(SolidScene.KEY_TARGET_SCENE, announcer.clazz.name)
             newArgs.putBundle(SolidScene.KEY_TARGET_ARGS, announcer.args)
-            if (!TextUtils.isEmpty(Settings.security)) {
+            if (!Settings.security.isNullOrEmpty()) {
                 return Announcer(SecurityScene::class.java).setArgs(newArgs)
             } else if (EhUtils.needSignedIn()) {
                 return Announcer(SignInScene::class.java).setArgs(newArgs)
@@ -161,7 +160,7 @@ class MainActivity :
                 return true
             } else if (type != null && type.startsWith("image/")) {
                 val uri = intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)
-                if (null != uri) {
+                if (uri != null) {
                     UniFile.fromUri(this, uri)?.sha1()?.let {
                         val builder = ListUrlBuilder()
                         builder.mode = ListUrlBuilder.MODE_IMAGE_SEARCH
@@ -216,21 +215,19 @@ class MainActivity :
     override fun onStartSceneFromIntent(clazz: Class<*>, args: Bundle?): Announcer = processAnnouncer(Announcer(clazz).setArgs(args))
 
     override fun onCreate2(savedInstanceState: Bundle?) {
-        connectivityManager = getSystemService()!!
+        connectivityManager = checkNotNull(getSystemService())
         setContentView(R.layout.activity_main)
-        mSnackBar = ViewUtils.`$$`(this, R.id.snackbar) as CoordinatorLayout
-        mStageLayout = ViewUtils.`$$`(this, R.id.fragment_container) as EhStageLayout
-        mDrawerLayout = ViewUtils.`$$`(this, R.id.draw_view) as DrawerLayout
-        mNavView = ViewUtils.`$$`(this, R.id.nav_view) as NavigationView
-        mRightDrawer = ViewUtils.`$$`(this, R.id.right_drawer) as DrawerView
-        if (mDrawerLayout != null) {
-            mDrawerLayout!!.setStatusBarBackgroundColor(0)
-        }
-        if (mNavView != null) {
-            val headerLayout = mNavView!!.getHeaderView(0)
-            mAvatar = ViewUtils.`$$`(headerLayout, R.id.avatar) as LoadImageView
-            mDisplayName = ViewUtils.`$$`(headerLayout, R.id.display_name) as TextView
-            ViewUtils.`$$`(headerLayout, R.id.night_mode).setOnClickListener {
+        snackBar = ViewUtils.requireViewById(this, R.id.snackbar) as CoordinatorLayout
+        stageLayout = ViewUtils.requireViewById(this, R.id.fragment_container) as EhStageLayout
+        drawerLayout = ViewUtils.requireViewById(this, R.id.draw_view) as DrawerLayout
+        navView = ViewUtils.requireViewById(this, R.id.nav_view) as NavigationView
+        rightDrawer = ViewUtils.requireViewById(this, R.id.right_drawer) as DrawerView
+        drawerLayout?.setStatusBarBackgroundColor(0)
+        navView?.let { view ->
+            val headerLayout = view.getHeaderView(0)
+            avatar = ViewUtils.requireViewById(headerLayout, R.id.avatar) as LoadImageView
+            displayName = ViewUtils.requireViewById(headerLayout, R.id.display_name) as TextView
+            ViewUtils.requireViewById(headerLayout, R.id.night_mode).setOnClickListener {
                 val theme = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES <= 0
                 val target = if (((getSystemService(UI_MODE_SERVICE) as UiModeManager).nightMode == UiModeManager.MODE_NIGHT_YES) == theme) {
                     AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
@@ -244,8 +241,8 @@ class MainActivity :
                 recreate()
             }
             updateProfile()
-            mNavView!!.setNavigationItemSelectedListener(this)
-            mAvatar!!.setOnClickListener { updateProfile() }
+            view.setNavigationItemSelectedListener(this)
+            avatar?.setOnClickListener { updateProfile() }
         }
         if (savedInstanceState == null) {
             checkDownloadLocation()
@@ -312,7 +309,7 @@ class MainActivity :
     private fun checkDownloadLocation() {
         val uniFile = Settings.downloadLocation
         // null == uniFile for first start
-        if (null == uniFile || uniFile.ensureDir()) {
+        if (uniFile == null || uniFile.ensureDir()) {
             return
         }
         AlertDialog.Builder(this)
@@ -324,9 +321,9 @@ class MainActivity :
 
     private fun checkMeteredNetwork() {
         if (connectivityManager.isActiveNetworkMetered) {
-            if (isAtLeastQ && mSnackBar != null) {
+            if (isAtLeastQ && snackBar != null) {
                 Snackbar.make(
-                    mSnackBar!!,
+                    snackBar!!,
                     R.string.metered_network_warning,
                     Snackbar.LENGTH_LONG,
                 )
@@ -343,26 +340,26 @@ class MainActivity :
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mNavCheckedItem = savedInstanceState.getInt(KEY_NAV_CHECKED_ITEM)
+        navCheckedItem = savedInstanceState.getInt(KEY_NAV_CHECKED_ITEM)
     }
 
     override fun onSaveInstanceState(outState: Bundle, outPersistentState: PersistableBundle) {
         super.onSaveInstanceState(outState, outPersistentState)
-        outState.putInt(KEY_NAV_CHECKED_ITEM, mNavCheckedItem)
+        outState.putInt(KEY_NAV_CHECKED_ITEM, navCheckedItem)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mDrawerLayout = null
-        mNavView = null
-        mRightDrawer = null
-        mAvatar = null
-        mDisplayName = null
+        drawerLayout = null
+        navView = null
+        rightDrawer = null
+        avatar = null
+        displayName = null
     }
 
     override fun onResume() {
         super.onResume()
-        setNavCheckedItem(mNavCheckedItem)
+        setNavCheckedItem(navCheckedItem)
         checkClipboardUrl()
     }
 
@@ -372,7 +369,7 @@ class MainActivity :
     }
 
     private fun checkClipboardUrl() {
-        SimpleHandler.getInstance().postDelayed({
+        SimpleHandler.instance.postDelayed({
             if (!isSolid) {
                 checkClipboardUrlInternal()
             }
@@ -411,9 +408,9 @@ class MainActivity :
         val hashCode = text?.hashCode() ?: 0
         if (text != null && hashCode != 0 && Settings.clipboardTextHashCode != hashCode) {
             val announcer = createAnnouncerFromClipboardUrl(text)
-            if (announcer != null && mSnackBar != null) {
+            if (announcer != null && snackBar != null) {
                 val snackbar = Snackbar.make(
-                    mSnackBar!!,
+                    snackBar!!,
                     R.string.clipboard_gallery_url_snack_message,
                     Snackbar.LENGTH_SHORT,
                 )
@@ -435,21 +432,21 @@ class MainActivity :
 
     @SuppressLint("RtlHardcoded")
     fun createDrawerView(scene: SceneFragment?) {
-        if (scene is BaseScene && mRightDrawer != null && mDrawerLayout != null) {
-            mRightDrawer!!.removeAllViews()
+        if (scene is BaseScene && rightDrawer != null && drawerLayout != null) {
+            rightDrawer!!.removeAllViews()
             val drawerView = scene.createDrawerView(
                 scene.layoutInflater,
-                mRightDrawer,
+                rightDrawer,
                 null,
             )
             if (drawerView != null) {
-                mRightDrawer!!.addView(drawerView)
-                mDrawerLayout!!.setDrawerLockMode(
+                rightDrawer!!.addView(drawerView)
+                drawerLayout!!.setDrawerLockMode(
                     DrawerLayout.LOCK_MODE_UNLOCKED,
                     GravityCompat.END,
                 )
             } else {
-                mDrawerLayout!!.setDrawerLockMode(
+                drawerLayout!!.setDrawerLockMode(
                     DrawerLayout.LOCK_MODE_LOCKED_CLOSED,
                     GravityCompat.END,
                 )
@@ -465,45 +462,44 @@ class MainActivity :
     }
 
     fun updateProfile() {
-        if (mAvatar == null || mDisplayName == null) {
-            return
-        }
+        val avatarView = avatar ?: return
+        val displayNameView = displayName ?: return
         val avatarUrl = Settings.avatar
-        if (TextUtils.isEmpty(avatarUrl)) {
-            mAvatar!!.load(R.drawable.default_avatar)
+        if (avatarUrl.isNullOrEmpty()) {
+            avatarView.load(R.drawable.default_avatar)
         } else {
-            mAvatar!!.load(avatarUrl!!, avatarUrl)
+            avatarView.load(avatarUrl, avatarUrl)
         }
-        val displayName = Settings.displayName
-        if (TextUtils.isEmpty(displayName)) {
-            mDisplayName!!.text = getString(R.string.default_display_name)
+        val displayNameText = Settings.displayName
+        if (displayNameText.isNullOrEmpty()) {
+            displayNameView.text = getString(R.string.default_display_name)
         } else {
-            mDisplayName!!.text = displayName
+            displayNameView.text = displayNameText
         }
     }
 
     fun addAboveSnackView(view: View) {
-        mStageLayout?.addAboveSnackView(view)
+        stageLayout?.addAboveSnackView(view)
     }
 
     fun removeAboveSnackView(view: View) {
-        mStageLayout?.removeAboveSnackView(view)
+        stageLayout?.removeAboveSnackView(view)
     }
 
     fun setDrawerLockMode(lockMode: Int, edgeGravity: Int) {
-        mDrawerLayout?.setDrawerLockMode(lockMode, edgeGravity)
+        drawerLayout?.setDrawerLockMode(lockMode, edgeGravity)
     }
 
     fun openDrawer(drawerGravity: Int) {
-        mDrawerLayout?.openDrawer(drawerGravity)
+        drawerLayout?.openDrawer(drawerGravity)
     }
 
     fun closeDrawer(drawerGravity: Int) {
-        mDrawerLayout?.closeDrawer(drawerGravity)
+        drawerLayout?.closeDrawer(drawerGravity)
     }
 
     fun toggleDrawer(drawerGravity: Int) {
-        mDrawerLayout?.run {
+        drawerLayout?.run {
             if (isDrawerOpen(drawerGravity)) {
                 closeDrawer(drawerGravity)
             } else {
@@ -513,8 +509,8 @@ class MainActivity :
     }
 
     fun setNavCheckedItem(@IdRes resId: Int) {
-        mNavCheckedItem = resId
-        mNavView?.run {
+        navCheckedItem = resId
+        navView?.run {
             if (resId == 0) {
                 setCheckedItem(R.id.nav_stub)
             } else {
@@ -528,15 +524,15 @@ class MainActivity :
     }
 
     private val isDrawerOpen
-        get() = mNavView?.isVisible == true || mRightDrawer?.isVisible == true
+        get() = navView?.isVisible == true || rightDrawer?.isVisible == true
 
     /**
      * If activity is running, show snack bar, otherwise show toast
      */
     fun showTip(message: CharSequence, length: Int) {
-        if (mSnackBar != null && !isDrawerOpen) {
+        if (snackBar != null && !isDrawerOpen) {
             Snackbar.make(
-                mSnackBar!!,
+                snackBar!!,
                 message,
                 if (length == BaseScene.LENGTH_LONG) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT,
             ).show()
@@ -552,7 +548,7 @@ class MainActivity :
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (isDrawerOpen) {
-            mDrawerLayout!!.closeDrawers()
+            drawerLayout!!.closeDrawers()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -613,7 +609,7 @@ class MainActivity :
             }
         }
         if (id != R.id.nav_stub) {
-            mDrawerLayout?.closeDrawers()
+            drawerLayout?.closeDrawers()
         }
         return true
     }

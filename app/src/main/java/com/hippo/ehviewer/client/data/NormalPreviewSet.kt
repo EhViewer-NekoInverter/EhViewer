@@ -18,19 +18,10 @@ package com.hippo.ehviewer.client.data
 import com.hippo.ehviewer.client.getNormalPreviewKey
 import com.hippo.util.isAtLeastQ
 import com.hippo.widget.LoadImageView
-import com.hippo.yorozuya.collect.IntList
 
-class NormalPreviewSet(
-    private var mPositionList: IntList = IntList(),
-    private var mImageKeyList: ArrayList<String> = arrayListOf(),
-    private var mImageUrlList: ArrayList<String> = arrayListOf(),
-    private var mOffsetXList: IntList = IntList(),
-    private var mOffsetYList: IntList = IntList(),
-    private var mClipWidthList: IntList = IntList(),
-    private var mClipHeightList: IntList = IntList(),
-    private var mPageUrlList: ArrayList<String> = arrayListOf(),
-    private val mSha1List: ArrayList<String> = arrayListOf(),
-) : PreviewSet() {
+class NormalPreviewSet : PreviewSet() {
+    private val items = mutableListOf<PreviewItem>()
+
     fun addItem(
         position: Int,
         imageUrl: String,
@@ -41,45 +32,58 @@ class NormalPreviewSet(
         pageUrl: String,
         sha1: String,
     ) {
-        mPositionList.add(position)
-        mImageKeyList.add(getNormalPreviewKey(imageUrl))
-        mImageUrlList.add(imageUrl)
-        mOffsetXList.add(xOffset)
-        mOffsetYList.add(yOffset)
-        mClipWidthList.add(width)
-        mClipHeightList.add(height)
-        mPageUrlList.add(pageUrl)
-        mSha1List.add(sha1)
+        items.add(
+            PreviewItem(
+                position,
+                getNormalPreviewKey(imageUrl),
+                imageUrl,
+                xOffset,
+                yOffset,
+                width,
+                height,
+                pageUrl,
+                sha1,
+            ),
+        )
     }
 
-    override fun size(): Int = mPositionList.size
+    override val size: Int
+        get() = items.size
 
-    override fun getPosition(index: Int): Int = mPositionList[index]
+    override fun positionAt(index: Int): Int = items[index].position
 
-    override fun getPageUrlAt(index: Int): String = mPageUrlList[index]
+    override fun pageUrlAt(index: Int): String = items[index].pageUrl
 
-    override fun getSha1At(index: Int): String = mSha1List[index]
+    override fun sha1At(index: Int): String = items[index].sha1
 
-    override fun getGalleryPreview(gid: Long, index: Int): GalleryPreview {
-        val galleryPreview = GalleryPreview()
-        galleryPreview.position = mPositionList[index]
-        galleryPreview.imageKey = mImageKeyList[index]
-        galleryPreview.imageUrl = mImageUrlList[index]
-        galleryPreview.pageUrl = mPageUrlList[index]
-        galleryPreview.offsetX = mOffsetXList[index]
-        galleryPreview.offsetY = mOffsetYList[index]
-        galleryPreview.clipWidth = mClipWidthList[index]
-        galleryPreview.clipHeight = mClipHeightList[index]
-        return galleryPreview
+    override fun galleryPreview(gid: Long, index: Int): GalleryPreview = items[index].let {
+        GalleryPreview(
+            imageKey = it.imageKey,
+            imageUrl = it.imageUrl,
+            pageUrl = it.pageUrl,
+            position = it.position,
+            offsetX = it.offsetX,
+            offsetY = it.offsetY,
+            clipWidth = it.clipWidth,
+            clipHeight = it.clipHeight,
+        )
     }
 
     override fun load(view: LoadImageView, gid: Long, index: Int) {
-        view.setClip(
-            mOffsetXList[index],
-            mOffsetYList[index],
-            mClipWidthList[index],
-            mClipHeightList[index],
-        )
-        view.load(mImageKeyList[index], mImageUrlList[index], isAtLeastQ)
+        val item = items[index]
+        view.setClip(item.offsetX, item.offsetY, item.clipWidth, item.clipHeight)
+        view.load(item.imageKey, item.imageUrl, isAtLeastQ)
     }
+
+    private data class PreviewItem(
+        val position: Int,
+        val imageKey: String,
+        val imageUrl: String,
+        val offsetX: Int,
+        val offsetY: Int,
+        val clipWidth: Int,
+        val clipHeight: Int,
+        val pageUrl: String,
+        val sha1: String,
+    )
 }

@@ -23,19 +23,16 @@ import android.view.ViewPropertyAnimator
 import com.hippo.ehviewer.widget.SearchLayout
 import com.hippo.widget.ContentLayout
 
-open class ViewTransition(private vararg val views: View?) {
-    @JvmField
-    protected var mAnimator1: ViewPropertyAnimator? = null
-
-    @JvmField
-    protected var mAnimator2: ViewPropertyAnimator? = null
+open class ViewTransition(vararg inputViews: View?) {
+    private val views = inputViews.mapTo(arrayListOf()) { requireNotNull(it) }
+    protected var animator1: ViewPropertyAnimator? = null
+    protected var animator2: ViewPropertyAnimator? = null
 
     private var shownView = -1
     private var onShowViewListener: OnShowViewListener? = null
 
     init {
-        if (views.size < 2) throw IllegalStateException("You must pass view to ViewTransition")
-        if (views.any { it == null }) throw IllegalStateException("Any View pass to ViewTransition must not be null")
+        check(views.size >= 2) { "You must pass view to ViewTransition" }
         showView(0, false)
     }
 
@@ -55,13 +52,13 @@ open class ViewTransition(private vararg val views: View?) {
         if (this.shownView == shownView) return false
         val oldShownView = this.shownView
         this.shownView = shownView
-        mAnimator1?.cancel()
-        mAnimator2?.cancel()
+        animator1?.cancel()
+        animator2?.cancel()
         if (animation) {
-            startAnimations(views[oldShownView]!!, views[shownView]!!)
+            startAnimations(views[oldShownView], views[shownView])
         } else {
             for (i in views.indices) {
-                val view = views[i]!!
+                val view = views[i]
                 if (i == shownView) {
                     view.alpha = 1f
                     view.visibility = View.VISIBLE
@@ -71,27 +68,35 @@ open class ViewTransition(private vararg val views: View?) {
                 }
             }
         }
-        onShowViewListener?.onShowView(views[oldShownView]!!, views[shownView]!!)
+        if (oldShownView >= 0) {
+            onShowViewListener?.onShowView(views[oldShownView], views[shownView])
+        }
         return true
     }
 
     protected open fun startAnimations(hiddenView: View, shownView: View) {
-        mAnimator1 = hiddenView.animate().alpha(0f)
-        mAnimator1!!.setDuration(ANIMATE_TIME).setListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                hiddenView.visibility = View.GONE
-                mAnimator1 = null
-            }
-        }).start()
+        animator1 = hiddenView.animate().alpha(0f).apply {
+            duration = ANIMATE_TIME
+            setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    hiddenView.visibility = View.GONE
+                    animator1 = null
+                }
+            })
+            start()
+        }
 
         shownView.alpha = 0f
         shownView.visibility = View.VISIBLE
-        mAnimator2 = shownView.animate().alpha(1f)
-        mAnimator2!!.setDuration(ANIMATE_TIME).setListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                mAnimator2 = null
-            }
-        }).start()
+        animator2 = shownView.animate().alpha(1f).apply {
+            duration = ANIMATE_TIME
+            setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    animator2 = null
+                }
+            })
+            start()
+        }
     }
 
     fun interface OnShowViewListener {
@@ -106,23 +111,29 @@ open class ViewTransition(private vararg val views: View?) {
 open class BringOutTransition(contentLayout: ContentLayout?, searchLayout: SearchLayout?) :
     ViewTransition(contentLayout, searchLayout) {
     override fun startAnimations(hiddenView: View, shownView: View) {
-        mAnimator1 = hiddenView.animate().alpha(0f).scaleY(0.7f).scaleX(0.7f)
-        mAnimator1!!.setDuration(ANIMATE_TIME).setListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                hiddenView.visibility = View.GONE
-                mAnimator1 = null
-            }
-        }).start()
+        animator1 = hiddenView.animate().alpha(0f).scaleY(0.7f).scaleX(0.7f).apply {
+            duration = ANIMATE_TIME
+            setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    hiddenView.visibility = View.GONE
+                    animator1 = null
+                }
+            })
+            start()
+        }
 
         shownView.alpha = 0f
         shownView.scaleX = 0.7f
         shownView.scaleY = 0.7f
         shownView.visibility = View.VISIBLE
-        mAnimator2 = shownView.animate().alpha(1f).scaleX(1f).scaleY(1f)
-        mAnimator2!!.setDuration(ANIMATE_TIME).setListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                mAnimator2 = null
-            }
-        }).start()
+        animator2 = shownView.animate().alpha(1f).scaleX(1f).scaleY(1f).apply {
+            duration = ANIMATE_TIME
+            setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    animator2 = null
+                }
+            })
+            start()
+        }
     }
 }

@@ -22,25 +22,21 @@ import android.widget.FrameLayout
 import com.hippo.yorozuya.LayoutUtils
 import kotlin.math.min
 
-open class DrawerView : FrameLayout {
+open class DrawerView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : FrameLayout(context, attrs, defStyleAttr) {
     private var maxWidth = 0
 
-    constructor(context: Context) : super(context) {
-        init(context, null)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+    init {
         init(context, attrs)
     }
 
     private fun init(context: Context, attrs: AttributeSet?) {
         val attributes = context.obtainStyledAttributes(attrs, SIZE_ATTRS)
         try {
-            maxWidth = attributes.getDimensionPixelOffset(0, LayoutUtils.dp2pix(context, 280f))
+            maxWidth = attributes.getDimensionPixelOffset(0, LayoutUtils.dpToPx(context, 280f))
         } finally {
             attributes.recycle()
         }

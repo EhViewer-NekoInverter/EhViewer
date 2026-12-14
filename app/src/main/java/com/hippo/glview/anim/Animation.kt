@@ -27,32 +27,20 @@ import com.hippo.yorozuya.MathUtils
  */
 abstract class Animation {
     private var startTime = NO_ANIMATION
-    private var duration = 0L
-    private var interpolator: Interpolator? = null
-    private var repeatCount = 0
-    private var runnedCount = 0
-    private var lastFrameTime = 0L
+    open var duration = 0L
+    open var interpolator: Interpolator? = null
+    open var repeatCount = 0
+    private var runCount = 0
+    var lastFrameTime = 0L
+        private set
 
-    open fun setInterpolator(interpolator: Interpolator?) {
-        this.interpolator = interpolator
-    }
-
-    open fun setDuration(duration: Long) {
-        this.duration = duration
-    }
-
-    open fun setRepeatCount(repeatCount: Int) {
-        this.repeatCount = repeatCount
-    }
-
-    open fun isRunning(): Boolean = startTime > 0 || startTime == ANIMATION_START
-
-    open fun getLastFrameTime(): Long = lastFrameTime
+    open val isRunning: Boolean
+        get() = startTime > 0 || startTime == ANIMATION_START
 
     open fun start() {
         if (startTime == NO_ANIMATION) {
             startTime = ANIMATION_START
-            runnedCount = 0
+            runCount = 0
             lastFrameTime = 0
         }
     }
@@ -77,7 +65,7 @@ abstract class Animation {
 
     open fun reset() {
         startTime = ANIMATION_START
-        runnedCount = 0
+        runCount = 0
         lastFrameTime = 0
     }
 
@@ -97,8 +85,8 @@ abstract class Animation {
 
         // onCalculate may cancel the animation.
         if (startTime != NO_ANIMATION && elapsed >= duration) {
-            runnedCount++
-            if (runnedCount >= repeatCount && repeatCount != INFINITE) {
+            runCount++
+            if (runCount >= repeatCount && repeatCount != INFINITE) {
                 onFinish()
                 startTime = NO_ANIMATION
             } else {

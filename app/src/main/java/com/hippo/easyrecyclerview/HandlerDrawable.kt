@@ -24,48 +24,48 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 
 class HandlerDrawable : Drawable() {
-    private val mPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val mTemp = RectF()
-    private var mColor = Color.BLACK
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var color = Color.BLACK
 
     init {
-        mPaint.setColor(mColor)
-        mPaint.style = Paint.Style.FILL
+        paint.color = color
+        paint.style = Paint.Style.FILL
     }
 
     override fun draw(canvas: Canvas) {
-        val width = getBounds().width()
-        val height = getBounds().height()
+        val width = bounds.width()
+        val height = bounds.height()
         if (width > height) {
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mPaint)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         } else {
-            mTemp[0f, 0f, width.toFloat()] = width.toFloat()
-            canvas.drawArc(mTemp, -180f, 180f, true, mPaint)
-            mTemp[0f, (height - width).toFloat(), width.toFloat()] = height.toFloat()
-            canvas.drawArc(mTemp, 0f, 180f, true, mPaint)
+            rect[0f, 0f, width.toFloat()] = width.toFloat()
+            canvas.drawArc(rect, -180f, 180f, true, paint)
+            rect[0f, (height - width).toFloat(), width.toFloat()] = height.toFloat()
+            canvas.drawArc(rect, 0f, 180f, true, paint)
             val halfWidth = width.toFloat() / 2.0f
-            canvas.drawRect(0f, halfWidth, width.toFloat(), height - halfWidth, mPaint)
+            canvas.drawRect(0f, halfWidth, width.toFloat(), height - halfWidth, paint)
         }
     }
 
     fun setColor(color: Int) {
-        if (mColor != color) {
-            mColor = color
-            mPaint.setColor(color)
+        if (this.color != color) {
+            this.color = color
+            paint.color = color
         }
     }
 
     override fun setAlpha(alpha: Int) {
-        mPaint.setAlpha(alpha)
+        paint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        mPaint.setColorFilter(colorFilter)
+        paint.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int {
-        val alpha = Color.alpha(mColor)
+        val alpha = Color.alpha(color)
         return when (alpha) {
             0xff -> {
                 PixelFormat.OPAQUE

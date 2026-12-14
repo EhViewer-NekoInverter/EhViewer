@@ -19,7 +19,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.File
 
@@ -245,25 +244,20 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
     abstract fun openFileDescriptor(mode: String): ParcelFileDescriptor
 
     companion object {
-        private var sUriHandlerArray: MutableList<UriHandler>? = null
+        private val uriHandlers = mutableListOf<UriHandler>()
 
         /**
          * Add a UriHandler to get UniFile from uri
          */
         fun addUriHandler(handler: UriHandler) {
-            if (sUriHandlerArray == null) {
-                sUriHandlerArray = ArrayList()
-            }
-            sUriHandlerArray!!.add(handler)
+            uriHandlers.add(handler)
         }
 
         /**
          * Remove the UriHandler added before
          */
         fun removeUriHandler(handler: UriHandler) {
-            if (sUriHandlerArray != null) {
-                sUriHandlerArray!!.remove(handler)
-            }
+            uriHandlers.remove(handler)
         }
 
         /**
@@ -272,50 +266,32 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
          * @param file the file to wrap
          * @return the [UniFile] representing the given [File].
          */
-        fun fromFile(file: File?): UniFile? = if (file != null) RawFile(null, file) else null
+        fun fromFile(file: File): UniFile = RawFile(null, file)
 
         /**
          * Create a [UniFile] representing the single document at the
-         * given [Uri]. This is only useful on devices running
-         * [android.os.Build.VERSION_CODES.KITKAT] or later, and will return
-         * `null` when called on earlier platform versions.
+         * given [Uri].
          *
          * @param singleUri the [Intent.getData] from a successful
          * [Intent.ACTION_OPEN_DOCUMENT] or
          * [Intent.ACTION_CREATE_DOCUMENT] request.
          * @return the [UniFile] representing the given [Uri].
          */
-        fun fromSingleUri(context: Context, singleUri: Uri): UniFile? {
-            val version = Build.VERSION.SDK_INT
-            return if (version >= 19) {
-                SingleDocumentFile(null, context, singleUri)
-            } else {
-                null
-            }
-        }
+        fun fromSingleUri(context: Context, singleUri: Uri): UniFile = SingleDocumentFile(null, context, singleUri)
 
         /**
          * Create a [UniFile] representing the document tree rooted at
-         * the given [Uri]. This is only useful on devices running
-         * [Build.VERSION_CODES.LOLLIPOP] or later, and will return
-         * `null` when called on earlier platform versions.
+         * the given [Uri].
          *
          * @param treeUri the [Intent.getData] from a successful
          * [Intent.ACTION_OPEN_DOCUMENT_TREE] request.
          * @return the [UniFile] representing the given [Uri].
          */
-        fun fromTreeUri(context: Context, treeUri: Uri): UniFile? {
-            val version = Build.VERSION.SDK_INT
-            return if (version >= 21) {
-                TreeDocumentFile(
-                    null,
-                    context,
-                    DocumentsContractApi21.prepareTreeUri(treeUri),
-                )
-            } else {
-                null
-            }
-        }
+        fun fromTreeUri(context: Context, treeUri: Uri): UniFile = TreeDocumentFile(
+            null,
+            context,
+            DocumentsContractUtils.prepareTreeUri(treeUri),
+        )
 
         /**
          * Create a [UniFile] representing the media file rooted at
@@ -330,20 +306,12 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
          * Create a [UniFile] representing the given [Uri].
          */
         fun fromUri(context: Context, uri: Uri): UniFile? {
-            // Custom handler
-            if (sUriHandlerArray != null) {
-                var i = 0
-                val size = sUriHandlerArray!!.size
-                while (i < size) {
-                    val file = sUriHandlerArray!![i].fromUri(context, uri)
-                    if (file != null) {
-                        return file
-                    }
-                    i++
-                }
+            for (handler in uriHandlers) {
+                handler.fromUri(context, uri)?.let { return it }
             }
+
             return if (isFileUri(uri)) {
-                fromFile(File(uri.path!!))
+                uri.path?.let { fromFile(File(it)) }
             } else if (isDocumentUri(context, uri)) {
                 if (isTreeUri(uri)) {
                     fromTreeUri(context, uri)
@@ -360,27 +328,20 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
         /**
          * Test if given Uri is FileUri
          */
-        fun isFileUri(uri: Uri): Boolean = ContentResolver.SCHEME_FILE == uri.scheme
+        fun isFileUri(uri: Uri): Boolean = uri.scheme == ContentResolver.SCHEME_FILE
 
         /**
          * Test if given Uri is backed by a
          * [android.provider.DocumentsProvider].
          */
-        fun isDocumentUri(context: Context, uri: Uri): Boolean {
-            val version = Build.VERSION.SDK_INT
-            return if (version >= 19) {
-                DocumentsContractApi19.isDocumentUri(context, uri)
-            } else {
-                false
-            }
-        }
+        fun isDocumentUri(context: Context, uri: Uri): Boolean = DocumentsContractUtils.isDocumentUri(context, uri)
 
         /**
          * Test if given Uri is TreeUri
          */
         fun isTreeUri(uri: Uri): Boolean {
             val paths = uri.pathSegments
-            return ContentResolver.SCHEME_CONTENT == uri.scheme && paths.size >= 2 && "tree" == paths[0]
+            return uri.scheme == ContentResolver.SCHEME_CONTENT && paths.size >= 2 && paths[0] == "tree"
         }
     }
 }

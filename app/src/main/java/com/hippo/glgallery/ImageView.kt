@@ -32,8 +32,8 @@ internal class ImageView : GLView(), ImageTexture.Callback {
     private val dstActual = RectF()
     private val validRect = Rect()
     private val alphaAnimation = AlphaAnimation(0f, 1f).apply {
-        setDuration(300L)
-        setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR)
+        duration = 300L
+        interpolator = AnimationUtils.fastSlowInterpolator
     }
     private var imageTexture: ImageTexture? = null
     private var textureWidth = 0
@@ -109,14 +109,14 @@ internal class ImageView : GLView(), ImageTexture.Callback {
 
     fun setImageTexture(texture: ImageTexture?) {
         imageTexture?.let {
-            it.setCallback(null)
+            it.textureCallback = null
             it.stop()
         }
         val oldWidth = textureWidth
         val oldHeight = textureHeight
         imageTexture = texture
         if (texture != null) {
-            texture.setCallback(this)
+            texture.textureCallback = this
             textureWidth = Math.max(texture.getWidth(), 1)
             textureHeight = Math.max(texture.getHeight(), 1)
             getValidRect(validRect)
@@ -342,7 +342,7 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         scale = newScale
         val left = focusX - (focusX - dst.left) * factor
         val top = focusY - (focusY - dst.top) * factor
-        val texture = imageTexture!!
+        val texture = imageTexture ?: return
         dst.set(left, top, left + texture.getWidth() * newScale, top + texture.getHeight() * newScale)
         adjustPosition()
         positionInRootDirty = true

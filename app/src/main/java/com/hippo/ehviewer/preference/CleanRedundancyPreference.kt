@@ -45,7 +45,7 @@ class CleanRedundancyPreference(
         return true
     }
 
-    private fun doRealWork(): Int = Settings.downloadLocation?.listFiles()?.sumOf { clearFile(it).compareTo(false) } ?: 0
+    private fun doRealWork(): Int = Settings.downloadLocation?.listFiles()?.count(::clearFile) ?: 0
 
     override val jobTitle = JOB_TITLE_CLEAR_REDUNDANCY
 
@@ -53,7 +53,7 @@ class CleanRedundancyPreference(
         if (singletonJob?.isActive == true) {
             singletonJob?.invokeOnCompletion {
                 launchUI {
-                    mDialog.dismiss()
+                    jobDialog.dismiss()
                 }
             }
         } else {
@@ -61,7 +61,7 @@ class CleanRedundancyPreference(
                 val cnt = doRealWork()
                 withUIContext {
                     showTip(FINAL_CLEAR_REDUNDANCY_MSG(cnt))
-                    mDialog.dismiss()
+                    jobDialog.dismiss()
                 }
             }
         }

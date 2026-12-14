@@ -31,7 +31,7 @@ interface DownloadDirnameDao : BasicDao<DownloadDirname> {
     fun update(downloadDirname: DownloadDirname)
 
     @Insert
-    override fun insert(t: DownloadDirname): Long
+    override fun insert(entity: DownloadDirname): Long
 
     @Query("DELETE FROM DOWNLOAD_DIRNAME WHERE GID = :gid")
     fun deleteByKey(gid: Long)

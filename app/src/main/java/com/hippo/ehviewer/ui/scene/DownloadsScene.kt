@@ -80,7 +80,6 @@ import com.hippo.widget.LoadImageView
 import com.hippo.widget.recyclerview.AutoStaggeredGridLayoutManager
 import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.LongList
 import java.util.LinkedList
@@ -258,11 +257,11 @@ class DownloadsScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_download, container, false)
-        val content = ViewUtils.`$$`(view, R.id.content)
-        mRecyclerView = ViewUtils.`$$`(content, R.id.recycler_view) as EasyRecyclerView
-        mFastScroller = ViewUtils.`$$`(content, R.id.fast_scroller) as FastScroller
-        mFabLayout = ViewUtils.`$$`(view, R.id.fab_layout) as FabLayout
-        mTip = ViewUtils.`$$`(view, R.id.tip) as TextView
+        val content = ViewUtils.requireViewById(view, R.id.content)
+        mRecyclerView = ViewUtils.requireViewById(content, R.id.recycler_view) as EasyRecyclerView
+        mFastScroller = ViewUtils.requireViewById(content, R.id.fast_scroller) as FastScroller
+        mFabLayout = ViewUtils.requireViewById(view, R.id.fab_layout) as FabLayout
+        mTip = ViewUtils.requireViewById(view, R.id.tip) as TextView
         mViewTransition = ViewTransition(content, mTip)
         val context = context
         val resources = context!!.resources
@@ -514,7 +513,7 @@ class DownloadsScene :
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(requireContext(), 1f),
+            LayoutUtils.dpToPx(requireContext(), 1f),
         )
         decoration.setShowLastDivider(true)
         mLabelAdapter!!.setHasStableIds(true)
@@ -687,7 +686,7 @@ class DownloadsScene :
     }
 
     override fun onRenameLabel(from: String, to: String) {
-        if (!ObjectUtils.equal(mLabel, from)) {
+        if (mLabel != from) {
             return
         }
         mLabel = to
@@ -797,8 +796,8 @@ class DownloadsScene :
         itemView: View,
     ) : RecyclerView.ViewHolder(itemView),
         View.OnTouchListener {
-        val label: TextView = ViewUtils.`$$`(itemView, R.id.tv_key) as TextView
-        val option: ImageView = ViewUtils.`$$`(itemView, R.id.iv_option) as ImageView
+        val label: TextView = ViewUtils.requireViewById(itemView, R.id.tv_key) as TextView
+        val option: ImageView = ViewUtils.requireViewById(itemView, R.id.iv_option) as ImageView
 
         init {
             option.setOnTouchListener(this)
@@ -822,7 +821,7 @@ class DownloadsScene :
                 } else {
                     mLabels[index]
                 }
-                if (!ObjectUtils.equal(label1, mLabel)) {
+                if (label1 != mLabel) {
                     mLabel = label1
                     updateForLabel()
                     updateView()
@@ -1017,8 +1016,11 @@ class DownloadsScene :
                     GalleryDetailScene.ACTION_GALLERY_INFO,
                 )
                 args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, list[index])
-                val announcer = Announcer(GalleryDetailScene::class.java).setArgs(args)
-                announcer.setTranHelper(EnterGalleryDetailTransaction(thumb))
+                val announcer = Announcer(
+                    GalleryDetailScene::class.java,
+                    args,
+                    EnterGalleryDetailTransaction(thumb),
+                )
                 startScene(announcer)
             } else if (start === v) {
                 val intent = Intent(activity, DownloadService::class.java)

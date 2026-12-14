@@ -24,35 +24,36 @@ import coil3.request.Disposable
 import coil3.request.ImageRequest
 import com.hippo.widget.ObservedTextView
 
-class UnikeryDrawable(private val mTextView: ObservedTextView) :
+class UnikeryDrawable(private val textView: ObservedTextView) :
     WrapDrawable(),
     ObservedTextView.OnWindowAttachListener {
-    private var mUrl: String? = null
+    private var imageUrl: String? = null
     private var task: Disposable? = null
 
     init {
-        mTextView.setOnWindowAttachListener(this)
+        textView.setOnWindowAttachListener(this)
     }
 
     override fun onAttachedToWindow() {
-        load(mUrl)
+        load(imageUrl)
     }
 
     override fun onDetachedFromWindow() {
-        if (task != null && !task!!.isDisposed) task!!.dispose()
+        task?.takeUnless { it.isDisposed }?.dispose()
+        task = null
         clearDrawable()
     }
 
     fun load(url: String?) {
         if (url != null) {
-            mUrl = url
+            imageUrl = url
             val request =
-                ImageRequest.Builder(mTextView.context).data(url)
+                ImageRequest.Builder(textView.context).data(url)
                     .memoryCacheKey(url)
                     .diskCacheKey(url)
                     .target(onSuccess = ::onGetValue)
                     .build()
-            task = mTextView.context.imageLoader.enqueue(request)
+            task = textView.context.imageLoader.enqueue(request)
         }
     }
 
@@ -67,7 +68,7 @@ class UnikeryDrawable(private val mTextView: ObservedTextView) :
             val oldDrawable = drawable
             oldDrawable?.callback = null
             super.drawable = newDrawable
-            newDrawable?.callback = mTextView
+            newDrawable?.callback = textView
             updateBounds()
             if (newDrawable != null) {
                 invalidateSelf()
@@ -75,13 +76,13 @@ class UnikeryDrawable(private val mTextView: ObservedTextView) :
         }
 
     override fun invalidateSelf() {
-        val cs = mTextView.getText()
-        mTextView.text = cs
+        val cs = textView.text
+        textView.text = cs
     }
 
     private fun onGetValue(image: Image) {
         clearDrawable()
-        drawable = image.asDrawable(mTextView.resources)
+        drawable = image.asDrawable(textView.resources)
         (drawable as? Animatable)?.start()
     }
 }

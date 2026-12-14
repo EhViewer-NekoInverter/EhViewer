@@ -129,8 +129,8 @@ class ProgressScene :
         savedInstanceState: Bundle?,
     ): View? {
         val view = inflater.inflate(R.layout.scene_progress, container, false)
-        val progress = ViewUtils.`$$`(view, R.id.progress)
-        mTip = ViewUtils.`$$`(view, R.id.tip) as TextView
+        val progress = ViewUtils.requireViewById(view, R.id.progress)
+        mTip = ViewUtils.requireViewById(view, R.id.tip) as TextView
         val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.big_sad_pandroid)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
         mTip!!.setCompoundDrawables(null, drawable, null, null)
@@ -169,7 +169,7 @@ class ProgressScene :
         arg.putLong(GalleryDetailScene.KEY_GID, mGid)
         arg.putString(GalleryDetailScene.KEY_TOKEN, result)
         arg.putInt(GalleryDetailScene.KEY_PAGE, mPage)
-        startScene(Announcer(GalleryDetailScene::class.java).setArgs(arg))
+        startScene(Announcer(GalleryDetailScene::class.java, arg))
         finish()
     }
 

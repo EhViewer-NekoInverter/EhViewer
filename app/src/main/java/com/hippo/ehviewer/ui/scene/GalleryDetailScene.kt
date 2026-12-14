@@ -477,8 +477,8 @@ class GalleryDetailScene :
             DownloadInfo.STATE_INVALID
         }
         val view = inflater.inflate(R.layout.scene_gallery_detail, container, false)
-        val main = ViewUtils.`$$`(view, R.id.main) as ViewGroup
-        val mainView = ViewUtils.`$$`(main, R.id.scroll_view) as ScrollView
+        val main = ViewUtils.requireViewById(view, R.id.main) as ViewGroup
+        val mainView = ViewUtils.requireViewById(main, R.id.scroll_view) as ScrollView
         mainView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             if (mActionGroup != null && mHeader != null) {
                 setLightStatusBar(
@@ -489,24 +489,24 @@ class GalleryDetailScene :
                 )
             }
         }
-        val progressView = ViewUtils.`$$`(main, R.id.progress_view)
-        mTip = ViewUtils.`$$`(main, R.id.tip) as TextView
+        val progressView = ViewUtils.requireViewById(main, R.id.progress_view)
+        mTip = ViewUtils.requireViewById(main, R.id.tip) as TextView
         mViewTransition = ViewTransition(mainView, progressView, mTip)
         val drawable = AppCompatResources.getDrawable(requireContext(), R.drawable.big_sad_pandroid)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
         mTip!!.setCompoundDrawables(null, drawable, null, null)
         mTip!!.setOnClickListener(this)
-        mHeader = ViewUtils.`$$`(mainView, R.id.header) as FrameLayout
-        mColorBg = ViewUtils.`$$`(mHeader, R.id.color_bg)
-        mThumb = ViewUtils.`$$`(mHeader, R.id.thumb) as LoadImageView
-        mTitle = ViewUtils.`$$`(mHeader, R.id.title) as TextView
-        mUploader = ViewUtils.`$$`(mHeader, R.id.uploader) as TextView
-        mCategory = ViewUtils.`$$`(mHeader, R.id.category) as TextView
-        mBackAction = ViewUtils.`$$`(mHeader, R.id.back_action) as ImageView
-        mOtherActions = ViewUtils.`$$`(mHeader, R.id.other_actions) as ImageView
-        mActionGroup = ViewUtils.`$$`(mHeader, R.id.action_card) as ViewGroup
-        mDownload = ViewUtils.`$$`(mActionGroup, R.id.download) as TextView
-        mRead = ViewUtils.`$$`(mActionGroup, R.id.read) as TextView
+        mHeader = ViewUtils.requireViewById(mainView, R.id.header) as FrameLayout
+        mColorBg = ViewUtils.requireViewById(mHeader, R.id.color_bg)
+        mThumb = ViewUtils.requireViewById(mHeader, R.id.thumb) as LoadImageView
+        mTitle = ViewUtils.requireViewById(mHeader, R.id.title) as TextView
+        mUploader = ViewUtils.requireViewById(mHeader, R.id.uploader) as TextView
+        mCategory = ViewUtils.requireViewById(mHeader, R.id.category) as TextView
+        mBackAction = ViewUtils.requireViewById(mHeader, R.id.back_action) as ImageView
+        mOtherActions = ViewUtils.requireViewById(mHeader, R.id.other_actions) as ImageView
+        mActionGroup = ViewUtils.requireViewById(mHeader, R.id.action_card) as ViewGroup
+        mDownload = ViewUtils.requireViewById(mActionGroup, R.id.download) as TextView
+        mRead = ViewUtils.requireViewById(mActionGroup, R.id.read) as TextView
         mUploader!!.setOnClickListener(this)
         mCategory!!.setOnClickListener(this)
         mBackAction!!.setOnClickListener(this)
@@ -517,25 +517,25 @@ class GalleryDetailScene :
         mUploader!!.setOnLongClickListener(this)
         mBelowHeader = mainView.findViewById(R.id.below_header)
         val belowHeader = mBelowHeader
-        mInfo = ViewUtils.`$$`(belowHeader, R.id.info)
-        mLanguage = ViewUtils.`$$`(mInfo, R.id.language) as TextView
-        mPages = ViewUtils.`$$`(mInfo, R.id.pages) as TextView
-        mSize = ViewUtils.`$$`(mInfo, R.id.size) as TextView
-        mPosted = ViewUtils.`$$`(mInfo, R.id.posted) as TextView
-        mFavoredTimes = ViewUtils.`$$`(mInfo, R.id.favoredTimes) as TextView
+        mInfo = ViewUtils.requireViewById(belowHeader, R.id.info)
+        mLanguage = ViewUtils.requireViewById(mInfo, R.id.language) as TextView
+        mPages = ViewUtils.requireViewById(mInfo, R.id.pages) as TextView
+        mSize = ViewUtils.requireViewById(mInfo, R.id.size) as TextView
+        mPosted = ViewUtils.requireViewById(mInfo, R.id.posted) as TextView
+        mFavoredTimes = ViewUtils.requireViewById(mInfo, R.id.favoredTimes) as TextView
         mInfo!!.setOnClickListener(this)
-        mActions = ViewUtils.`$$`(belowHeader, R.id.actions)
-        mNewerVersion = ViewUtils.`$$`(mActions, R.id.newerVersion) as TextView
-        mRatingText = ViewUtils.`$$`(mActions, R.id.rating_text) as TextView
-        mRating = ViewUtils.`$$`(mActions, R.id.rating) as RatingBar
-        mHeartGroup = ViewUtils.`$$`(mActions, R.id.heart_group)
-        mHeart = ViewUtils.`$$`(mHeartGroup, R.id.heart) as TextView
-        mHeartOutline = ViewUtils.`$$`(mHeartGroup, R.id.heart_outline) as TextView
-        mTorrent = ViewUtils.`$$`(mActions, R.id.torrent) as TextView
-        mArchive = ViewUtils.`$$`(mActions, R.id.archive) as TextView
-        mShare = ViewUtils.`$$`(mActions, R.id.share) as TextView
-        mRate = ViewUtils.`$$`(mActions, R.id.rate)
-        mSimilar = ViewUtils.`$$`(mActions, R.id.similar) as TextView
+        mActions = ViewUtils.requireViewById(belowHeader, R.id.actions)
+        mNewerVersion = ViewUtils.requireViewById(mActions, R.id.newerVersion) as TextView
+        mRatingText = ViewUtils.requireViewById(mActions, R.id.rating_text) as TextView
+        mRating = ViewUtils.requireViewById(mActions, R.id.rating) as RatingBar
+        mHeartGroup = ViewUtils.requireViewById(mActions, R.id.heart_group)
+        mHeart = ViewUtils.requireViewById(mHeartGroup, R.id.heart) as TextView
+        mHeartOutline = ViewUtils.requireViewById(mHeartGroup, R.id.heart_outline) as TextView
+        mTorrent = ViewUtils.requireViewById(mActions, R.id.torrent) as TextView
+        mArchive = ViewUtils.requireViewById(mActions, R.id.archive) as TextView
+        mShare = ViewUtils.requireViewById(mActions, R.id.share) as TextView
+        mRate = ViewUtils.requireViewById(mActions, R.id.rate)
+        mSimilar = ViewUtils.requireViewById(mActions, R.id.similar) as TextView
         mNewerVersion!!.setOnClickListener(this)
         mHeartGroup!!.setOnClickListener(this)
         mHeartGroup!!.setOnLongClickListener(this)
@@ -545,20 +545,20 @@ class GalleryDetailScene :
         mRate!!.setOnClickListener(this)
         mSimilar!!.setOnClickListener(this)
         ensureActionDrawable()
-        mTags = ViewUtils.`$$`(belowHeader, R.id.tags) as LinearLayout
-        mNoTags = ViewUtils.`$$`(mTags, R.id.no_tags) as TextView
-        mComments = ViewUtils.`$$`(belowHeader, R.id.comments) as LinearLayout
+        mTags = ViewUtils.requireViewById(belowHeader, R.id.tags) as LinearLayout
+        mNoTags = ViewUtils.requireViewById(mTags, R.id.no_tags) as TextView
+        mComments = ViewUtils.requireViewById(belowHeader, R.id.comments) as LinearLayout
         if (Settings.showComments) {
-            mCommentsText = ViewUtils.`$$`(mComments, R.id.comments_text) as TextView
+            mCommentsText = ViewUtils.requireViewById(mComments, R.id.comments_text) as TextView
             mComments!!.setOnClickListener(this)
         } else {
             mComments!!.visibility = View.GONE
         }
-        mPreviews = ViewUtils.`$$`(belowHeader, R.id.previews)
-        mGridLayout = ViewUtils.`$$`(mPreviews, R.id.grid_layout) as SimpleGridAutoSpanLayout
-        mPreviewText = ViewUtils.`$$`(mPreviews, R.id.preview_text) as TextView
+        mPreviews = ViewUtils.requireViewById(belowHeader, R.id.previews)
+        mGridLayout = ViewUtils.requireViewById(mPreviews, R.id.grid_layout) as SimpleGridAutoSpanLayout
+        mPreviewText = ViewUtils.requireViewById(mPreviews, R.id.preview_text) as TextView
         mPreviews!!.setOnClickListener(this)
-        mProgress = ViewUtils.`$$`(mainView, R.id.progress)
+        mProgress = ViewUtils.requireViewById(mainView, R.id.progress)
         mViewTransition2 = ViewTransition(mBelowHeader, mProgress)
         if (prepareData()) {
             if (mGalleryDetail != null) {
@@ -745,7 +745,7 @@ class GalleryDetailScene :
             theme.resolveBoolean(androidx.appcompat.R.attr.isLightTheme, false)
         ) {
             if (!createCircularReveal()) {
-                SimpleHandler.getInstance().post(this::createCircularReveal)
+                SimpleHandler.instance.post(this::createCircularReveal)
             }
         }
     }
@@ -947,17 +947,17 @@ class GalleryDetailScene :
         mGridLayout!!.removeAllViews()
         val previewSet = gd.previewSet
         val previewNum = Settings.previewNum
-        if (gd.previewPages <= 0 || previewSet == null || previewSet.size() == 0) {
+        if (gd.previewPages <= 0 || previewSet == null || previewSet.size == 0) {
             mPreviewText!!.setText(R.string.no_previews)
             return
-        } else if (gd.previewPages == 1 && previewSet.size() <= previewNum) {
+        } else if (gd.previewPages == 1 && previewSet.size <= previewNum) {
             mPreviewText!!.setText(R.string.no_more_previews)
         } else {
             mPreviewText!!.setText(R.string.more_previews)
         }
         mGridLayout!!.setColumnSize(Settings.previewSize)
         mGridLayout!!.setStrategy(SimpleGridAutoSpanLayout.STRATEGY_SUITABLE_SIZE)
-        val size = previewNum.coerceAtMost(previewSet.size())
+        val size = previewNum.coerceAtMost(previewSet.size)
         for (i in 0 until size) {
             val view = inflater.inflate(R.layout.item_gallery_preview, mGridLayout, false)
             val image = view.findViewById<LoadImageView>(R.id.image)
@@ -965,7 +965,7 @@ class GalleryDetailScene :
             image.setTag(R.id.index, i)
             image.setOnClickListener(this)
             val text = view.findViewById<TextView>(R.id.text)
-            text.text = (previewSet.getPosition(i) + 1).toString()
+            text.text = (previewSet.positionAt(i) + 1).toString()
             previewSet.load(image, gd.gid, i)
         }
     }
@@ -1102,14 +1102,14 @@ class GalleryDetailScene :
                         args.putString(KEY_ACTION, ACTION_GID_TOKEN)
                         args.putLong(KEY_GID, newerVersion.gid)
                         args.putString(KEY_TOKEN, newerVersion.token)
-                        startScene(Announcer(GalleryDetailScene::class.java).setArgs(args))
+                        startScene(Announcer(GalleryDetailScene::class.java, args))
                     }
                     .show()
             }
             mInfo -> {
                 val args = Bundle()
                 args.putParcelable(GalleryInfoScene.KEY_GALLERY_DETAIL, galleryDetail)
-                startScene(Announcer(GalleryInfoScene::class.java).setArgs(args))
+                startScene(Announcer(GalleryInfoScene::class.java, args))
             }
             mHeartGroup -> {
                 // DB Actions
@@ -1208,15 +1208,18 @@ class GalleryDetailScene :
                 args.putParcelable(GalleryCommentsScene.KEY_COMMENT_LIST, galleryDetail.comments)
                 args.putParcelable(GalleryCommentsScene.KEY_GALLERY_DETAIL, galleryDetail)
                 startScene(
-                    Announcer(GalleryCommentsScene::class.java)
-                        .setArgs(args)
-                        .setRequestCode(this, REQUEST_CODE_COMMENT_GALLERY),
+                    Announcer(
+                        GalleryCommentsScene::class.java,
+                        args,
+                        requestFrom = this,
+                        requestCode = REQUEST_CODE_COMMENT_GALLERY,
+                    ),
                 )
             }
             mPreviews -> {
                 val previewNum = Settings.previewNum
                 var scrollTo = 0
-                if (previewNum < (galleryDetail.previewSet?.size() ?: 0)) {
+                if (previewNum < (galleryDetail.previewSet?.size ?: 0)) {
                     scrollTo = previewNum
                 } else if (galleryDetail.previewPages > 1) {
                     scrollTo = -1
@@ -1224,7 +1227,7 @@ class GalleryDetailScene :
                 val args = Bundle()
                 args.putParcelable(GalleryPreviewsScene.KEY_GALLERY_INFO, galleryDetail)
                 args.putInt(GalleryPreviewsScene.KEY_SCROLL_TO, scrollTo)
-                startScene(Announcer(GalleryPreviewsScene::class.java).setArgs(args))
+                startScene(Announcer(GalleryPreviewsScene::class.java, args))
             }
             else -> {
                 var o = v.getTag(R.id.tag)
@@ -1864,9 +1867,9 @@ class GalleryDetailScene :
         private var mDialog: Dialog? = null
         fun setDialog(dialog: Dialog?, url: String?) {
             mDialog = dialog
-            mProgressView = ViewUtils.`$$`(dialog, R.id.progress) as CircularProgressIndicator
-            mErrorText = ViewUtils.`$$`(dialog, R.id.text) as TextView
-            mListView = ViewUtils.`$$`(dialog, R.id.list_view) as ListView
+            mProgressView = ViewUtils.requireViewById(dialog, R.id.progress) as CircularProgressIndicator
+            mErrorText = ViewUtils.requireViewById(dialog, R.id.text) as TextView
+            mListView = ViewUtils.requireViewById(dialog, R.id.list_view) as ListView
             mListView!!.onItemClickListener = this
             val context = context
             if (context != null) {
@@ -1994,9 +1997,9 @@ class GalleryDetailScene :
         private var mDialog: Dialog? = null
         fun setDialog(dialog: Dialog?, url: String?) {
             mDialog = dialog
-            mProgressView = ViewUtils.`$$`(dialog, R.id.progress) as CircularProgressIndicator
-            mErrorText = ViewUtils.`$$`(dialog, R.id.text) as TextView
-            mListView = ViewUtils.`$$`(dialog, R.id.list_view) as ListView
+            mProgressView = ViewUtils.requireViewById(dialog, R.id.progress) as CircularProgressIndicator
+            mErrorText = ViewUtils.requireViewById(dialog, R.id.text) as TextView
+            mListView = ViewUtils.requireViewById(dialog, R.id.list_view) as ListView
             mListView!!.onItemClickListener = this
             val context = context
             if (context != null) {
@@ -2103,8 +2106,8 @@ class GalleryDetailScene :
         private var mRatingBar: GalleryRatingBar? = null
         private var mRatingText: TextView? = null
         fun setDialog(dialog: Dialog?, rating: Float) {
-            mRatingText = ViewUtils.`$$`(dialog, R.id.rating_text) as TextView
-            mRatingBar = ViewUtils.`$$`(dialog, R.id.rating_view) as GalleryRatingBar
+            mRatingText = ViewUtils.requireViewById(dialog, R.id.rating_text) as TextView
+            mRatingBar = ViewUtils.requireViewById(dialog, R.id.rating_view) as GalleryRatingBar
             mRatingText!!.setText(getRatingText(rating))
             mRatingBar!!.rating = rating
             mRatingBar!!.setOnUserRateListener(this)

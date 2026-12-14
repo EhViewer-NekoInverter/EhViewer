@@ -19,7 +19,6 @@ package com.hippo.glview.glrenderer
 import android.graphics.RectF
 
 internal object TextureCoordinates {
-    @JvmStatic
     fun convertCoordinate(source: RectF, target: RectF, texture: BasicTexture) {
         val width = texture.getWidth()
         val height = texture.getHeight()

@@ -23,7 +23,7 @@ package com.hippo.unifile
  *
  * @see UniFile.listFiles
  */
-interface FilenameFilter {
+fun interface FilenameFilter {
     /**
      * Indicates if a specific filename matches this filter.
      *
@@ -33,5 +33,5 @@ interface FilenameFilter {
      * and can be included in the list, `false`
      * otherwise.
      */
-    fun accept(dir: UniFile?, filename: String?): Boolean
+    fun accept(dir: UniFile, filename: String?): Boolean
 }

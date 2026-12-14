@@ -16,7 +16,6 @@
 package com.hippo.ehviewer.client.data
 
 import android.os.Parcelable
-import java.util.regex.Pattern
 
 interface GalleryInfo :
     AbstractGalleryInfo,
@@ -28,22 +27,17 @@ interface GalleryInfo :
 
     private fun generateSLangFromTags(simpleTags: Array<String>): String? {
         for (tag in simpleTags) {
-            for (i in S_LANGS.indices) {
-                if (S_LANG_TAGS[i] == tag) {
-                    return S_LANGS[i]
-                }
+            val index = LANGUAGE_TAGS.indexOf(tag)
+            if (index >= 0) {
+                return S_LANGS[index]
             }
         }
         return null
     }
 
     private fun generateSLangFromTitle(title: String): String? {
-        for (i in S_LANGS.indices) {
-            if (S_LANG_PATTERNS[i].matcher(title).find()) {
-                return S_LANGS[i]
-            }
-        }
-        return null
+        val index = LANGUAGE_PATTERNS.indexOfFirst { it.containsMatchIn(title) }
+        return S_LANGS.getOrNull(index)
     }
 
     companion object {
@@ -81,39 +75,66 @@ interface GalleryInfo :
             S_LANG_HU,
             S_LANG_NL,
         )
-        val S_LANG_PATTERNS = arrayOf(
-            Pattern.compile(
-                "[(\\[]eng(?:lish)?[)\\]]|英訳",
-                Pattern.CASE_INSENSITIVE,
+        private val LANGUAGE_PATTERNS = listOf(
+            Regex(
+                """[(\[]eng(?:lish)?[)\]]|英訳""",
+                RegexOption.IGNORE_CASE,
             ),
             // [(（\[]ch(?:inese)?[)）\]]|[汉漢]化|中[国國][语語]|中文|中国翻訳
-            Pattern.compile(
-                "[(\uFF08\\[]ch(?:inese)?[)\uFF09\\]]|[汉漢]化|中[国國][语語]|中文|中国翻訳",
-                Pattern.CASE_INSENSITIVE,
+            Regex(
+                """[(（\[]ch(?:inese)?[)）\]]|[汉漢]化|中[国國][语語]|中文|中国翻訳""",
+                RegexOption.IGNORE_CASE,
             ),
-            Pattern.compile(
-                "[(\\[]spanish[)\\]]|[(\\[]Español[)\\]]|スペイン翻訳",
-                Pattern.CASE_INSENSITIVE,
+            Regex(
+                """[(\[]spanish[)\]]|[(\[]Español[)\]]|スペイン翻訳""",
+                RegexOption.IGNORE_CASE,
             ),
-            Pattern.compile("[(\\[]korean?[)\\]]|韓国翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("[(\\[]rus(?:sian)?[)\\]]|ロシア翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("[(\\[]fr(?:ench)?[)\\]]|フランス翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("[(\\[]portuguese|ポルトガル翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile(
-                "[(\\[]thai(?: ภาษาไทย)?[)\\]]|แปลไทย|タイ翻訳",
-                Pattern.CASE_INSENSITIVE,
+            Regex(
+                """[(\[]korean?[)\]]|韓国翻訳""",
+                RegexOption.IGNORE_CASE,
             ),
-            Pattern.compile("[(\\[]german[)\\]]|ドイツ翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("[(\\[]italiano?[)\\]]|イタリア翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile(
-                "[(\\[]vietnamese(?: Tiếng Việt)?[)\\]]|ベトナム翻訳",
-                Pattern.CASE_INSENSITIVE,
+            Regex(
+                """[(\[]rus(?:sian)?[)\]]|ロシア翻訳""",
+                RegexOption.IGNORE_CASE,
             ),
-            Pattern.compile("[(\\[]polish[)\\]]|ポーランド翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("[(\\[]hun(?:garian)?[)\\]]|ハンガリー翻訳", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("[(\\[]dutch[)\\]]|オランダ翻訳", Pattern.CASE_INSENSITIVE),
+            Regex(
+                """[(\[]fr(?:ench)?[)\]]|フランス翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]portuguese|ポルトガル翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]thai(?: ภาษาไทย)?[)\]]|แปลไทย|タイ翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]german[)\]]|ドイツ翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]italiano?[)\]]|イタリア翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]vietnamese(?: Tiếng Việt)?[)\]]|ベトナム翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]polish[)\]]|ポーランド翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]hun(?:garian)?[)\]]|ハンガリー翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """[(\[]dutch[)\]]|オランダ翻訳""",
+                RegexOption.IGNORE_CASE,
+            ),
         )
-        val S_LANG_TAGS = arrayOf(
+        private val LANGUAGE_TAGS = listOf(
             "language:english",
             "language:chinese",
             "language:spanish",

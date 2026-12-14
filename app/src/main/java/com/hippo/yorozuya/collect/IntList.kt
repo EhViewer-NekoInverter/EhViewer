@@ -20,7 +20,7 @@ import kotlinx.parcelize.Parcelize
 
 @Suppress("JavaDefaultMethodsNotOverriddenByDelegation")
 @Parcelize
-class IntList @JvmOverloads constructor(
+class IntList(
     private val delegate: MutableList<Int> = mutableListOf(),
 ) : Parcelable, MutableList<Int> by delegate {
     override val size: Int
@@ -34,5 +34,6 @@ class IntList @JvmOverloads constructor(
 
     override fun removeAt(index: Int): Int = delegate.removeAt(index)
 
-    fun getInternalArray(): IntArray = delegate.toIntArray()
+    val internalArray: IntArray
+        get() = delegate.toIntArray()
 }

@@ -32,7 +32,7 @@ interface FilterDao : BasicDao<Filter> {
     fun update(filter: Filter)
 
     @Insert
-    override fun insert(t: Filter): Long
+    override fun insert(entity: Filter): Long
 
     @Delete
     fun delete(filter: Filter)

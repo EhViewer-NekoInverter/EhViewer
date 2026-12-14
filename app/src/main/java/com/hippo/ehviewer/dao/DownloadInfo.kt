@@ -55,17 +55,7 @@ class DownloadInfo() : BaseGalleryInfo() {
     var total = 0
 
     constructor(galleryInfo: GalleryInfo) : this() {
-        gid = galleryInfo.gid
-        token = galleryInfo.token
-        title = galleryInfo.title
-        titleJpn = galleryInfo.titleJpn
-        thumb = galleryInfo.thumb
-        this.category = galleryInfo.category
-        posted = galleryInfo.posted
-        uploader = galleryInfo.uploader
-        rating = galleryInfo.rating
-        simpleTags = galleryInfo.simpleTags
-        simpleLanguage = galleryInfo.simpleLanguage
+        copyFrom(galleryInfo)
     }
 
     companion object {

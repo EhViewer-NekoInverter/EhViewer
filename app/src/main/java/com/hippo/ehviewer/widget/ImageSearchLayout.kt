@@ -47,10 +47,10 @@ class ImageSearchLayout @JvmOverloads constructor(
     defStyleAttr,
 ),
     View.OnClickListener {
-    private var mPreview: ImageView? = null
-    private var mSelectImage: View? = null
-    private var mHelper: Helper? = null
-    private var mImageUri: Uri? = null
+    private var preview: ImageView? = null
+    private var selectImage: View? = null
+    private var helper: Helper? = null
+    private var imageUri: Uri? = null
 
     init {
         orientation = VERTICAL
@@ -59,19 +59,19 @@ class ImageSearchLayout @JvmOverloads constructor(
         setClipChildren(false)
         clipToPadding = false
         LayoutInflater.from(context).inflate(R.layout.widget_image_search, this)
-        mPreview = ViewUtils.`$$`(this, R.id.preview) as ImageView
-        mSelectImage = ViewUtils.`$$`(this, R.id.select_image)
-        mSelectImage!!.setOnClickListener(this)
+        preview = ViewUtils.requireViewById(this, R.id.preview) as ImageView
+        selectImage = ViewUtils.requireViewById(this, R.id.select_image)
+        selectImage!!.setOnClickListener(this)
     }
 
     fun setHelper(helper: Helper?) {
-        mHelper = helper
+        this.helper = helper
     }
 
     override fun onClick(v: View) {
-        if (v === mSelectImage) {
-            if (null != mHelper) {
-                mHelper!!.onSelectImage()
+        if (v === selectImage) {
+            if (null != helper) {
+                helper!!.onSelectImage()
             }
         }
     }
@@ -83,9 +83,9 @@ class ImageSearchLayout @JvmOverloads constructor(
         val context = context
         UniFile.fromUri(context, imageUri)?.openInputStream().use {
             val bitmap = BitmapFactory.decodeStream(it) ?: return
-            mImageUri = imageUri
-            mPreview!!.setImageBitmap(bitmap)
-            mPreview!!.setVisibility(VISIBLE)
+            this.imageUri = imageUri
+            preview!!.setImageBitmap(bitmap)
+            preview!!.setVisibility(VISIBLE)
         }
     }
 
@@ -95,17 +95,17 @@ class ImageSearchLayout @JvmOverloads constructor(
         }
         FileInputStream(imagePath).use {
             val bitmap = BitmapFactory.decodeStream(it) ?: return
-            mImageUri = imagePath.toUri()
-            mPreview!!.setImageBitmap(bitmap)
-            mPreview!!.setVisibility(VISIBLE)
+            imageUri = imagePath.toUri()
+            preview!!.setImageBitmap(bitmap)
+            preview!!.setVisibility(VISIBLE)
         }
     }
 
     fun formatListUrlBuilder(builder: ListUrlBuilder) {
-        if (null == mImageUri) {
+        if (null == imageUri) {
             throw EhException(context.getString(R.string.select_image_first))
         }
-        UniFile.fromUri(context, mImageUri!!)?.sha1()?.let {
+        UniFile.fromUri(context, imageUri!!)?.sha1()?.let {
             builder.hash = it
         }
     }
@@ -113,7 +113,7 @@ class ImageSearchLayout @JvmOverloads constructor(
     override fun onSaveInstanceState(): Parcelable {
         val superState = super.onSaveInstanceState()
         val ss = SavedState(superState)
-        ss.imagePath = mImageUri.toString()
+        ss.imagePath = imageUri.toString()
         return ss
     }
 

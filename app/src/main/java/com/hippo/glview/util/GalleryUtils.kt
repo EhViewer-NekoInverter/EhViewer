@@ -17,13 +17,11 @@
 package com.hippo.glview.util
 
 import android.graphics.Color
-import com.hippo.yorozuya.AssertError
 import java.util.concurrent.CopyOnWriteArrayList
 
 object GalleryUtils {
     private val renderThreads = CopyOnWriteArrayList<Int>()
 
-    @JvmStatic
     fun intColorToFloatARGBArray(from: Int): FloatArray = floatArrayOf(
         Color.alpha(from) / 255f,
         Color.red(from) / 255f,
@@ -31,26 +29,22 @@ object GalleryUtils {
         Color.blue(from) / 255f,
     )
 
-    @JvmStatic
-    fun floatARGBArrayTointColor(from: FloatArray): Int = Color.argb(
+    fun floatARGBArrayToIntColor(from: FloatArray): Int = Color.argb(
         (from[0] * 255).toInt(),
         (from[1] * 255).toInt(),
         (from[2] * 255).toInt(),
         (from[3] * 255).toInt(),
     )
 
-    @JvmStatic
     fun setRenderThread() {
         renderThreads.add(Thread.currentThread().hashCode())
     }
 
-    @JvmStatic
     fun isRenderThread(): Boolean = renderThreads.contains(Thread.currentThread().hashCode())
 
-    @JvmStatic
     fun assertInRenderThread() {
         if (!isRenderThread()) {
-            throw AssertError("Should not do this in non-render thread")
+            error("Should not do this in non-render thread")
         }
     }
 }

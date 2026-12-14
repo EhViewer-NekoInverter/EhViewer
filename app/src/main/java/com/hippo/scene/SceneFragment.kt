@@ -21,37 +21,25 @@ import android.view.View
 import androidx.annotation.IntDef
 import androidx.fragment.app.Fragment
 import com.hippo.ehviewer.R
-import com.hippo.yorozuya.collect.IntList
-import kotlin.math.min
 import rikka.core.res.resolveDrawable
 
 open class SceneFragment : Fragment() {
     var result: Bundle? = null
     private var resultCode = RESULT_CANCELED
-    private var mRequestSceneTagList: MutableList<String> = ArrayList(0)
-    private var mRequestCodeList = IntList()
+    private val requests = mutableListOf<SceneRequest>()
 
     open fun onNewArguments(args: Bundle) {}
 
     fun startScene(announcer: Announcer, horizontal: Boolean) {
-        val activity = activity
-        if (activity is StageActivity) {
-            activity.startScene(announcer, horizontal)
-        }
+        (activity as? StageActivity)?.startScene(announcer, horizontal)
     }
 
     fun startScene(announcer: Announcer) {
-        val activity = activity
-        if (activity is StageActivity) {
-            activity.startScene(announcer)
-        }
+        (activity as? StageActivity)?.startScene(announcer)
     }
 
     fun finish(transitionHelper: TransitionHelper? = null) {
-        val activity = activity
-        if (activity is StageActivity) {
-            activity.finishScene(this, transitionHelper)
-        }
+        (activity as? StageActivity)?.finishScene(this, transitionHelper)
     }
 
     fun finishStage() {
@@ -63,14 +51,7 @@ open class SceneFragment : Fragment() {
      * @return negative for error
      */
     val stackIndex: Int
-        get() {
-            val activity = activity
-            return if (activity is StageActivity) {
-                activity.getSceneIndex(this)
-            } else {
-                -1
-            }
-        }
+        get() = (activity as? StageActivity)?.getSceneIndex(this) ?: -1
 
     open fun onBackPressed() {
         finish()
@@ -81,46 +62,31 @@ open class SceneFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.setTag(R.id.fragment_tag, tag)
-        view.background =
-            requireActivity().getTheme().resolveDrawable(android.R.attr.windowBackground)
+        view.background = requireActivity().theme.resolveDrawable(android.R.attr.windowBackground)
         // Notify
-        val activity = activity
-        if (activity is StageActivity) {
-            activity.onSceneViewCreated(this, savedInstanceState)
-        }
+        (activity as? StageActivity)?.onSceneViewCreated(this, savedInstanceState)
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         // Notify
-        val activity = activity
-        if (activity is StageActivity) {
-            activity.onSceneViewDestroyed(this)
-        }
+        (activity as? StageActivity)?.onSceneViewDestroyed(this)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        val activity = activity
-        if (activity is StageActivity) {
-            activity.onSceneDestroyed(this)
-        }
+        (activity as? StageActivity)?.onSceneDestroyed(this)
     }
 
     fun addRequest(requestSceneTag: String, requestCode: Int) {
-        mRequestSceneTagList.add(requestSceneTag)
-        mRequestCodeList.add(requestCode)
+        requests.add(SceneRequest(requestSceneTag, requestCode))
     }
 
     fun returnResult(stage: StageActivity) {
-        for (i in 0 until min(mRequestSceneTagList.size.toDouble(), mRequestCodeList.size.toDouble()).toInt()) {
-            val tag = mRequestSceneTagList[i]
-            val code = mRequestCodeList[i]
-            val scene = stage.findSceneByTag(tag)
-            scene?.onSceneResult(code, resultCode, result)
+        requests.forEach { (tag, code) ->
+            stage.findSceneByTag(tag)?.onSceneResult(code, resultCode, result)
         }
-        mRequestSceneTagList.clear()
-        mRequestCodeList.clear()
+        requests.clear()
     }
 
     protected open fun onSceneResult(requestCode: Int, resultCode: Int, data: Bundle?) {}
@@ -151,4 +117,6 @@ open class SceneFragment : Fragment() {
          */
         const val RESULT_OK = -1
     }
+
+    private data class SceneRequest(val sceneTag: String, val requestCode: Int)
 }

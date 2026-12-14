@@ -15,28 +15,18 @@
  */
 package com.hippo.network
 
-class UrlBuilder(private var mRootUrl: String) {
-    private var mQueryMap: MutableMap<String, Any> = HashMap()
+class UrlBuilder(private val rootUrl: String) {
+    private val query = mutableMapOf<String, Any>()
+
     fun addQuery(key: String, value: Any) {
-        mQueryMap[key] = value
+        query[key] = value
     }
 
-    fun build(): String = if (mQueryMap.isEmpty()) {
-        mRootUrl
-    } else {
-        val sb = StringBuilder(mRootUrl)
-        sb.append("?")
-        val iter: Iterator<String> = mQueryMap.keys.iterator()
-        if (iter.hasNext()) {
-            val key = iter.next()
-            val value = mQueryMap[key]
-            sb.append(key).append("=").append(value)
+    fun build(): String = buildString {
+        append(rootUrl)
+        if (query.isNotEmpty()) {
+            append('?')
+            query.entries.joinTo(this, separator = "&") { (key, value) -> "$key=$value" }
         }
-        while (iter.hasNext()) {
-            val key = iter.next()
-            val value = mQueryMap[key]
-            sb.append("&").append(key).append("=").append(value)
-        }
-        sb.toString()
     }
 }

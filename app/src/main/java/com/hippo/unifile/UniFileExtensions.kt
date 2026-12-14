@@ -19,6 +19,7 @@ package com.hippo.unifile
 
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.os.ParcelFileDescriptor.AutoCloseOutputStream
+import com.hippo.ehviewer.jni.sha1
 import java.io.FileInputStream
 import java.io.FileOutputStream
 
@@ -32,4 +33,4 @@ fun UniFile.openInputStream(): FileInputStream = AutoCloseInputStream(openFileDe
  */
 fun UniFile.openOutputStream(): FileOutputStream = AutoCloseOutputStream(openFileDescriptor("wt"))
 
-fun UniFile.sha1() = openFileDescriptor("r").use { com.hippo.ehviewer.jni.sha1(it.fd) }
+fun UniFile.sha1() = openFileDescriptor("r").use { sha1(it.fd) }

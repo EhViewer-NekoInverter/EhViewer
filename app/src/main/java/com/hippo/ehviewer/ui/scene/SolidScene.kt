@@ -29,14 +29,14 @@ open class SolidScene : BaseScene() {
         when (checkStep) {
             CHECK_STEP_SECURITY -> {
                 if (EhUtils.needSignedIn()) {
-                    startScene(Announcer(SignInScene::class.java).setArgs(args), true)
+                    startScene(Announcer(SignInScene::class.java, args), true)
                 } else {
                     startSceneForCheckStep(CHECK_STEP_SIGN_IN, args)
                 }
             }
             CHECK_STEP_SIGN_IN -> {
                 if (Settings.selectSite) {
-                    startScene(Announcer(SelectSiteScene::class.java).setArgs(args), true)
+                    startScene(Announcer(SelectSiteScene::class.java, args), true)
                 } else {
                     startSceneForCheckStep(CHECK_STEP_SELECT_SITE, args)
                 }
@@ -57,11 +57,11 @@ open class SolidScene : BaseScene() {
                     }
                 }
                 if (clazz != null) {
-                    startScene(Announcer(clazz).setArgs(targetArgs))
+                    startScene(Announcer(clazz, targetArgs))
                 } else {
                     val newArgs = Bundle()
                     newArgs.putString(GalleryListScene.KEY_ACTION, Settings.launchPageGalleryListSceneAction)
-                    startScene(Announcer(GalleryListScene::class.java).setArgs(newArgs))
+                    startScene(Announcer(GalleryListScene::class.java, newArgs))
                 }
             }
         }

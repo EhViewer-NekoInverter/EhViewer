@@ -38,7 +38,6 @@ class StringTexture private constructor(
     }
 
     companion object {
-        @JvmStatic
         fun getDefaultPaint(textSize: Float, color: Int): TextPaint = TextPaint().apply {
             this.textSize = textSize
             isAntiAlias = true
@@ -46,10 +45,8 @@ class StringTexture private constructor(
             setShadowLayer(2f, 0f, 0f, Color.BLACK)
         }
 
-        @JvmStatic
         fun newInstance(text: String, textSize: Float, color: Int): StringTexture = newInstance(text, getDefaultPaint(textSize, color))
 
-        @JvmStatic
         fun newInstance(text: String, textSize: Float, color: Int, lengthLimit: Float, isBold: Boolean): StringTexture {
             val paint = getDefaultPaint(textSize, color)
             if (isBold) paint.typeface = Typeface.defaultFromStyle(Typeface.BOLD)

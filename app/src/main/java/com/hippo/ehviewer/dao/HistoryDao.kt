@@ -42,7 +42,7 @@ interface HistoryDao : BasicDao<HistoryInfo> {
     fun update(historyInfo: HistoryInfo)
 
     @Insert
-    override fun insert(t: HistoryInfo): Long
+    override fun insert(entity: HistoryInfo): Long
 
     @Delete
     fun delete(historyInfo: HistoryInfo)

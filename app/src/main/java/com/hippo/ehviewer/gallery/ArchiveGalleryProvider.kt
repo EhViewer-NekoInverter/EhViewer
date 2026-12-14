@@ -56,11 +56,13 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
     GalleryProvider2(),
     CoroutineScope {
     override val coroutineContext = Dispatchers.IO + Job()
-    private lateinit var pfd: ParcelFileDescriptor
+    private var pfd: ParcelFileDescriptor? = null
     private val hostJob = launch(start = CoroutineStart.LAZY) {
         Log.d(DEBUG_TAG, "Open archive $uri")
-        pfd = context.contentResolver.openFileDescriptor(uri, "r")!!
-        size = openArchive(pfd.fd, pfd.statSize, true)
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalStateException("Can't open archive")
+        pfd = descriptor
+        size = openArchive(descriptor.fd, descriptor.statSize, true)
         if (size == 0) {
             return@launch
         }
@@ -89,23 +91,24 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         // A cancelling job reports isActive == false, so wait on isCompleted instead
         if (!hostJob.isCompleted) runBlocking { hostJob.join() }
         closeArchive()
-        pfd.close()
+        pfd?.close()
+        pfd = null
         Log.d(DEBUG_TAG, "Close archive $uri successfully!")
         super.stop()
     }
 
-    private val mJobMap = hashMapOf<Int, Job>()
-    private val mWorkerMutex by lazy { (0 until size).map { Mutex() } }
-    private val mSemaphore = Semaphore(4)
+    private val jobs = hashMapOf<Int, Job>()
+    private val workerMutexes by lazy { (0 until size).map { Mutex() } }
+    private val semaphore = Semaphore(4)
 
     override fun onRequest(index: Int) {
         notifyPageWait(index)
-        synchronized(mJobMap) {
-            val current = mJobMap[index]
+        synchronized(jobs) {
+            val current = jobs[index]
             if (current?.isActive != true) {
-                mJobMap[index] = launch {
-                    mWorkerMutex[index].withLock {
-                        mSemaphore.withPermit {
+                jobs[index] = launch {
+                    workerMutexes[index].withLock {
+                        semaphore.withPermit {
                             doRealWork(index)
                         }
                     }
@@ -153,10 +156,10 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         get() = size != -1
 
     override fun onCancelRequest(index: Int) {
-        mJobMap[index]?.cancel()
+        jobs[index]?.cancel()
     }
 
-    override fun getImageFilename(index: Int): String = FileUtils.getNameFromFilename(getImageFilenameWithExtension(index))!!
+    override fun getImageFilename(index: Int): String = checkNotNull(FileUtils.nameWithoutExtension(getImageFilenameWithExtension(index)))
 
     override fun getImageFilenameWithExtension(index: Int): String = FileUtils.sanitizeFilename(getFilename(index))
 
@@ -169,10 +172,10 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         false
     }
 
-    override fun save(index: Int, dir: UniFile, filename: String): UniFile {
-        val extension = FileUtils.getExtensionFromFilename(getImageFilenameWithExtension(index))
-        val dst = dir.subFile(if (null != extension) "$filename.$extension" else filename)
-        save(index, dst!!)
+    override fun save(index: Int, dir: UniFile, filename: String): UniFile? {
+        val extension = FileUtils.extensionOf(getImageFilenameWithExtension(index))
+        val dst = dir.subFile(if (extension != null) "$filename.$extension" else filename) ?: return null
+        save(index, dst)
         return dst
     }
 

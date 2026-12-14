@@ -22,8 +22,7 @@ import javax.microedition.khronos.opengles.GL11
 
 /** A texture whose content is supplied by a bitmap and uploaded to the GPU. */
 abstract class UploadedTexture protected constructor(hasBorder: Boolean) : BasicTexture(null, 0, STATE_UNLOADED) {
-    @JvmField
-    protected var mBitmap: Bitmap? = null
+    protected var bitmapValue: Bitmap? = null
 
     private var contentValid = true
     private var uploading = false
@@ -51,30 +50,30 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
     }
 
     private fun getBitmap(): Bitmap? {
-        if (mBitmap == null) {
-            mBitmap = onGetBitmap()
-            if (mWidth == UNSPECIFIED) {
-                val bitmap = mBitmap!!
+        if (bitmapValue == null) {
+            bitmapValue = onGetBitmap()
+            if (pixelWidth == UNSPECIFIED) {
+                val bitmap = checkNotNull(bitmapValue)
                 setSize(bitmap.width + border * 2, bitmap.height + border * 2)
             }
         }
-        return mBitmap
+        return bitmapValue
     }
 
     private fun freeBitmap() {
-        val bitmap = mBitmap ?: throw IllegalStateException("mBitmap == null")
+        val bitmap = bitmapValue ?: throw IllegalStateException("bitmap == null")
         onFreeBitmap(bitmap)
-        mBitmap = null
+        bitmapValue = null
     }
 
     override fun getWidth(): Int {
-        if (mWidth == UNSPECIFIED) getBitmap()
-        return mWidth
+        if (pixelWidth == UNSPECIFIED) getBitmap()
+        return pixelWidth
     }
 
     override fun getHeight(): Int {
-        if (mWidth == UNSPECIFIED) getBitmap()
-        return mHeight
+        if (pixelWidth == UNSPECIFIED) getBitmap()
+        return pixelHeight
     }
 
     protected abstract fun onGetBitmap(): Bitmap?
@@ -82,10 +81,10 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
     protected abstract fun onFreeBitmap(bitmap: Bitmap)
 
     open fun invalidateContent() {
-        if (mBitmap != null) freeBitmap()
+        if (bitmapValue != null) freeBitmap()
         contentValid = false
-        mWidth = UNSPECIFIED
-        mHeight = UNSPECIFIED
+        pixelWidth = UNSPECIFIED
+        pixelHeight = UNSPECIFIED
     }
 
     open fun isContentValid(): Boolean = isLoaded() && contentValid
@@ -98,7 +97,7 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
             val bitmap = getBitmap()
             val format = GLUtils.getInternalFormat(bitmap)
             val type = GLUtils.getType(bitmap)
-            canvas.texSubImage2D(this, border, border, bitmap!!, format, type)
+            canvas.texSubImage2D(this, border, border, requireNotNull(bitmap), format, type)
             freeBitmap()
             contentValid = true
         }
@@ -107,7 +106,7 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
     private fun uploadToCanvas(canvas: GLCanvas) {
         val bitmap = getBitmap()
         if (bitmap == null) {
-            mState = STATE_ERROR
+            state = STATE_ERROR
             throw RuntimeException("Texture load fail, no bitmap")
         }
 
@@ -120,7 +119,7 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
                 "bWidth > texWidth || bHeight > texHeight"
             }
 
-            mId = canvas.getGLId().generateTexture()
+            textureId = canvas.getGLId().generateTexture()
             canvas.setTextureParameters(this)
             if (bitmapWidth == textureWidth && bitmapHeight == textureHeight) {
                 canvas.initializeTexture(this, bitmap)
@@ -145,7 +144,7 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
             freeBitmap()
         }
         setAssociatedCanvas(canvas)
-        mState = STATE_LOADED
+        state = STATE_LOADED
         contentValid = true
     }
 
@@ -164,7 +163,7 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
 
     override fun recycle() {
         super.recycle()
-        if (mBitmap != null) freeBitmap()
+        if (bitmapValue != null) freeBitmap()
     }
 
     private data class BorderKey(val vertical: Boolean, val config: Bitmap.Config, val length: Int)
@@ -175,18 +174,17 @@ abstract class UploadedTexture protected constructor(hasBorder: Boolean) : Basic
         private val borderLines = HashMap<BorderKey, Bitmap>()
 
         private fun getBorderLine(vertical: Boolean, config: Bitmap.Config?, length: Int): Bitmap {
-            val key = BorderKey(vertical, config!!, length)
+            val config = requireNotNull(config)
+            val key = BorderKey(vertical, config, length)
             return borderLines.getOrPut(key) {
                 if (vertical) Bitmap.createBitmap(1, length, config) else Bitmap.createBitmap(length, 1, config)
             }
         }
 
-        @JvmStatic
         fun resetUploadLimit() {
             uploadedCount = 0
         }
 
-        @JvmStatic
         fun uploadLimitReached(): Boolean = uploadedCount > UPLOAD_LIMIT
     }
 }

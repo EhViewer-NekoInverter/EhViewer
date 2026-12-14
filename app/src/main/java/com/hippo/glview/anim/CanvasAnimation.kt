@@ -19,7 +19,7 @@ package com.hippo.glview.anim
 import com.hippo.glview.glrenderer.GLCanvas
 
 abstract class CanvasAnimation : Animation() {
-    abstract fun getCanvasSaveFlags(): Int
+    abstract val canvasSaveFlags: Int
 
     abstract fun apply(canvas: GLCanvas)
 }

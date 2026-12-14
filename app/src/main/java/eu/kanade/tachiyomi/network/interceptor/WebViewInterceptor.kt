@@ -48,11 +48,9 @@ abstract class WebViewInterceptor(private val context: Context) : Interceptor {
             isRequestHeaderSafe(name, value)
         }
         .groupBy(keySelector = { (name, _) -> name }) { (_, value) -> value }
-        .mapValues { it.value.getOrNull(0).orEmpty() }
+        .mapValues { it.value.firstOrNull().orEmpty() }
 
-    fun CountDownLatch.awaitFor30Seconds() {
-        await(30, TimeUnit.SECONDS)
-    }
+    fun CountDownLatch.awaitFor30Seconds(): Boolean = await(30, TimeUnit.SECONDS)
 
     fun createWebView(): WebView = WebView(context).apply {
         setDefaultSettings()
@@ -67,7 +65,7 @@ private fun isRequestHeaderSafe(name: String, value: String): Boolean {
     return !(name == "connection" && value == "upgrade")
 }
 
-private val unsafeHeaderNames = arrayOf(
+private val unsafeHeaderNames = setOf(
     "content-length",
     "host",
     "trailer",

@@ -134,10 +134,10 @@ class HistoryScene : ToolbarScene() {
         savedInstanceState: Bundle?,
     ): View? {
         val view = inflater.inflate(R.layout.scene_history, container, false)
-        val content = ViewUtils.`$$`(view, R.id.content)
-        val recyclerView = ViewUtils.`$$`(content, R.id.recycler_view) as EasyRecyclerView
-        val mFastScroller = ViewUtils.`$$`(content, R.id.fast_scroller) as FastScroller
-        val mTip = ViewUtils.`$$`(view, R.id.tip) as TextView
+        val content = ViewUtils.requireViewById(view, R.id.content)
+        val recyclerView = ViewUtils.requireViewById(content, R.id.recycler_view) as EasyRecyclerView
+        val mFastScroller = ViewUtils.requireViewById(content, R.id.fast_scroller) as FastScroller
+        val mTip = ViewUtils.requireViewById(view, R.id.tip) as TextView
         val mViewTransition = ViewTransition(content, mTip)
         val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.big_history)
         drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
@@ -235,9 +235,9 @@ class HistoryScene : ToolbarScene() {
         val args = Bundle()
         args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
         args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
-        val announcer = Announcer(GalleryDetailScene::class.java).setArgs(args)
+        val announcer = Announcer(GalleryDetailScene::class.java, args)
         val thumb: View? = view.findViewById(R.id.thumb)
-        thumb?.let { announcer.setTranHelper(EnterGalleryDetailTransaction(thumb)) }
+        announcer.tranHelper = thumb?.let(::EnterGalleryDetailTransaction)
         startScene(announcer)
         return true
     }

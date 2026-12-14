@@ -29,44 +29,44 @@ import com.hippo.util.getParcelableCompat
 import com.hippo.widget.CheckTextView
 import com.hippo.yorozuya.NumberUtils
 
-class CategoryTable @JvmOverloads constructor(
+class CategoryTable(
     context: Context,
     attrs: AttributeSet? = null,
 ) : TableLayout(context, attrs),
     View.OnLongClickListener {
-    private var mDoujinshi: CheckTextView
-    private var mManga: CheckTextView
-    private var mArtistCG: CheckTextView
-    private var mGameCG: CheckTextView
-    private var mWestern: CheckTextView
-    private var mNonH: CheckTextView
-    private var mImageSets: CheckTextView
-    private var mCosplay: CheckTextView
-    private var mAsianPorn: CheckTextView
-    private var mMisc: CheckTextView
-    private var mOptions: Array<CheckTextView>
+    private var doujinshi: CheckTextView
+    private var manga: CheckTextView
+    private var artistCG: CheckTextView
+    private var gameCG: CheckTextView
+    private var western: CheckTextView
+    private var nonH: CheckTextView
+    private var imageSets: CheckTextView
+    private var cosplay: CheckTextView
+    private var asianPorn: CheckTextView
+    private var misc: CheckTextView
+    private var options: Array<CheckTextView>
 
     init {
         LayoutInflater.from(context).inflate(R.layout.widget_category_table, this)
         val row0 = getChildAt(0) as ViewGroup
-        mDoujinshi = row0.getChildAt(0) as CheckTextView
-        mManga = row0.getChildAt(1) as CheckTextView
+        doujinshi = row0.getChildAt(0) as CheckTextView
+        manga = row0.getChildAt(1) as CheckTextView
         val row1 = getChildAt(1) as ViewGroup
-        mArtistCG = row1.getChildAt(0) as CheckTextView
-        mGameCG = row1.getChildAt(1) as CheckTextView
+        artistCG = row1.getChildAt(0) as CheckTextView
+        gameCG = row1.getChildAt(1) as CheckTextView
         val row2 = getChildAt(2) as ViewGroup
-        mWestern = row2.getChildAt(0) as CheckTextView
-        mNonH = row2.getChildAt(1) as CheckTextView
+        western = row2.getChildAt(0) as CheckTextView
+        nonH = row2.getChildAt(1) as CheckTextView
         val row3 = getChildAt(3) as ViewGroup
-        mImageSets = row3.getChildAt(0) as CheckTextView
-        mCosplay = row3.getChildAt(1) as CheckTextView
+        imageSets = row3.getChildAt(0) as CheckTextView
+        cosplay = row3.getChildAt(1) as CheckTextView
         val row4 = getChildAt(4) as ViewGroup
-        mAsianPorn = row4.getChildAt(0) as CheckTextView
-        mMisc = row4.getChildAt(1) as CheckTextView
-        mOptions = arrayOf(
-            mDoujinshi, mManga, mArtistCG, mGameCG, mWestern, mNonH, mImageSets, mCosplay, mAsianPorn, mMisc,
+        asianPorn = row4.getChildAt(0) as CheckTextView
+        misc = row4.getChildAt(1) as CheckTextView
+        options = arrayOf(
+            doujinshi, manga, artistCG, gameCG, western, nonH, imageSets, cosplay, asianPorn, misc,
         )
-        for (option in mOptions) {
+        for (option in options) {
             option.setOnLongClickListener(this)
         }
     }
@@ -74,7 +74,7 @@ class CategoryTable @JvmOverloads constructor(
     override fun onLongClick(v: View): Boolean {
         if (v is CheckTextView) {
             val checked = v.isChecked
-            for (option in mOptions) {
+            for (option in options) {
                 if (option !== v) {
                     option.isChecked = !checked
                 }
@@ -86,29 +86,29 @@ class CategoryTable @JvmOverloads constructor(
     var category: Int
         get() {
             var category = 0
-            if (!mDoujinshi.isChecked) category = category or EhUtils.DOUJINSHI
-            if (!mManga.isChecked) category = category or EhUtils.MANGA
-            if (!mArtistCG.isChecked) category = category or EhUtils.ARTIST_CG
-            if (!mGameCG.isChecked) category = category or EhUtils.GAME_CG
-            if (!mWestern.isChecked) category = category or EhUtils.WESTERN
-            if (!mNonH.isChecked) category = category or EhUtils.NON_H
-            if (!mImageSets.isChecked) category = category or EhUtils.IMAGE_SET
-            if (!mCosplay.isChecked) category = category or EhUtils.COSPLAY
-            if (!mAsianPorn.isChecked) category = category or EhUtils.ASIAN_PORN
-            if (!mMisc.isChecked) category = category or EhUtils.MISC
+            if (!doujinshi.isChecked) category = category or EhUtils.DOUJINSHI
+            if (!manga.isChecked) category = category or EhUtils.MANGA
+            if (!artistCG.isChecked) category = category or EhUtils.ARTIST_CG
+            if (!gameCG.isChecked) category = category or EhUtils.GAME_CG
+            if (!western.isChecked) category = category or EhUtils.WESTERN
+            if (!nonH.isChecked) category = category or EhUtils.NON_H
+            if (!imageSets.isChecked) category = category or EhUtils.IMAGE_SET
+            if (!cosplay.isChecked) category = category or EhUtils.COSPLAY
+            if (!asianPorn.isChecked) category = category or EhUtils.ASIAN_PORN
+            if (!misc.isChecked) category = category or EhUtils.MISC
             return category
         }
         set(category) {
-            mDoujinshi.isChecked = !NumberUtils.int2boolean(category and EhUtils.DOUJINSHI)
-            mManga.isChecked = !NumberUtils.int2boolean(category and EhUtils.MANGA)
-            mArtistCG.isChecked = !NumberUtils.int2boolean(category and EhUtils.ARTIST_CG)
-            mGameCG.isChecked = !NumberUtils.int2boolean(category and EhUtils.GAME_CG)
-            mWestern.isChecked = !NumberUtils.int2boolean(category and EhUtils.WESTERN)
-            mNonH.isChecked = !NumberUtils.int2boolean(category and EhUtils.NON_H)
-            mImageSets.isChecked = !NumberUtils.int2boolean(category and EhUtils.IMAGE_SET)
-            mCosplay.isChecked = !NumberUtils.int2boolean(category and EhUtils.COSPLAY)
-            mAsianPorn.isChecked = !NumberUtils.int2boolean(category and EhUtils.ASIAN_PORN)
-            mMisc.isChecked = !NumberUtils.int2boolean(category and EhUtils.MISC)
+            doujinshi.isChecked = !NumberUtils.isNonZero(category and EhUtils.DOUJINSHI)
+            manga.isChecked = !NumberUtils.isNonZero(category and EhUtils.MANGA)
+            artistCG.isChecked = !NumberUtils.isNonZero(category and EhUtils.ARTIST_CG)
+            gameCG.isChecked = !NumberUtils.isNonZero(category and EhUtils.GAME_CG)
+            western.isChecked = !NumberUtils.isNonZero(category and EhUtils.WESTERN)
+            nonH.isChecked = !NumberUtils.isNonZero(category and EhUtils.NON_H)
+            imageSets.isChecked = !NumberUtils.isNonZero(category and EhUtils.IMAGE_SET)
+            cosplay.isChecked = !NumberUtils.isNonZero(category and EhUtils.COSPLAY)
+            asianPorn.isChecked = !NumberUtils.isNonZero(category and EhUtils.ASIAN_PORN)
+            misc.isChecked = !NumberUtils.isNonZero(category and EhUtils.MISC)
         }
 
     override fun onSaveInstanceState(): Parcelable {

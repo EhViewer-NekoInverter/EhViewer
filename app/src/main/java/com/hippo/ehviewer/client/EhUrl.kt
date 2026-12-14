@@ -129,7 +129,7 @@ object EhUrl {
         allComment: Boolean = false,
         sha1: Boolean = false,
     ): String {
-        val builder = UrlBuilder(host + "g/" + gid + '/' + token + '/')
+        val builder = UrlBuilder("${host}g/$gid/$token/")
         if (index > 0) builder.addQuery("p", index)
         if (allComment) builder.addQuery("hc", 1)
         if (sha1) builder.addQuery("datatags", 1)
@@ -137,16 +137,16 @@ object EhUrl {
     }
 
     fun getGalleryMultiPageViewerUrl(gid: Long, token: String, sha1: Boolean = false): String {
-        val builder = UrlBuilder(host + "mpv/" + gid + '/' + token + '/')
+        val builder = UrlBuilder("${host}mpv/$gid/$token/")
         if (sha1) builder.addQuery("datatags", 1)
         return builder.build()
     }
 
-    fun getPageUrl(gid: Long, index: Int, pToken: String): String = host + "s/" + pToken + '/' + gid + '-' + (index + 1)
+    fun getPageUrl(gid: Long, index: Int, pToken: String): String = "${host}s/$pToken/$gid-${index + 1}"
 
-    fun getAddFavorites(gid: Long, token: String?): String = host + "gallerypopups.php?gid=" + gid + "&t=" + token + "&act=addfav"
+    fun getAddFavorites(gid: Long, token: String?): String = "${host}gallerypopups.php?gid=$gid&t=$token&act=addfav"
 
-    fun getDownloadArchive(gid: Long, token: String?): String = host + "archiver.php?gid=" + gid + "&token=" + token
+    fun getDownloadArchive(gid: Long, token: String?): String = "${host}archiver.php?gid=$gid&token=$token"
 
-    fun getTagDefinitionUrl(tag: String): String = "https://ehwiki.org/wiki/" + tag.replace(' ', '_')
+    fun getTagDefinitionUrl(tag: String): String = "https://ehwiki.org/wiki/${tag.replace(' ', '_')}"
 }

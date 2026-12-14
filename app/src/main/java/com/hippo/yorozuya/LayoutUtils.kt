@@ -19,17 +19,5 @@ package com.hippo.yorozuya
 import android.content.Context
 
 object LayoutUtils {
-    @JvmStatic
-    fun dp2pix(context: Context, dp: Float): Int = (dp * context.resources.displayMetrics.density + 0.5f).toInt()
-
-    @JvmStatic
-    fun pix2dp(context: Context, pix: Int): Float = pix / context.resources.displayMetrics.density
-
-    @Suppress("DEPRECATION")
-    @JvmStatic
-    fun sp2pix(context: Context, sp: Float): Int = (sp * context.resources.displayMetrics.scaledDensity + 0.5f).toInt()
-
-    @Suppress("DEPRECATION")
-    @JvmStatic
-    fun pix2sp(context: Context, pix: Float): Float = pix / context.resources.displayMetrics.scaledDensity
+    fun dpToPx(context: Context, dp: Float): Int = (dp * context.resources.displayMetrics.density + 0.5f).toInt()
 }

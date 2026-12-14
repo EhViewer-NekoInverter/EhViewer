@@ -15,11 +15,9 @@
  */
 package com.hippo.ehviewer.client
 
-import android.text.TextUtils
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUrl.host
 import com.hippo.ehviewer.client.data.GalleryInfo
-import java.util.regex.Pattern
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 object EhUtils {
@@ -52,17 +50,17 @@ object EhUtils {
     private const val BG_COLOR_UNKNOWN = 0xff000000u
 
     // Remove [XXX], (XXX), {XXX}, ~XXX~ stuff
-    private val PATTERN_TITLE_PREFIX = Pattern.compile(
-        "^(?:\\([^)]*\\)|\\[[^]]*]|\\{[^}]*\\}|~[^~]*~|\\s+)*",
+    private val PATTERN_TITLE_PREFIX = Regex(
+        """^(?:\([^)]*\)|\[[^]]*]|[{][^}]*[}]|~[^~]*~|\s+)*""",
     )
 
     // Remove [XXX], (XXX), {XXX}, ~XXX~ stuff and something like ch. 1-23
-    private val PATTERN_TITLE_SUFFIX = Pattern.compile(
-        "(?:\\s+ch.[\\s\\d-]+)?(?:\\([^)]*\\)|\\[[^]]*]|\\{[^}]*\\}|~[^~]*~|\\s+)*$",
-        Pattern.CASE_INSENSITIVE,
+    private val PATTERN_TITLE_SUFFIX = Regex(
+        """(?:\s+ch.[\s\d-]+)?(?:\([^)]*\)|\[[^]]*]|[{][^}]*[}]|~[^~]*~|\s+)*$""",
+        RegexOption.IGNORE_CASE,
     )
 
-    private val CATEGORY_VALUES = hashMapOf(
+    private val CATEGORY_VALUES = mapOf(
         MISC to arrayOf("misc"),
         DOUJINSHI to arrayOf("doujinshi"),
         MANGA to arrayOf("manga"),
@@ -98,7 +96,7 @@ object EhUtils {
         return UNKNOWN
     }
 
-    fun getCategory(type: Int): String = CATEGORY_VALUES[type]?.let { it[0] } ?: CATEGORY_VALUES[UNKNOWN]!![0]
+    fun getCategory(type: Int): String = CATEGORY_VALUES[type]?.first() ?: CATEGORY_VALUES.getValue(UNKNOWN).first()
 
     fun getCategoryColor(category: Int): Int = when (category) {
         DOUJINSHI -> BG_COLOR_DOUJINSHI
@@ -126,15 +124,15 @@ object EhUtils {
     fun needSignedIn(): Boolean = Settings.needSignIn
 
     fun getSuitableTitle(gi: GalleryInfo): String = if (Settings.showJpnTitle) {
-        if (TextUtils.isEmpty(gi.titleJpn)) gi.title else gi.titleJpn
+        gi.titleJpn?.takeIf(String::isNotEmpty) ?: gi.title
     } else {
-        if (TextUtils.isEmpty(gi.title)) gi.titleJpn else gi.title
+        gi.title?.takeIf(String::isNotEmpty) ?: gi.titleJpn
     }.orEmpty()
 
     fun extractTitle(fullTitle: String?): String? {
         var title: String = fullTitle ?: return null
-        title = PATTERN_TITLE_PREFIX.matcher(title).replaceFirst("")
-        title = PATTERN_TITLE_SUFFIX.matcher(title).replaceFirst("")
+        title = PATTERN_TITLE_PREFIX.replaceFirst(title, "")
+        title = PATTERN_TITLE_SUFFIX.replaceFirst(title, "")
         // Sometimes title is combined by romaji and english translation.
         // Only need romaji.
         // TODO But not sure every '|' means that

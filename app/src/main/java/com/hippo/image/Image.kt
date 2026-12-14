@@ -53,8 +53,8 @@ class Image private constructor(
     private val image: CoilImage,
     private val src: ImageSource? = null,
 ) {
-    private var mBitmap: Bitmap? = null
-    private var mCanvas: Canvas? = null
+    private var frameBitmap: Bitmap? = null
+    private var frameCanvas: Canvas? = null
 
     val animated get() = image is DrawableImage && image.drawable is Animatable
     val isOpaque get() = false
@@ -71,9 +71,9 @@ class Image private constructor(
                 (image.drawable as? Animatable)?.stop()
                 image.drawable.callback = null
                 src?.close()
-                mCanvas = null
-                mBitmap?.recycle()
-                mBitmap = null
+                frameCanvas = null
+                frameBitmap?.recycle()
+                frameBitmap = null
             }
             is BitmapImage -> image.bitmap.recycle()
         }
@@ -81,21 +81,23 @@ class Image private constructor(
     }
 
     private fun prepareBitmap() {
-        if (mBitmap != null) return
-        mBitmap = createBitmap(width, height)
-        mCanvas = Canvas(mBitmap!!)
+        if (frameBitmap != null) return
+        val bitmap = createBitmap(width, height)
+        frameBitmap = bitmap
+        frameCanvas = Canvas(bitmap)
     }
 
     private fun updateBitmap() {
-        if (mBitmap == null) {
+        if (frameBitmap == null) {
             drawFrame()
         }
     }
 
     private fun drawFrame() {
         prepareBitmap()
-        mCanvas!!.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        image.draw(mCanvas!!)
+        val canvas = checkNotNull(frameCanvas)
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        image.draw(canvas)
     }
 
     @Synchronized
@@ -116,7 +118,7 @@ class Image private constructor(
             image.bitmap
         } else {
             updateBitmap()
-            mBitmap!!
+            checkNotNull(frameBitmap)
         }
         nativeTexImage(
             bitmap,
@@ -168,7 +170,7 @@ class Image private constructor(
                             src.source.openFileDescriptor("rw").use {
                                 val fd = it.fd
                                 if (isGif(fd)) {
-                                    val buffer = mmap(fd)!!
+                                    val buffer = checkNotNull(mmap(fd)) { "Can't map GIF file" }
                                     val source = object : ByteBufferSource {
                                         override val source = buffer
                                         override fun close() {
@@ -202,7 +204,6 @@ class Image private constructor(
             }.getOrNull()
         }
 
-        @JvmStatic
         fun create(bitmap: Bitmap): Image = Image(bitmap.asImage(), null)
     }
 }

@@ -38,7 +38,7 @@ class TextClock @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private var format24: CharSequence? = DEFAULT_FORMAT_24_HOUR
 
     @field:ExportedProperty
-    private var format: CharSequence? = null
+    private var selectedFormat: CharSequence? = null
 
     @field:ExportedProperty
     private var hasSeconds = false
@@ -85,38 +85,40 @@ class TextClock @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         time = if (timeZone != null) Calendar.getInstance(TimeZone.getTimeZone(timeZone)) else Calendar.getInstance()
     }
 
-    fun getFormat12Hour(): CharSequence? = format12
+    var format12Hour: CharSequence?
+        get() = format12
+        set(value) {
+            format12 = value
+            chooseFormat()
+            onTimeChanged()
+        }
 
-    fun setFormat12Hour(format: CharSequence?) {
-        format12 = format
-        chooseFormat()
-        onTimeChanged()
-    }
+    var format24Hour: CharSequence?
+        get() = format24
+        set(value) {
+            format24 = value
+            chooseFormat()
+            onTimeChanged()
+        }
 
-    fun getFormat24Hour(): CharSequence? = format24
+    val is24HourModeEnabled: Boolean
+        get() = DateFormat.is24HourFormat(context)
 
-    fun setFormat24Hour(format: CharSequence?) {
-        format24 = format
-        chooseFormat()
-        onTimeChanged()
-    }
+    var timeZone: String?
+        get() = timeZoneId
+        set(value) {
+            timeZoneId = value
+            createTime(value)
+            onTimeChanged()
+        }
 
-    fun is24HourModeEnabled(): Boolean = DateFormat.is24HourFormat(context)
-
-    fun getTimeZone(): String? = timeZoneId
-
-    fun setTimeZone(timeZone: String?) {
-        timeZoneId = timeZone
-        createTime(timeZone)
-        onTimeChanged()
-    }
-
-    fun getFormat(): CharSequence? = format
+    val format: CharSequence?
+        get() = selectedFormat
 
     private fun chooseFormat(handleTicker: Boolean = true) {
-        format = if (is24HourModeEnabled()) format24 else format12
+        selectedFormat = if (is24HourModeEnabled) format24 else format12
         val hadSeconds = hasSeconds
-        hasSeconds = DateUtils.hasSeconds(format)
+        hasSeconds = DateUtils.hasSeconds(selectedFormat)
         if (handleTicker && attached && hadSeconds != hasSeconds) {
             if (hadSeconds) handler.removeCallbacks(ticker) else ticker.run()
         }
@@ -150,14 +152,12 @@ class TextClock @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     private fun onTimeChanged() {
         time.timeInMillis = System.currentTimeMillis()
-        text = DateFormat.format(format, time)
+        text = DateFormat.format(selectedFormat, time)
     }
 
     companion object {
-        @JvmField
         val DEFAULT_FORMAT_12_HOUR: CharSequence = "hh:mm a"
 
-        @JvmField
         val DEFAULT_FORMAT_24_HOUR: CharSequence = "HH:mm"
     }
 }

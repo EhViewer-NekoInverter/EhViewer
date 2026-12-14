@@ -17,18 +17,19 @@
 package com.hippo.util
 
 import android.util.Log
-import com.hippo.yorozuya.IOUtils
 import java.io.IOException
 import java.io.OutputStream
 
 object LogCat {
-    @JvmStatic
-    fun save(outputStream: OutputStream?): Boolean = try {
-        val process = Runtime.getRuntime().exec("logcat -d")
-        IOUtils.copy(process.inputStream, outputStream)
-        true
-    } catch (e: IOException) {
-        Log.e("LogCat", "Error saving logcat output", e)
-        false
+    fun save(outputStream: OutputStream?): Boolean {
+        if (outputStream == null) return false
+        return try {
+            val process = ProcessBuilder("logcat", "-d").start()
+            process.inputStream.copyTo(outputStream)
+            true
+        } catch (e: IOException) {
+            Log.e("LogCat", "Error saving logcat output", e)
+            false
+        }
     }
 }

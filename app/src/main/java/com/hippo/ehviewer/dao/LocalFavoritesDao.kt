@@ -37,7 +37,7 @@ interface LocalFavoritesDao : BasicDao<LocalFavoriteInfo> {
     fun contains(gid: Long): Boolean
 
     @Insert
-    override fun insert(t: LocalFavoriteInfo): Long
+    override fun insert(entity: LocalFavoriteInfo): Long
 
     @Delete
     fun delete(localFavoriteInfo: LocalFavoriteInfo)

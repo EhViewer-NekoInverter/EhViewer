@@ -35,14 +35,14 @@ open class FixedAspectImageView @JvmOverloads constructor(
     attrs,
     defStyle,
 ) {
-    private var mMinWidth = 0
-    private var mMinHeight = 0
-    private var mMaxWidth = Int.MAX_VALUE
-    private var mMaxHeight = Int.MAX_VALUE
-    private var mAdjustViewBounds = false
+    private var minWidth = 0
+    private var minHeight = 0
+    private var maxWidth = Int.MAX_VALUE
+    private var maxHeight = Int.MAX_VALUE
+    private var adjustViewBounds = false
 
     // width / height
-    private var mAspect = -1f
+    private var aspectRatio = -1f
 
     @SuppressLint("ResourceType")
     private fun init(context: Context, attrs: AttributeSet?, defStyle: Int) {
@@ -62,33 +62,33 @@ open class FixedAspectImageView @JvmOverloads constructor(
             defStyle,
             0,
         ) {
-            aspect = getFloat(R.styleable.FixedAspectImageView_aspect, -1f)
+            aspectRatio = getFloat(R.styleable.FixedAspectImageView_aspect, -1f)
         }
     }
 
     override fun setMinimumWidth(minWidth: Int) {
         super.setMinimumWidth(minWidth)
-        mMinWidth = minWidth
+        this.minWidth = minWidth
     }
 
     override fun setMinimumHeight(minHeight: Int) {
         super.setMinimumHeight(minHeight)
-        mMinHeight = minHeight
+        this.minHeight = minHeight
     }
 
     override fun setMaxWidth(maxWidth: Int) {
         super.setMaxWidth(maxWidth)
-        mMaxWidth = maxWidth
+        this.maxWidth = maxWidth
     }
 
     override fun setMaxHeight(maxHeight: Int) {
         super.setMaxHeight(maxHeight)
-        mMaxHeight = maxHeight
+        this.maxHeight = maxHeight
     }
 
     override fun setAdjustViewBounds(adjustViewBounds: Boolean) {
         super.setAdjustViewBounds(adjustViewBounds)
-        mAdjustViewBounds = adjustViewBounds
+        this.adjustViewBounds = adjustViewBounds
     }
 
     /**
@@ -99,9 +99,9 @@ open class FixedAspectImageView @JvmOverloads constructor(
      * @param aspect width/height
      */
     var aspect: Float
-        get() = mAspect
+        get() = aspectRatio
         set(aspect) {
-            mAspect = if (aspect > 0) {
+            aspectRatio = if (aspect > 0) {
                 aspect
             } else {
                 -1f
@@ -180,27 +180,27 @@ open class FixedAspectImageView @JvmOverloads constructor(
             w = 0
 
             // Aspect is forced set.
-            if (mAspect > 0.0f) {
+            if (aspect > 0.0f) {
                 resizeWidth = widthSpecMode != MeasureSpec.EXACTLY
                 resizeHeight = heightSpecMode != MeasureSpec.EXACTLY
-                desiredAspect = mAspect
+                desiredAspect = aspect
             }
         } else {
             w = drawable.intrinsicWidth
             h = drawable.intrinsicHeight
             if (w <= 0) w = 1
             if (h <= 0) h = 1
-            if (mAdjustViewBounds) {
+            if (adjustViewBounds) {
                 // We are supposed to adjust view bounds to match the aspect
                 // ratio of our drawable. See if that is possible.
                 resizeWidth = widthSpecMode != MeasureSpec.EXACTLY
                 resizeHeight = heightSpecMode != MeasureSpec.EXACTLY
                 desiredAspect = w.toFloat() / h.toFloat()
-            } else if (mAspect > 0.0f) {
+            } else if (aspect > 0.0f) {
                 // Aspect is forced set.
                 resizeWidth = widthSpecMode != MeasureSpec.EXACTLY
                 resizeHeight = heightSpecMode != MeasureSpec.EXACTLY
-                desiredAspect = mAspect
+                desiredAspect = aspect
             }
         }
         val pLeft = paddingLeft
@@ -216,11 +216,11 @@ open class FixedAspectImageView @JvmOverloads constructor(
 
             // Get the max possible width given our constraints
             widthSize =
-                resolveAdjustedSize(w + pLeft + pRight, mMinWidth, mMaxWidth, widthMeasureSpec)
+                resolveAdjustedSize(w + pLeft + pRight, minWidth, maxWidth, widthMeasureSpec)
 
             // Get the max possible height given our constraints
             heightSize =
-                resolveAdjustedSize(h + pTop + pBottom, mMinHeight, mMaxHeight, heightMeasureSpec)
+                resolveAdjustedSize(h + pTop + pBottom, minHeight, maxHeight, heightMeasureSpec)
             if (desiredAspect != 0.0f) {
                 // See what our actual aspect ratio is
                 val actualAspect = (widthSize - pLeft - pRight).toFloat() /
@@ -235,9 +235,9 @@ open class FixedAspectImageView @JvmOverloads constructor(
 
                         // Allow the width to outgrow its original estimate if height is fixed.
                         // if (!resizeHeight) {
-                        // widthSize = resolveAdjustedSize(newWidth, mMinWidth, mMaxWidth, widthMeasureSpec);
+                        // widthSize = resolveAdjustedSize(newWidth, minWidth, maxWidth, widthMeasureSpec);
                         // }
-                        if (isSizeAcceptable(newWidth, mMinWidth, mMaxWidth, widthMeasureSpec)) {
+                        if (isSizeAcceptable(newWidth, minWidth, maxWidth, widthMeasureSpec)) {
                             widthSize = newWidth
                             done = true
                         }
@@ -252,15 +252,15 @@ open class FixedAspectImageView @JvmOverloads constructor(
                         if (!resizeWidth) {
                             heightSize = resolveAdjustedSize(
                                 newHeight,
-                                mMinHeight,
-                                mMaxHeight,
+                                minHeight,
+                                maxHeight,
                                 heightMeasureSpec,
                             )
                         }
                         if (isSizeAcceptable(
                                 newHeight,
-                                mMinHeight,
-                                mMaxHeight,
+                                minHeight,
+                                maxHeight,
                                 heightMeasureSpec,
                             )
                         ) {

@@ -20,11 +20,5 @@ import android.os.Handler
 import android.os.Looper
 
 object SimpleHandler {
-    private var instance: Handler? = null
-
-    @JvmStatic
-    fun getInstance(): Handler {
-        if (instance == null) instance = Handler(Looper.getMainLooper())
-        return instance!!
-    }
+    val instance: Handler by lazy { Handler(Looper.getMainLooper()) }
 }

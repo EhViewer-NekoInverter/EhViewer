@@ -21,6 +21,6 @@ import kotlinx.parcelize.Parcelize
 @Suppress("JavaDefaultMethodsNotOverriddenByDelegation")
 @Parcelize
 class GalleryTagGroup(
-    private val mTagList: ArrayList<String> = arrayListOf(),
+    private val tags: ArrayList<String> = arrayListOf(),
     var groupName: String? = null,
-) : Parcelable, MutableList<String> by mTagList
+) : Parcelable, MutableList<String> by tags

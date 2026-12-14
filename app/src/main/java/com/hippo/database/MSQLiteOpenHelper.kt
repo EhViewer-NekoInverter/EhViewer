@@ -21,7 +21,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.hippo.util.SqlUtils
 
 internal class MSQLiteOpenHelper(
-    context: Context?,
+    context: Context,
     name: String?,
     private val version: Int,
     private val builder: MSQLiteBuilder,
@@ -31,9 +31,7 @@ internal class MSQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        for (command in builder.getStatements(oldVersion, newVersion)) {
-            db.execSQL(command)
-        }
+        builder.getStatements(oldVersion, newVersion).forEach(db::execSQL)
     }
 
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

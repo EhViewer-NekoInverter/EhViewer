@@ -32,7 +32,7 @@ abstract class TaskPreference(
     attrs: AttributeSet? = null,
 ) : DialogPreference(context, attrs),
     CoroutineScope {
-    lateinit var mDialog: AlertDialog
+    protected lateinit var jobDialog: AlertDialog
 
     override val coroutineContext = Dispatchers.IO + Job()
 
@@ -40,7 +40,7 @@ abstract class TaskPreference(
         builder.setTitle(jobTitle)
             .setMessage(R.string.settings_download_task_confirm)
             .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                mDialog = AlertDialog.Builder(context)
+                jobDialog = AlertDialog.Builder(context)
                     .setTitle(null)
                     .setView(R.layout.preference_dialog_task)
                     .setCancelable(false)

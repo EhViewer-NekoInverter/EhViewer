@@ -22,15 +22,12 @@ object AnimationTime {
     @Volatile
     private var time = 0L
 
-    @JvmStatic
     fun update() {
         time = SystemClock.uptimeMillis()
     }
 
-    @JvmStatic
     fun get(): Long = time
 
-    @JvmStatic
     fun startTime(): Long {
         time = SystemClock.uptimeMillis()
         return time

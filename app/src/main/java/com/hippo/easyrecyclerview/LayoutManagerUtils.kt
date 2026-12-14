@@ -29,19 +29,19 @@ import kotlin.math.abs
 
 object LayoutManagerUtils {
     private val TAG = LayoutManagerUtils::class.java.simpleName
-    private var sCsdfp: Method? = null
-
-    init {
-        try {
-            sCsdfp = StaggeredGridLayoutManager::class.java.getDeclaredMethod(
-                "calculateScrollDirectionForPosition",
-                Int::class.javaPrimitiveType,
-            )
-            sCsdfp!!.isAccessible = true
-        } catch (e: NoSuchMethodException) {
-            // Ignore
-            Log.e(TAG, "Error", e)
+    private val scrollDirectionMethod: Method? = try {
+        StaggeredGridLayoutManager::class.java.getDeclaredMethod(
+            "calculateScrollDirectionForPosition",
+            Int::class.javaPrimitiveType,
+        ).apply {
+            isAccessible = true
         }
+    } catch (e: NoSuchMethodException) {
+        Log.e(TAG, "Error", e)
+        null
+    } catch (e: SecurityException) {
+        Log.e(TAG, "Error", e)
+        null
     }
 
     fun scrollToPositionWithOffset(
@@ -59,7 +59,7 @@ object LayoutManagerUtils {
             else -> {
                 throw IllegalStateException(
                     "Can't do scrollToPositionWithOffset for " +
-                        layoutManager.javaClass.getName(),
+                        layoutManager.javaClass.name,
                 )
             }
         }
@@ -67,45 +67,42 @@ object LayoutManagerUtils {
 
     fun smoothScrollToPosition(
         layoutManager: RecyclerView.LayoutManager,
-        context: Context?,
+        context: Context,
         position: Int,
         millisecondsPerInch: Int = -1,
     ) {
-        val smoothScroller: SimpleSmoothScroller
-        when (layoutManager) {
+        val smoothScroller = when (layoutManager) {
             is LinearLayoutManager -> {
-                smoothScroller =
-                    object : SimpleSmoothScroller(context!!, millisecondsPerInch.toFloat()) {
-                        override fun computeScrollVectorForPosition(targetPosition: Int): PointF? = layoutManager.computeScrollVectorForPosition(targetPosition)
-                    }
+                object : SimpleSmoothScroller(context, millisecondsPerInch.toFloat()) {
+                    override fun computeScrollVectorForPosition(targetPosition: Int): PointF? = layoutManager.computeScrollVectorForPosition(targetPosition)
+                }
             }
             is StaggeredGridLayoutManager -> {
-                smoothScroller =
-                    object : SimpleSmoothScroller(context!!, millisecondsPerInch.toFloat()) {
-                        override fun computeScrollVectorForPosition(targetPosition: Int): PointF? {
-                            var direction = 0
-                            try {
-                                direction = sCsdfp!!.invoke(layoutManager, targetPosition) as Int
-                            } catch (e: IllegalAccessException) {
-                                Log.e(TAG, "Error", e)
-                            } catch (e: InvocationTargetException) {
-                                Log.e(TAG, "Error", e)
-                            }
-                            if (direction == 0) {
-                                return null
-                            }
-                            return if (layoutManager.orientation == StaggeredGridLayoutManager.HORIZONTAL) {
+                object : SimpleSmoothScroller(context, millisecondsPerInch.toFloat()) {
+                    override fun computeScrollVectorForPosition(targetPosition: Int): PointF? {
+                        val method = requireNotNull(scrollDirectionMethod)
+                        val direction = try {
+                            method.invoke(layoutManager, targetPosition) as Int
+                        } catch (e: IllegalAccessException) {
+                            Log.e(TAG, "Error", e)
+                            0
+                        } catch (e: InvocationTargetException) {
+                            Log.e(TAG, "Error", e)
+                            0
+                        }
+                        return when {
+                            direction == 0 -> null
+                            layoutManager.orientation == StaggeredGridLayoutManager.HORIZONTAL ->
                                 PointF(direction.toFloat(), 0f)
-                            } else {
-                                PointF(0f, direction.toFloat())
-                            }
+                            else -> PointF(0f, direction.toFloat())
                         }
                     }
+                }
             }
             else -> {
                 throw IllegalStateException(
                     "Can't do smoothScrollToPosition for " +
-                        layoutManager.javaClass.getName(),
+                        layoutManager.javaClass.name,
                 )
             }
         }
@@ -115,14 +112,14 @@ object LayoutManagerUtils {
 
     fun scrollToPositionProperly(
         layoutManager: RecyclerView.LayoutManager,
-        context: Context?,
+        context: Context,
         position: Int,
         listener: OnScrollToPositionListener?,
     ) {
-        SimpleHandler.getInstance().postDelayed({
+        SimpleHandler.instance.postDelayed({
             val first = getFirstVisibleItemPosition(layoutManager)
             val last = getLastVisibleItemPosition(layoutManager)
-            val offset = abs((position - first).toDouble()).toInt()
+            val offset = abs(position - first)
             val max = last - first
             if (offset < max && max > 0) {
                 smoothScrollToPosition(
@@ -145,12 +142,12 @@ object LayoutManagerUtils {
         is StaggeredGridLayoutManager -> {
             val positions =
                 layoutManager.findFirstVisibleItemPositions(null)
-            MathUtils.min(*positions)
+            positions.minOrNull() ?: RecyclerView.NO_POSITION
         }
         else -> {
             throw IllegalStateException(
                 "Can't do getFirstVisibleItemPosition for " +
-                    layoutManager.javaClass.getName(),
+                    layoutManager.javaClass.name,
             )
         }
     }
@@ -162,12 +159,12 @@ object LayoutManagerUtils {
         is StaggeredGridLayoutManager -> {
             val positions =
                 layoutManager.findLastVisibleItemPositions(null)
-            MathUtils.max(*positions)
+            positions.maxOrNull() ?: RecyclerView.NO_POSITION
         }
         else -> {
             throw IllegalStateException(
                 "Can't do getLastVisibleItemPosition for " +
-                    layoutManager.javaClass.getName(),
+                    layoutManager.javaClass.name,
             )
         }
     }

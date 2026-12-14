@@ -32,5 +32,6 @@ open class FloatAnimation : Animation() {
         current = MathUtils.lerp(from, to, progress)
     }
 
-    open fun get(): Float = current
+    open val value: Float
+        get() = current
 }
