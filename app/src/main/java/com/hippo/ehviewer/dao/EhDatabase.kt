@@ -28,7 +28,7 @@ import androidx.room.RoomDatabase
     exportSchema = false,
 )
 abstract class EhDatabase : RoomDatabase() {
-    abstract fun bookmarksBao(): BookmarksDao
+    abstract fun bookmarksDao(): BookmarksDao
     abstract fun downloadDirnameDao(): DownloadDirnameDao
     abstract fun downloadLabelDao(): DownloadLabelDao
     abstract fun downloadsDao(): DownloadsDao
@@ -40,6 +40,7 @@ abstract class EhDatabase : RoomDatabase() {
 
 fun buildMainDB(context: Context): EhDatabase {
     // TODO: Remove allowMainThreadQueries
-    return Room.databaseBuilder(context, EhDatabase::class.java, "eh.db").allowMainThreadQueries()
+    return Room.databaseBuilder(context, EhDatabase::class.java, "eh.db")
+        .allowMainThreadQueries()
         .build()
 }

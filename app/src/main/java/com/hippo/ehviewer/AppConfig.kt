@@ -33,57 +33,51 @@ object AppConfig {
     @SuppressLint("StaticFieldLeak")
     private lateinit var context: Context
 
-    @JvmStatic
     fun initialize(context: Context) {
         this.context = context.applicationContext
     }
 
-    @JvmStatic
-    fun getExternalAppDir(): File? {
-        if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) return null
-        val dir = context.getExternalFilesDir(null)
-        return dir?.takeIf(FileUtils::ensureDirectory)
-    }
+    val externalAppDir: File?
+        get() {
+            if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) return null
+            return context.getExternalFilesDir(null)?.takeIf(FileUtils::ensureDirectory)
+        }
 
-    @JvmStatic
-    fun getDirInExternalAppDir(filename: String): File? {
-        val parent = getExternalAppDir() ?: return null
+    fun directoryInExternalApp(filename: String): File? {
+        val parent = externalAppDir ?: return null
         return File(parent, filename).takeIf(FileUtils::ensureDirectory)
     }
 
-    @JvmStatic
-    fun getFileInExternalAppDir(filename: String): File? {
-        val parent = getExternalAppDir() ?: return null
+    fun fileInExternalApp(filename: String): File? {
+        val parent = externalAppDir ?: return null
         return File(parent, filename).takeIf(FileUtils::ensureFile)
     }
 
-    @JvmStatic
-    fun getDefaultDownloadDir(): File? = getDirInExternalAppDir("download")
+    val defaultDownloadDir: File?
+        get() = directoryInExternalApp("download")
 
-    @JvmStatic
-    fun getExternalTempDir(): File? = context.externalCacheDir?.let { File(it, "temp") }
-        ?.takeIf(FileUtils::ensureDirectory)
+    val externalTempDir: File?
+        get() = context.externalCacheDir?.let { File(it, "temp") }
+            ?.takeIf(FileUtils::ensureDirectory)
 
-    @JvmStatic
-    fun getExternalCopyTempDir(): File? = context.externalCacheDir?.let { File(it, "copy") }
-        ?.takeIf(FileUtils::ensureDirectory)
+    val externalCopyTempDir: File?
+        get() = context.externalCacheDir?.let { File(it, "copy") }
+            ?.takeIf(FileUtils::ensureDirectory)
 
-    @JvmStatic
-    fun getExternalParseErrorDir(): File? = getDirInExternalAppDir("parse_error")
+    val externalParseErrorDir: File?
+        get() = directoryInExternalApp("parse_error")
 
-    @JvmStatic
-    fun getExternalCrashDir(): File? = getDirInExternalAppDir("crash")
+    val externalCrashDir: File?
+        get() = directoryInExternalApp("crash")
 
-    @JvmStatic
-    fun getTempDir(): File? = context.cacheDir?.let { File(it, "temp") }
-        ?.takeIf(FileUtils::ensureDirectory)
+    val tempDir: File?
+        get() = context.cacheDir?.let { File(it, "temp") }
+            ?.takeIf(FileUtils::ensureDirectory)
 
-    @JvmStatic
-    fun createTempFile(): File? = FileUtils.createTempFile(getTempDir(), null)
+    fun createTempFile(): File? = FileUtils.createTempFile(tempDir, null)
 
-    @JvmStatic
     fun saveParseErrorBody(error: ParseException, body: String?) {
-        val dir = getExternalParseErrorDir() ?: return
+        val dir = externalParseErrorDir ?: return
         val file = File(dir, "${ReadableTime.getFilenamableTime()}.txt")
         try {
             FileOutputStream(file).use { output ->
@@ -99,8 +93,7 @@ object AppConfig {
         }
     }
 
-    @JvmStatic
-    fun getFilesDir(name: String): File? {
+    fun filesDirectory(name: String): File? {
         val parent = context.filesDir ?: return null
         val dir = File(parent, name)
         return dir.takeIf { it.isDirectory || it.mkdirs() }

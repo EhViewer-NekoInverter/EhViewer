@@ -20,16 +20,12 @@ import android.os.Process
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicInteger
 
-open class PriorityThread : Thread {
-    private val priority: Int
-
-    constructor(runnable: Runnable?, priority: Int) : super(runnable) {
-        this.priority = priority
-    }
-
-    constructor(runnable: Runnable?, name: String?, priority: Int) : super(runnable, name) {
-        this.priority = priority
-    }
+open class PriorityThread(
+    runnable: Runnable?,
+    name: String?,
+    private val priority: Int,
+) : Thread(runnable, name) {
+    constructor(runnable: Runnable?, priority: Int) : this(runnable, null, priority)
 
     override fun run() {
         Process.setThreadPriority(priority)

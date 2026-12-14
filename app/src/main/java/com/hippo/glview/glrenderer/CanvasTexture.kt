@@ -26,7 +26,7 @@ abstract class CanvasTexture(width: Int, height: Int) : UploadedTexture() {
     }
 
     override fun onGetBitmap(): Bitmap {
-        val bitmap = Bitmap.createBitmap(mWidth, mHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(pixelWidth, pixelHeight, Bitmap.Config.ARGB_8888)
         onDraw(Canvas(bitmap), bitmap)
         return bitmap
     }

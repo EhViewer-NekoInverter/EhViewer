@@ -67,14 +67,14 @@ class CookieSignInScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_cookie_sign_in, container, false)
-        val loginForm = ViewUtils.`$$`(view, R.id.cookie_signin_form)
-        mProgress = ViewUtils.`$$`(view, R.id.progress)
-        mIpbMemberIdLayout = ViewUtils.`$$`(loginForm, R.id.ipb_member_id_layout) as TextInputLayout
+        val loginForm = ViewUtils.requireViewById(view, R.id.cookie_signin_form)
+        mProgress = ViewUtils.requireViewById(view, R.id.progress)
+        mIpbMemberIdLayout = ViewUtils.requireViewById(loginForm, R.id.ipb_member_id_layout) as TextInputLayout
         mIpbMemberId = mIpbMemberIdLayout!!.editText!!
-        mIpbPassHashLayout = ViewUtils.`$$`(loginForm, R.id.ipb_pass_hash_layout) as TextInputLayout
+        mIpbPassHashLayout = ViewUtils.requireViewById(loginForm, R.id.ipb_pass_hash_layout) as TextInputLayout
         mIpbPassHash = mIpbPassHashLayout!!.editText!!
-        mOk = ViewUtils.`$$`(loginForm, R.id.ok)
-        mFromClipboard = ViewUtils.`$$`(loginForm, R.id.from_clipboard) as TextView
+        mOk = ViewUtils.requireViewById(loginForm, R.id.ok)
+        mFromClipboard = ViewUtils.requireViewById(loginForm, R.id.from_clipboard) as TextView
         mFromClipboard!!.run {
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
         }

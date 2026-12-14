@@ -32,12 +32,12 @@ open class CheckTextView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : AppCompatCheckedTextView(context, attrs, defStyleAttr),
     View.OnClickListener {
-    private val mSelfBounds = Rect()
-    private val mOverlayBounds = Rect()
-    private var mForegroundInPadding = true
-    private var mForegroundBoundsChanged = false
-    private var mForeground: Drawable? = null
-    private var mForegroundGravity = Gravity.FILL
+    private val selfBounds = Rect()
+    private val overlayBounds = Rect()
+    private var foregroundInPadding = true
+    private var foregroundBoundsChanged = false
+    private var foreground: Drawable? = null
+    private var foregroundGravity = Gravity.FILL
 
     init {
         context.withStyledAttributes(
@@ -46,14 +46,14 @@ open class CheckTextView @JvmOverloads constructor(
             defStyleAttr,
             0,
         ) {
-            mForegroundGravity = getInt(
+            foregroundGravity = getInt(
                 R.styleable.CheckTextView_android_foregroundGravity,
-                mForegroundGravity,
+                foregroundGravity,
             )
             getDrawable(R.styleable.CheckTextView_android_foreground)?.let {
                 foreground = it
             }
-            mForegroundInPadding = getBoolean(
+            foregroundInPadding = getBoolean(
                 R.styleable.CheckTextView_foregroundInsidePadding,
                 true,
             )
@@ -67,7 +67,7 @@ open class CheckTextView @JvmOverloads constructor(
      * @return foreground gravity.
      * @see .setForegroundGravity
      */
-    override fun getForegroundGravity(): Int = mForegroundGravity
+    override fun getForegroundGravity(): Int = foregroundGravity
 
     /**
      * Describes how the foreground is positioned. Defaults to START and TOP.
@@ -76,37 +76,33 @@ open class CheckTextView @JvmOverloads constructor(
      * @see .getForegroundGravity
      */
     override fun setForegroundGravity(foregroundGravity: Int) {
-        var sForegroundGravity = foregroundGravity
-        if (mForegroundGravity != sForegroundGravity) {
-            if (sForegroundGravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK == 0) {
-                sForegroundGravity = sForegroundGravity or Gravity.START
+        var resolvedGravity = foregroundGravity
+        if (foregroundGravity != this.foregroundGravity) {
+            if (resolvedGravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK == 0) {
+                resolvedGravity = resolvedGravity or Gravity.START
             }
-            if (sForegroundGravity and Gravity.VERTICAL_GRAVITY_MASK == 0) {
-                sForegroundGravity = sForegroundGravity or Gravity.TOP
+            if (resolvedGravity and Gravity.VERTICAL_GRAVITY_MASK == 0) {
+                resolvedGravity = resolvedGravity or Gravity.TOP
             }
-            mForegroundGravity = sForegroundGravity
-            if (mForegroundGravity == Gravity.FILL && mForeground != null) {
+            this.foregroundGravity = resolvedGravity
+            if (resolvedGravity == Gravity.FILL) {
                 val padding = Rect()
-                mForeground!!.getPadding(padding)
+                foreground?.getPadding(padding)
             }
             requestLayout()
         }
     }
 
-    override fun verifyDrawable(who: Drawable): Boolean = super.verifyDrawable(who) || who === mForeground
+    override fun verifyDrawable(who: Drawable): Boolean = super.verifyDrawable(who) || who === foreground
 
     override fun jumpDrawablesToCurrentState() {
         super.jumpDrawablesToCurrentState()
-        if (mForeground != null) {
-            mForeground!!.jumpToCurrentState()
-        }
+        foreground?.jumpToCurrentState()
     }
 
     override fun drawableStateChanged() {
         super.drawableStateChanged()
-        if (mForeground != null && mForeground!!.isStateful) {
-            mForeground!!.state = drawableState
-        }
+        foreground?.takeIf(Drawable::isStateful)?.state = drawableState
     }
 
     /**
@@ -115,7 +111,7 @@ open class CheckTextView @JvmOverloads constructor(
      *
      * @return A Drawable or null if no foreground was set.
      */
-    override fun getForeground(): Drawable = mForeground!!
+    override fun getForeground(): Drawable = checkNotNull(foreground)
 
     /**
      * Supply a Drawable that is to be rendered on top of all of the child
@@ -126,19 +122,19 @@ open class CheckTextView @JvmOverloads constructor(
      * @param drawable The Drawable to be drawn on top of the children.
      */
     override fun setForeground(drawable: Drawable?) {
-        if (mForeground !== drawable) {
-            mForeground?.let {
+        if (foreground !== drawable) {
+            foreground?.let {
                 it.callback = null
                 unscheduleDrawable(it)
             }
-            mForeground = drawable
+            foreground = drawable
             if (drawable != null) {
                 setWillNotDraw(false)
                 drawable.callback = this
                 if (drawable.isStateful) {
                     drawable.state = drawableState
                 }
-                if (mForegroundGravity == Gravity.FILL) {
+                if (foregroundGravity == Gravity.FILL) {
                     val padding = Rect()
                     drawable.getPadding(padding)
                 }
@@ -152,31 +148,30 @@ open class CheckTextView @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        mForegroundBoundsChanged = mForegroundBoundsChanged or changed
+        foregroundBoundsChanged = foregroundBoundsChanged or changed
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        mForegroundBoundsChanged = true
+        foregroundBoundsChanged = true
     }
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
-        if (mForeground != null) {
-            val foreground: Drawable = mForeground!!
-            if (mForegroundBoundsChanged) {
-                mForegroundBoundsChanged = false
-                val selfBounds = mSelfBounds
-                val overlayBounds = mOverlayBounds
+        foreground?.let { foreground ->
+            if (foregroundBoundsChanged) {
+                foregroundBoundsChanged = false
+                val selfBounds = selfBounds
+                val overlayBounds = overlayBounds
                 val w = right - left
                 val h = bottom - top
-                if (mForegroundInPadding) {
+                if (foregroundInPadding) {
                     selfBounds[0, 0, w] = h
                 } else {
                     selfBounds[paddingLeft, paddingTop, w - paddingRight] = h - paddingBottom
                 }
                 Gravity.apply(
-                    mForegroundGravity,
+                    foregroundGravity,
                     foreground.intrinsicWidth,
                     foreground.intrinsicHeight,
                     selfBounds,
@@ -190,9 +185,7 @@ open class CheckTextView @JvmOverloads constructor(
 
     override fun drawableHotspotChanged(x: Float, y: Float) {
         super.drawableHotspotChanged(x, y)
-        if (mForeground != null) {
-            mForeground!!.setHotspot(x, y)
-        }
+        foreground?.setHotspot(x, y)
     }
 
     override fun onClick(v: View) {

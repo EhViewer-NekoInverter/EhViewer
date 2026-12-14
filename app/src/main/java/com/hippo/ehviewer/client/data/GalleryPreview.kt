@@ -33,6 +33,8 @@ class GalleryPreview(
 ) : Parcelable {
     fun load(view: LoadImageView) {
         view.setClip(offsetX, offsetY, clipWidth, clipHeight)
-        view.load(imageKey!!, imageUrl!!, offsetY == Int.MIN_VALUE || isAtLeastQ)
+        val imageKey = imageKey ?: return
+        val imageUrl = imageUrl ?: return
+        view.load(imageKey, imageUrl, offsetY == Int.MIN_VALUE || isAtLeastQ)
     }
 }

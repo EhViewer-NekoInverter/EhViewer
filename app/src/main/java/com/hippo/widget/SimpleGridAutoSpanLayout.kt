@@ -30,14 +30,14 @@ internal fun suitableGridSpanCount(total: Int, single: Int): Int {
 
 internal fun minGridSpanCount(total: Int, single: Int): Int = Math.max(1, total / single)
 
-open class SimpleGridAutoSpanLayout : SimpleGridLayout {
+open class SimpleGridAutoSpanLayout @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyle: Int = 0,
+) : SimpleGridLayout(context, attrs, defStyle) {
     private var columnSize = -1
     private var columnSizeChanged = true
     private var strategy = 0
-
-    constructor(context: Context) : super(context)
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
-    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle)
 
     open fun setColumnSize(columnSize: Int) {
         if (columnSize == this.columnSize) return
@@ -57,9 +57,9 @@ open class SimpleGridAutoSpanLayout : SimpleGridLayout {
         if (columnSizeChanged && columnSize > 0 && widthMode == MeasureSpec.EXACTLY) {
             val totalSpace = widthSize - paddingRight - paddingLeft
             val spanCount = if (strategy == STRATEGY_SUITABLE_SIZE) {
-                getSpanCountForSuitableSize(totalSpace, columnSize)
+                suitableGridSpanCount(totalSpace, columnSize)
             } else {
-                getSpanCountForMinSize(totalSpace, columnSize)
+                minGridSpanCount(totalSpace, columnSize)
             }
             setColumnCount(spanCount)
             columnSizeChanged = false
@@ -69,11 +69,5 @@ open class SimpleGridAutoSpanLayout : SimpleGridLayout {
 
     companion object {
         const val STRATEGY_SUITABLE_SIZE = 1
-
-        @JvmStatic
-        fun getSpanCountForSuitableSize(total: Int, single: Int): Int = suitableGridSpanCount(total, single)
-
-        @JvmStatic
-        fun getSpanCountForMinSize(total: Int, single: Int): Int = minGridSpanCount(total, single)
     }
 }

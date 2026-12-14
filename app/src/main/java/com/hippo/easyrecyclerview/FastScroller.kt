@@ -16,6 +16,7 @@
 package com.hippo.easyrecyclerview
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -34,11 +35,8 @@ import com.hippo.ehviewer.R
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleAnimatorListener
 import com.hippo.yorozuya.SimpleHandler
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 class FastScroller @JvmOverloads constructor(
     context: Context,
@@ -49,56 +47,58 @@ class FastScroller @JvmOverloads constructor(
     attrs,
     defStyleAttr,
 ) {
-    private var mSimpleHandler: Handler? = null
-    private var mDraggable = false
-    private var mMinHandlerHeight = 0
-    private var mRecyclerView: RecyclerView? = null
-    private var mOnScrollChangeListener: RecyclerView.OnScrollListener? = null
-    private var mAdapter: RecyclerView.Adapter<*>? = null
-    private var mAdapterDataObserver: AdapterDataObserver? = null
-    private var mHandler: Drawable? = null
-    private var mHandlerOffset = INVALID
-    private var mHandlerHeight = INVALID
-    private var mDownX = INVALID.toFloat()
-    private var mDownY = INVALID.toFloat()
-    private var mLastMotionY = INVALID.toFloat()
-    private var mDragged = false
-    private var mCantDrag = false
-    private var mTouchSlop = 0
-    private var mListener: OnDragHandlerListener? = null
-    private var mShowAnimator: ObjectAnimator? = null
-    private var mHideAnimator: ObjectAnimator? = null
-    private val mHideRunnable = Runnable { mHideAnimator!!.start() }
+    private val simpleHandler: Handler = SimpleHandler.instance
+    private var draggable = false
+    private var minHandlerHeight = 0
+    private var recyclerView: RecyclerView? = null
+    private var scrollChangeListener: RecyclerView.OnScrollListener? = null
+    private var adapter: RecyclerView.Adapter<*>? = null
+    private var adapterDataObserver: AdapterDataObserver? = null
+    private var handlerDrawable: Drawable? = null
+    private var handlerOffset = INVALID
+    private var handlerHeight = INVALID
+    private var downX = INVALID.toFloat()
+    private var downY = INVALID.toFloat()
+    private var lastMotionY = INVALID.toFloat()
+    private var dragged = false
+    private var cantDrag = false
+    private var touchSlop = 0
+    private var dragListener: OnDragHandlerListener? = null
+    private lateinit var showAnimator: ObjectAnimator
+    private lateinit var hideAnimator: ObjectAnimator
+    private val hideRunnable = Runnable { hideAnimator.start() }
 
     init {
         init(context, attrs, defStyleAttr)
     }
 
     private fun init(context: Context, attrs: AttributeSet?, defStyleAttr: Int) {
-        mSimpleHandler = SimpleHandler.getInstance()
         context.withStyledAttributes(attrs, R.styleable.FastScroller, defStyleAttr, 0) {
-            mHandler = getDrawable(R.styleable.FastScroller_handler)
-            mDraggable = getBoolean(R.styleable.FastScroller_draggable, true)
+            handlerDrawable = getDrawable(R.styleable.FastScroller_handler)
+            draggable = getBoolean(R.styleable.FastScroller_draggable, true)
         }
-        setAlpha(0.0f)
+        alpha = 0f
         visibility = INVISIBLE
-        mMinHandlerHeight = LayoutUtils.dp2pix(context, MIN_HANDLER_HEIGHT_DP.toFloat())
-        mTouchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        mShowAnimator = ObjectAnimator.ofFloat(this, "alpha", 1.0f)
-        mShowAnimator!!.interpolator = AnimationUtils.FAST_SLOW_INTERPOLATOR
-        mShowAnimator!!.setDuration(SCROLL_BAR_FADE_DURATION.toLong())
-        mHideAnimator = ObjectAnimator.ofFloat(this, "alpha", 0.0f)
-        mHideAnimator!!.interpolator = AnimationUtils.SLOW_FAST_INTERPOLATOR
-        mHideAnimator!!.setDuration(SCROLL_BAR_FADE_DURATION.toLong())
-        mHideAnimator!!.addListener(object : SimpleAnimatorListener() {
-            private var mCancel = false
+        minHandlerHeight = LayoutUtils.dpToPx(context, MIN_HANDLER_HEIGHT_DP.toFloat())
+        touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        showAnimator = ObjectAnimator.ofFloat(this, "alpha", 1f).apply {
+            interpolator = AnimationUtils.fastSlowInterpolator
+            duration = SCROLL_BAR_FADE_DURATION.toLong()
+        }
+        hideAnimator = ObjectAnimator.ofFloat(this, "alpha", 0f).apply {
+            interpolator = AnimationUtils.slowFastInterpolator
+            duration = SCROLL_BAR_FADE_DURATION.toLong()
+        }
+        hideAnimator.addListener(object : AnimatorListenerAdapter() {
+            private var canceled = false
+
             override fun onAnimationCancel(animation: Animator) {
-                mCancel = true
+                canceled = true
             }
 
             override fun onAnimationEnd(animation: Animator) {
-                if (mCancel) {
-                    mCancel = false
+                if (canceled) {
+                    canceled = false
                 } else {
                     visibility = INVISIBLE
                 }
@@ -107,82 +107,76 @@ class FastScroller @JvmOverloads constructor(
     }
 
     fun setOnDragHandlerListener(listener: OnDragHandlerListener?) {
-        mListener = listener
+        dragListener = listener
     }
 
     private fun updatePosition(show: Boolean) {
-        if (mRecyclerView == null) {
-            return
-        }
-        val paddingTop = paddingTop
-        val paddingBottom = paddingBottom
+        val recyclerView = recyclerView ?: return
         val height = height - paddingTop - paddingBottom
-        val offset = mRecyclerView!!.computeVerticalScrollOffset()
-        val extent = mRecyclerView!!.computeVerticalScrollExtent()
-        val range = mRecyclerView!!.computeVerticalScrollRange()
+        val offset = recyclerView.computeVerticalScrollOffset()
+        val extent = recyclerView.computeVerticalScrollExtent()
+        val range = recyclerView.computeVerticalScrollRange()
         if (height <= 0 || extent >= range || extent <= 0) {
             return
         }
-        var endOffset = height.toLong() * offset / range
-        var endHeight = height * extent / range
-        endHeight = max(endHeight.toDouble(), mMinHandlerHeight.toDouble()).toInt()
-        endOffset = min(endOffset.toDouble(), (height - endHeight).toDouble()).toLong()
-        mHandlerOffset = (endOffset + paddingTop).toInt()
-        mHandlerHeight = endHeight
+        val endHeight = (height * extent / range).coerceAtLeast(minHandlerHeight)
+        val endOffset = (height.toLong() * offset / range).coerceAtMost((height - endHeight).toLong())
+        handlerOffset = (endOffset + paddingTop).toInt()
+        handlerHeight = endHeight
         if (show) {
-            if (mHideAnimator!!.isRunning) {
-                mHideAnimator!!.cancel()
-                mShowAnimator!!.start()
-            } else if (visibility != VISIBLE && !mShowAnimator!!.isRunning) {
+            if (hideAnimator.isRunning) {
+                hideAnimator.cancel()
+                showAnimator.start()
+            } else if (visibility != VISIBLE && !showAnimator.isRunning) {
                 visibility = VISIBLE
-                mShowAnimator!!.start()
+                showAnimator.start()
             }
-            val handler = mSimpleHandler
-            handler!!.removeCallbacks(mHideRunnable)
-            if (!mDragged) {
-                handler.postDelayed(mHideRunnable, SCROLL_BAR_DELAY.toLong())
+            simpleHandler.removeCallbacks(hideRunnable)
+            if (!dragged) {
+                simpleHandler.postDelayed(hideRunnable, SCROLL_BAR_DELAY.toLong())
             }
         }
     }
 
     fun setHandlerDrawable(drawable: Drawable?) {
-        mHandler = drawable
+        handlerDrawable = drawable
         invalidate()
     }
 
     var isDraggable: Boolean
-        get() = mDraggable
+        get() = draggable
         set(draggable) {
-            mDraggable = draggable
-            if (mDragged) {
-                mDragged = false
+            this.draggable = draggable
+            if (dragged) {
+                dragged = false
             }
-            mSimpleHandler!!.removeCallbacks(mHideRunnable)
-            mHideRunnable.run()
+            simpleHandler.removeCallbacks(hideRunnable)
+            hideRunnable.run()
         }
 
     val isAttached: Boolean
-        get() = mRecyclerView != null
+        get() = recyclerView != null
 
     fun attachToRecyclerView(recyclerView: RecyclerView?) {
         if (recyclerView == null) {
             return
         }
-        check(mRecyclerView == null) {
+        check(this.recyclerView == null) {
             "The FastScroller is already attached to a RecyclerView, " +
-                "call detachedFromRecyclerView first"
+                "call detachFromRecyclerView first"
         }
-        mRecyclerView = recyclerView
-        mOnScrollChangeListener = object : RecyclerView.OnScrollListener() {
+        this.recyclerView = recyclerView
+        val listener = object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 updatePosition(true)
                 invalidate()
             }
         }
-        recyclerView.addOnScrollListener(mOnScrollChangeListener!!)
-        mAdapter = recyclerView.adapter
-        if (mAdapter != null) {
-            mAdapterDataObserver = object : AdapterDataObserver() {
+        scrollChangeListener = listener
+        recyclerView.addOnScrollListener(listener)
+        adapter = recyclerView.adapter
+        adapter?.let { currentAdapter ->
+            val observer = object : AdapterDataObserver() {
                 override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
                     super.onItemRangeChanged(positionStart, itemCount)
                     updatePosition(false)
@@ -213,109 +207,113 @@ class FastScroller @JvmOverloads constructor(
                     invalidate()
                 }
             }
-            mAdapter!!.registerAdapterDataObserver(mAdapterDataObserver!!)
+            adapterDataObserver = observer
+            currentAdapter.registerAdapterDataObserver(observer)
         }
     }
 
-    fun detachedFromRecyclerView() {
-        if (mRecyclerView != null && mOnScrollChangeListener != null) {
-            mRecyclerView!!.removeOnScrollListener(mOnScrollChangeListener!!)
+    fun detachFromRecyclerView() {
+        scrollChangeListener?.let {
+            recyclerView?.removeOnScrollListener(it)
         }
-        mRecyclerView = null
-        mOnScrollChangeListener = null
-        if (mAdapter != null && mAdapterDataObserver != null) {
-            mAdapter!!.unregisterAdapterDataObserver(mAdapterDataObserver!!)
+        recyclerView = null
+        scrollChangeListener = null
+        adapterDataObserver?.let {
+            adapter?.unregisterAdapterDataObserver(it)
         }
-        mAdapter = null
-        mAdapterDataObserver = null
-        setAlpha(0.0f)
+        adapter = null
+        adapterDataObserver = null
+        alpha = 0f
         visibility = INVISIBLE
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (mRecyclerView == null || mHandler == null) {
+        if (recyclerView == null || handlerDrawable == null) {
             return
         }
-        if (mHandlerHeight == INVALID) {
+        if (handlerHeight == INVALID) {
             updatePosition(false)
         }
-        if (mHandlerHeight == INVALID) {
+        if (handlerHeight == INVALID) {
             return
         }
-        val paddingLeft = getPaddingLeft()
-        canvas.withTranslation(paddingLeft.toFloat(), mHandlerOffset.toFloat()) {
-            mHandler!!.setBounds(0, 0, width - paddingLeft - getPaddingRight(), mHandlerHeight)
-            mHandler!!.draw(canvas)
+        handlerDrawable?.let { drawable ->
+            canvas.withTranslation(paddingLeft.toFloat(), handlerOffset.toFloat()) {
+                drawable.setBounds(0, 0, width - paddingLeft - paddingRight, handlerHeight)
+                drawable.draw(canvas)
+            }
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!mDraggable || visibility != VISIBLE || mRecyclerView == null || mHandlerHeight == INVALID) {
+        val recyclerView = recyclerView
+        if (!draggable || visibility != VISIBLE || recyclerView == null || handlerHeight == INVALID) {
             return false
         }
         val action = event.action
         if (action == MotionEvent.ACTION_DOWN) {
-            mCantDrag = false
+            cantDrag = false
         }
-        if (mCantDrag) {
+        if (cantDrag) {
             return false
         }
         when (action) {
             MotionEvent.ACTION_DOWN -> {
-                mDragged = false
-                mDownX = event.x
-                mDownY = event.y
-                if (mDownY < mHandlerOffset || mDownY > mHandlerOffset + mHandlerHeight) {
-                    mCantDrag = true
+                dragged = false
+                downX = event.x
+                downY = event.y
+                if (downY < handlerOffset || downY > handlerOffset + handlerHeight) {
+                    cantDrag = true
                     return false
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!mDragged) {
+                if (!dragged) {
                     val x = event.x
                     val y = event.y
                     // Check touch slop
-                    if (MathUtils.dist(x, y, mDownX, mDownY) < mTouchSlop) {
+                    if (MathUtils.dist(x, y, downX, downY) < touchSlop) {
                         return true
                     }
-                    if (abs((x - mDownX).toDouble()) > abs((y - mDownY).toDouble()) || y < mHandlerOffset || y > mHandlerOffset + mHandlerHeight) {
-                        mCantDrag = true
+                    if (abs((x - downX).toDouble()) > abs((y - downY).toDouble()) ||
+                        y < handlerOffset ||
+                        y > handlerOffset + handlerHeight
+                    ) {
+                        cantDrag = true
                         return false
                     } else {
-                        mDragged = true
-                        mSimpleHandler!!.removeCallbacks(mHideRunnable)
-                        // Update mLastMotionY
-                        mLastMotionY =
-                            if (mDownY < mHandlerOffset || mDownY >= mHandlerOffset + mHandlerHeight) {
+                        dragged = true
+                        simpleHandler.removeCallbacks(hideRunnable)
+                        // Update lastMotionY
+                        lastMotionY =
+                            if (downY < handlerOffset || downY >= handlerOffset + handlerHeight) {
                                 // the point out of handler, make the point in handler center
-                                mHandlerOffset + mHandlerHeight.toFloat() / 2
+                                handlerOffset + handlerHeight.toFloat() / 2
                             } else {
-                                mDownY
+                                downY
                             }
                         // Notify
-                        if (mListener != null) {
-                            mListener!!.onStartDragHandler()
-                        }
+                        dragListener?.onStartDragHandler()
                     }
                 }
-                val range = mRecyclerView!!.computeVerticalScrollRange()
+                val range = recyclerView.computeVerticalScrollRange()
                 if (range <= 0) {
                     return true
                 }
                 val y = event.y
                 val scroll =
-                    (range * (y - mLastMotionY) / (height - paddingTop - paddingBottom)).toInt()
-                mRecyclerView!!.scrollBy(0, scroll)
-                mLastMotionY = y
+                    (range * (y - lastMotionY) / (height - paddingTop - paddingBottom)).toInt()
+                recyclerView.scrollBy(0, scroll)
+                lastMotionY = y
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 // Notify
-                if (mDragged && mListener != null) {
-                    mListener!!.onEndDragHandler()
+                if (dragged) {
+                    dragListener?.onEndDragHandler()
                 }
-                mDragged = false
-                mSimpleHandler!!.postDelayed(mHideRunnable, SCROLL_BAR_DELAY.toLong())
+                dragged = false
+                simpleHandler.postDelayed(hideRunnable, SCROLL_BAR_DELAY.toLong())
             }
         }
         return true

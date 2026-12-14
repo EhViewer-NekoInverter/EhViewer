@@ -33,19 +33,19 @@ open class GLES11IdImpl : GLId {
 
     override fun glDeleteTextures(gl: GL11?, n: Int, textures: IntArray, offset: Int) {
         synchronized(lock) {
-            gl!!.glDeleteTextures(n, textures, offset)
+            requireNotNull(gl).glDeleteTextures(n, textures, offset)
         }
     }
 
     override fun glDeleteBuffers(gl: GL11?, n: Int, buffers: IntArray, offset: Int) {
         synchronized(lock) {
-            gl!!.glDeleteBuffers(n, buffers, offset)
+            requireNotNull(gl).glDeleteBuffers(n, buffers, offset)
         }
     }
 
     override fun glDeleteFramebuffers(gl: GL11ExtensionPack?, n: Int, buffers: IntArray, offset: Int) {
         synchronized(lock) {
-            gl!!.glDeleteFramebuffersOES(n, buffers, offset)
+            requireNotNull(gl).glDeleteFramebuffersOES(n, buffers, offset)
         }
     }
 

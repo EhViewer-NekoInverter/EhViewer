@@ -15,8 +15,6 @@
  * You should have received a copy of the GNU General Public License along with EhViewer.
  * If not, see <https://www.gnu.org/licenses/>.
  */
-@file:JvmName("IOUtilsKt")
-
 package com.hippo.yorozuya
 
 import com.hippo.util.isAtLeastN

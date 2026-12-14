@@ -29,7 +29,7 @@ import com.hippo.ehviewer.Settings
 import com.hippo.yorozuya.ViewUtils
 import rikka.core.res.resolveColor
 
-class GalleryGuideView @JvmOverloads constructor(
+class GalleryGuideView(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,

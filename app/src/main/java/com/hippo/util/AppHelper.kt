@@ -22,10 +22,10 @@ import com.hippo.ehviewer.R
 
 object AppHelper {
     fun share(from: Activity, text: String?): Boolean {
-        val sendIntent = Intent()
-        sendIntent.action = Intent.ACTION_SEND
-        sendIntent.putExtra(Intent.EXTRA_TEXT, text)
-        sendIntent.type = "text/plain"
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            putExtra(Intent.EXTRA_TEXT, text)
+            type = "text/plain"
+        }
         val chooser = Intent.createChooser(sendIntent, from.getString(R.string.share))
         return runCatching {
             from.startActivity(chooser)

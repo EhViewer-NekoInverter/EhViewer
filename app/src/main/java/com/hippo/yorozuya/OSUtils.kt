@@ -16,7 +16,6 @@
 
 package com.hippo.yorozuya
 
-import android.os.Looper
 import android.util.Log
 import java.io.BufferedReader
 import java.io.FileReader
@@ -26,41 +25,32 @@ import java.util.regex.Pattern
 object OSUtils {
     private val memInfoPattern = Pattern.compile("^([a-zA-Z]*):[ \t]*([0-9]*)[ \t]kB")
     private var totalMem = Long.MIN_VALUE
+    val appAllocatedMemory: Long
+        get() = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
 
-    @JvmStatic
-    fun checkMainLoop() {
-        if (Looper.myLooper() != Looper.getMainLooper()) throw IllegalStateException("It is in not main loop!")
-    }
+    val appMaxMemory: Long
+        get() = Runtime.getRuntime().maxMemory()
 
-    @JvmStatic
-    fun getAppAllocatedMemory(): Long = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
-
-    @JvmStatic
-    fun getAppMaxMemory(): Long = Runtime.getRuntime().maxMemory()
-
-    @JvmStatic
-    fun getTotalMemory(): Long {
-        if (totalMem == Long.MIN_VALUE) {
-            var reader: BufferedReader? = null
+    val totalMemory: Long
+        get() {
+            if (totalMem != Long.MIN_VALUE) return totalMem
             try {
-                reader = BufferedReader(FileReader("/proc/meminfo"), 64)
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    val matcher = memInfoPattern.matcher(line)
-                    if (matcher.find() && matcher.group(1) == "MemTotal") {
-                        var mem = NumberUtils.parseLongSafely(matcher.group(2), -1L)
-                        if (mem != -1L) mem *= 1024
-                        totalMem = mem
-                        break
+                BufferedReader(FileReader("/proc/meminfo"), 64).use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        val matcher = memInfoPattern.matcher(line)
+                        if (matcher.find() && matcher.group(1) == "MemTotal") {
+                            var mem = matcher.group(2)?.toLongOrNull() ?: -1L
+                            if (mem != -1L) mem *= 1024
+                            totalMem = mem
+                            break
+                        }
                     }
                 }
             } catch (e: IOException) {
                 Log.e("OSUtils", "Error getting total memory", e)
-            } finally {
-                IOUtils.closeQuietly(reader)
             }
             if (totalMem == Long.MIN_VALUE) totalMem = -1L
+            return totalMem
         }
-        return totalMem
-    }
 }

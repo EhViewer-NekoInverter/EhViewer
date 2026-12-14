@@ -24,21 +24,17 @@ import com.hippo.ehviewer.R
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.ViewUtils
 
-open class SimpleGridLayout : ViewGroup {
+open class SimpleGridLayout(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyle: Int = 0,
+) : ViewGroup(context, attrs, defStyle) {
     private var columnCount = 0
     private var itemMargin = 0
-    private var rowHeights: IntArray? = null
+    private var rowHeights = IntArray(0)
     private var itemWidth = 0
 
-    constructor(context: Context) : super(context) {
-        init(context, null)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle) {
+    init {
         init(context, attrs)
     }
 
@@ -69,8 +65,8 @@ open class SimpleGridLayout : ViewGroup {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val maxRowCount = MathUtils.ceilDivide(childCount, columnCount)
-        if (rowHeights?.size != maxRowCount) rowHeights = IntArray(maxRowCount)
-        val heights = rowHeights!!
+        if (rowHeights.size != maxRowCount) rowHeights = IntArray(maxRowCount)
+        val heights = rowHeights
         val widthMode = MeasureSpec.getMode(widthMeasureSpec)
         val heightMode = MeasureSpec.getMode(heightMeasureSpec)
         val maxWidth = if (widthMode == MeasureSpec.UNSPECIFIED) 300 else MeasureSpec.getSize(widthMeasureSpec)
@@ -115,7 +111,7 @@ open class SimpleGridLayout : ViewGroup {
             if (child.visibility == View.GONE) continue
             if (indexInRow == columnCount) {
                 left = paddingLeft
-                top += rowHeights!![row] + itemMargin
+                top += rowHeights[row] + itemMargin
                 indexInRow = 0
                 row++
             }

@@ -27,7 +27,7 @@ open class AutoGridLayoutManager : GridLayoutManager {
     private var columnSizeChanged = true
     private var strategy = 0
     private var fakePadding = 0
-    private var listeners: MutableList<OnUpdateSpanCountListener?>? = null
+    private val listeners = mutableListOf<OnUpdateSpanCountListener>()
 
     constructor(context: Context, columnSize: Int, fakePadding: Int) : super(context, 1) {
         this.fakePadding = fakePadding
@@ -65,21 +65,17 @@ open class AutoGridLayoutManager : GridLayoutManager {
             }
             spanCount = count
             columnSizeChanged = false
-            listeners?.let { items ->
-                val countBeforeCallbacks = items.size
-                for (i in 0 until countBeforeCallbacks) items[i]!!.onUpdateSpanCount(count)
-            }
+            listeners.toList().forEach { it.onUpdateSpanCount(count) }
         }
         super.onLayoutChildren(recycler, state)
     }
 
-    open fun addOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener?) {
-        val items = listeners ?: mutableListOf<OnUpdateSpanCountListener?>().also { listeners = it }
-        items.add(listener)
+    open fun addOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener) {
+        listeners.add(listener)
     }
 
-    open fun removeOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener?) {
-        listeners?.remove(listener)
+    open fun removeOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener) {
+        listeners.remove(listener)
     }
 
     fun interface OnUpdateSpanCountListener {
@@ -89,10 +85,8 @@ open class AutoGridLayoutManager : GridLayoutManager {
     companion object {
         const val STRATEGY_SUITABLE_SIZE = 1
 
-        @JvmStatic
         fun getSpanCountForSuitableSize(total: Int, single: Int): Int = suitableGridSpanCount(total, single)
 
-        @JvmStatic
         fun getSpanCountForMinSize(total: Int, single: Int): Int = minGridSpanCount(total, single)
     }
 }

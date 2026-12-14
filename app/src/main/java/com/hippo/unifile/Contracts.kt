@@ -28,7 +28,7 @@ internal object Contracts {
         defaultValue: String?,
     ): String? = runCatching {
         context.contentResolver.query(self, arrayOf(column), null, null, null).use {
-            if (it != null && it.moveToFirst() && !it.isNull(0)) {
+            if (it?.moveToFirst() == true && !it.isNull(0)) {
                 it.getString(0)
             } else {
                 defaultValue
@@ -39,11 +39,11 @@ internal object Contracts {
         defaultValue
     }
 
-    fun queryForInt(context: Context, self: Uri, column: String?, defaultValue: Int): Int = queryForLong(context, self, column, defaultValue.toLong()).toInt()
+    fun queryForInt(context: Context, self: Uri, column: String, defaultValue: Int): Int = queryForLong(context, self, column, defaultValue.toLong()).toInt()
 
-    fun queryForLong(context: Context, self: Uri, column: String?, defaultValue: Long): Long = runCatching {
+    fun queryForLong(context: Context, self: Uri, column: String, defaultValue: Long): Long = runCatching {
         context.contentResolver.query(self, arrayOf(column), null, null, null).use {
-            if (it != null && it.moveToFirst() && !it.isNull(0)) {
+            if (it?.moveToFirst() == true && !it.isNull(0)) {
                 it.getLong(0)
             } else {
                 defaultValue
@@ -56,8 +56,8 @@ internal object Contracts {
 
     fun openFileDescriptor(
         context: Context,
-        uri: Uri?,
-        mode: String?,
-    ): ParcelFileDescriptor = context.contentResolver.openFileDescriptor(uri!!, mode!!)
+        uri: Uri,
+        mode: String,
+    ): ParcelFileDescriptor = context.contentResolver.openFileDescriptor(uri, mode)
         ?: throw IOException("Can't open ParcelFileDescriptor")
 }

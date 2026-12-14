@@ -114,14 +114,14 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
             LAYOUT_LEFT_TO_RIGHT, LAYOUT_RIGHT_TO_LEFT -> {
                 val manager = ensurePagerLayoutManager()
                 manager.setMode(if (currentLayoutMode == LAYOUT_LEFT_TO_RIGHT) PagerLayoutManager.MODE_LEFT_TO_RIGHT else PagerLayoutManager.MODE_RIGHT_TO_LEFT)
-                manager.onAttach(adapter!!)
+                manager.onAttach(requireNotNull(adapter))
                 manager.setCurrentIndex(index)
                 adapter = null
                 layoutManager = manager
             }
             LAYOUT_TOP_TO_BOTTOM -> {
                 val manager = ensureScrollLayoutManager()
-                manager.onAttach(adapter!!)
+                manager.onAttach(requireNotNull(adapter))
                 manager.setCurrentIndex(index)
                 adapter = null
                 layoutManager = manager
@@ -338,7 +338,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     }
 
     private fun onScaleInternal(focusX: Float, focusY: Float, scale: Float) {
-        if (scrolling || (layoutManager != null && !layoutManager!!.canScale())) return
+        if (scrolling || layoutManager?.canScale() == false) return
         scaling = true
         layoutManager?.onScale(focusX, focusY, scale)
     }
@@ -407,7 +407,9 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         val newIndex = layoutManager?.getCurrentIndex() ?: GalleryPageView.INVALID_INDEX
         currentIndex.lazySet(newIndex)
         var pairSize = 1
-        if (newIndex >= 0 && layoutManager === pagerLayoutManager) pairSize = pagerLayoutManager!!.getPairSize(newIndex)
+        if (newIndex >= 0 && layoutManager === pagerLayoutManager) {
+            pairSize = requireNotNull(pagerLayoutManager).getPairSize(newIndex)
+        }
         currentEndIndex = currentRangeEnd(newIndex, pairSize)
         if (currentRangeChanged(oldIndex, oldEnd, newIndex, currentEndIndex)) listener?.onUpdateCurrentIndex(newIndex, currentEndIndex)
     }
@@ -428,16 +430,16 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     fun obtainErrorView(): GLTextureView = errorViewCache?.also { errorViewCache = null } ?: GLTextureView()
 
     fun unbindErrorView(view: GLTextureView) {
-        val texture = view.getTexture()
+        val texture = view.texture
         if (texture != null) {
-            view.setTexture(null)
+            view.texture = null
             if (texture is BasicTexture) texture.recycle()
         }
     }
 
     fun bindErrorView(view: GLTextureView, error: String) {
         unbindErrorView(view)
-        view.setTexture(StringTexture.newInstance(error, errorTextSize.toFloat(), errorTextColor))
+        view.texture = StringTexture.newInstance(error, errorTextSize.toFloat(), errorTextColor)
     }
 
     fun releaseErrorView(view: GLTextureView) {
@@ -511,10 +513,10 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     }
 
     abstract class Adapter {
-        protected var mGalleryView: GalleryView? = null
+        protected var galleryView: GalleryView? = null
 
         internal fun setGalleryView(view: GalleryView) {
-            mGalleryView = view
+            galleryView = view
         }
         fun bind(view: GalleryPageView, index: Int) {
             view.setIndex(index)
@@ -529,7 +531,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         abstract fun size(): Int
     }
 
-    abstract class LayoutManager(@JvmField protected val mGalleryView: GalleryView) {
+    abstract class LayoutManager(protected val galleryView: GalleryView) {
         abstract fun onAttach(iterator: Adapter)
         abstract fun onDetach(): Adapter
         abstract fun onFill()
@@ -555,8 +557,8 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
             view.measure(spec, spec)
             val width = view.getMeasuredWidth()
             val height = view.getMeasuredHeight()
-            val left = mGalleryView.getWidth() / 2 - width / 2
-            val top = mGalleryView.getHeight() / 2 - height / 2
+            val left = galleryView.getWidth() / 2 - width / 2
+            val top = galleryView.getHeight() / 2 - height / 2
             view.layout(left, top, left + width, top + height)
         }
     }
@@ -576,14 +578,14 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         const val START_POSITION_BOTTOM_RIGHT = ImageView.START_POSITION_BOTTOM_RIGHT
         const val START_POSITION_CENTER = ImageView.START_POSITION_CENTER
 
-        @JvmStatic fun sanitizeLayoutMode(mode: Int): Int = if (mode in LAYOUT_LEFT_TO_RIGHT..LAYOUT_TOP_TO_BOTTOM) mode else LAYOUT_LEFT_TO_RIGHT
+        fun sanitizeLayoutMode(mode: Int): Int = if (mode in LAYOUT_LEFT_TO_RIGHT..LAYOUT_TOP_TO_BOTTOM) mode else LAYOUT_LEFT_TO_RIGHT
 
-        @JvmStatic fun sanitizeScaleMode(mode: Int): Int = if (mode in SCALE_ORIGIN..SCALE_FIXED) mode else SCALE_FIT
+        fun sanitizeScaleMode(mode: Int): Int = if (mode in SCALE_ORIGIN..SCALE_FIXED) mode else SCALE_FIT
 
-        @JvmStatic fun sanitizeStartPosition(position: Int): Int = if (position in START_POSITION_TOP_LEFT..START_POSITION_CENTER) position else START_POSITION_TOP_LEFT
+        fun sanitizeStartPosition(position: Int): Int = if (position in START_POSITION_TOP_LEFT..START_POSITION_CENTER) position else START_POSITION_TOP_LEFT
 
-        @JvmStatic fun currentRangeEnd(index: Int, pairSize: Int): Int = if (index == GalleryPageView.INVALID_INDEX) index else index + pairSize - 1
+        fun currentRangeEnd(index: Int, pairSize: Int): Int = if (index == GalleryPageView.INVALID_INDEX) index else index + pairSize - 1
 
-        @JvmStatic fun currentRangeChanged(oldStart: Int, oldEnd: Int, start: Int, end: Int): Boolean = oldStart != start || oldEnd != end
+        fun currentRangeChanged(oldStart: Int, oldEnd: Int, start: Int, end: Int): Boolean = oldStart != start || oldEnd != end
     }
 }

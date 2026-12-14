@@ -56,12 +56,12 @@ open class GLImageMovableTextView : GLView() {
 
     override fun getSuggestedMinimumWidth(): Int {
         val texture = textTexture ?: return super.getSuggestedMinimumWidth()
-        return max(texture.getTextWidth(indexes).toInt() + mPaddings.left + mPaddings.right, super.getSuggestedMinimumWidth())
+        return max(texture.getTextWidth(indexes).toInt() + paddingsRect.left + paddingsRect.right, super.getSuggestedMinimumWidth())
     }
 
     override fun getSuggestedMinimumHeight(): Int {
         val texture = textTexture ?: return super.getSuggestedMinimumHeight()
-        return max(texture.textHeight.toInt() + mPaddings.top + mPaddings.bottom, super.getSuggestedMinimumHeight())
+        return max(texture.textHeight.toInt() + paddingsRect.top + paddingsRect.bottom, super.getSuggestedMinimumHeight())
     }
 
     override fun onRender(canvas: GLCanvas) {

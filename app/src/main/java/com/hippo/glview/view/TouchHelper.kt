@@ -48,12 +48,12 @@ open class TouchHelper(private val owner: TouchOwner) {
                 if (!hasPerformedLongPress) {
                     removeLongPressCallback()
                     val click = performClick ?: Runnable { owner.performClick() }.also { performClick = it }
-                    if (!SimpleHandler.getInstance().post(click)) owner.performClick()
+                    if (!SimpleHandler.instance.post(click)) owner.performClick()
                 }
                 val unset = unsetPressedState ?: Runnable { owner.setPressed(false) }.also { unsetPressedState = it }
                 if (prePressed) {
-                    SimpleHandler.getInstance().postDelayed(unset, ViewConfiguration.getPressedStateDuration().toLong())
-                } else if (!SimpleHandler.getInstance().post(unset)) {
+                    SimpleHandler.instance.postDelayed(unset, ViewConfiguration.getPressedStateDuration().toLong())
+                } else if (!SimpleHandler.instance.post(unset)) {
                     unset.run()
                 }
                 removeTapCallback()
@@ -64,7 +64,7 @@ open class TouchHelper(private val owner: TouchOwner) {
                 val tap = pendingTap ?: CheckForTap().also { pendingTap = it }
                 tap.x = event.x
                 tap.y = event.y
-                SimpleHandler.getInstance().postDelayed(tap, ViewConfiguration.getTapTimeout().toLong())
+                SimpleHandler.instance.postDelayed(tap, ViewConfiguration.getTapTimeout().toLong())
             }
             MotionEvent.ACTION_CANCEL -> {
                 owner.setPressed(false)
@@ -94,13 +94,13 @@ open class TouchHelper(private val owner: TouchOwner) {
         localX < owner.getWidth() + slop && localY < owner.getHeight() + slop
 
     private fun removeLongPressCallback() {
-        pendingLongPress?.let { SimpleHandler.getInstance().removeCallbacks(it) }
+        pendingLongPress?.let { SimpleHandler.instance.removeCallbacks(it) }
     }
 
     private fun removeTapCallback() {
         pendingTap?.let {
             prePressed = false
-            SimpleHandler.getInstance().removeCallbacks(it)
+            SimpleHandler.instance.removeCallbacks(it)
         }
     }
 
@@ -110,7 +110,7 @@ open class TouchHelper(private val owner: TouchOwner) {
             val check = pendingLongPress ?: Runnable {
                 if (owner.isPressed() && owner.performLongClick()) hasPerformedLongPress = true
             }.also { pendingLongPress = it }
-            SimpleHandler.getInstance().postDelayed(check, (ViewConfiguration.getLongPressTimeout() - delayOffset).toLong())
+            SimpleHandler.instance.postDelayed(check, (ViewConfiguration.getLongPressTimeout() - delayOffset).toLong())
         }
     }
 
@@ -128,9 +128,8 @@ open class TouchHelper(private val owner: TouchOwner) {
     companion object {
         private var touchSlop = 8
 
-        @JvmStatic
         fun initialize(context: Context) {
-            touchSlop = LayoutUtils.dp2pix(context, 8f)
+            touchSlop = LayoutUtils.dpToPx(context, 8f)
         }
     }
 }

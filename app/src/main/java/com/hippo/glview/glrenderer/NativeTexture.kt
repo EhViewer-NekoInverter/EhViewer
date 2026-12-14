@@ -31,14 +31,14 @@ abstract class NativeTexture : BasicTexture() {
     protected abstract fun texImage(init: Boolean)
 
     private fun uploadToCanvas(canvas: GLCanvas) {
-        mId = canvas.getGLId().generateTexture()
+        textureId = canvas.getGLId().generateTexture()
         canvas.setTextureParameters(this)
-        GLES20.glBindTexture(getTarget(), mId)
+        GLES20.glBindTexture(getTarget(), textureId)
         checkError()
         texImage(true)
         checkError()
         setAssociatedCanvas(canvas)
-        mState = STATE_LOADED
+        state = STATE_LOADED
         contentValid = true
     }
 
@@ -46,7 +46,7 @@ abstract class NativeTexture : BasicTexture() {
         if (!isLoaded()) {
             uploadToCanvas(canvas)
         } else if (!contentValid) {
-            GLES20.glBindTexture(getTarget(), mId)
+            GLES20.glBindTexture(getTarget(), textureId)
             checkError()
             texImage(false)
             checkError()
@@ -70,7 +70,6 @@ abstract class NativeTexture : BasicTexture() {
     }
 
     companion object {
-        @JvmStatic
         fun checkError() {
             val error = GLES20.glGetError()
             if (error != 0) {

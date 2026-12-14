@@ -31,17 +31,17 @@ class CheckBoxDialogBuilder(
 ) : AlertDialog.Builder(
     context,
 ) {
-    private val mCheckBox: CheckBox
+    private val checkBox: CheckBox
     val isChecked: Boolean
-        get() = mCheckBox.isChecked
+        get() = checkBox.isChecked
 
     init {
-        val view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_checkbox_builder, null)
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_checkbox_builder, null)
         setView(view)
         setMessage(message)
-        mCheckBox = view.findViewById(R.id.checkbox)
-        mCheckBox.text = checkText
-        mCheckBox.isChecked = checked
-        view.setOnClickListener { mCheckBox.toggle() }
+        checkBox = view.findViewById(R.id.checkbox)
+        checkBox.text = checkText
+        checkBox.isChecked = checked
+        view.setOnClickListener { checkBox.toggle() }
     }
 }

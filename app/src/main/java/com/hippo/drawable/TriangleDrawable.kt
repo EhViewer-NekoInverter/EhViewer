@@ -24,38 +24,38 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 
 class TriangleDrawable(color: Int) : Drawable() {
-    private val mPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    private val mPath: Path
+    private val paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val path: Path
 
     init {
-        mPaint.setColor(color)
-        mPath = Path()
+        paint.color = color
+        path = Path()
     }
 
     fun setColor(color: Int) {
-        mPaint.setColor(color)
+        paint.color = color
         invalidateSelf()
     }
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
-        mPath.reset()
-        mPath.moveTo(bounds.left.toFloat(), bounds.top.toFloat())
-        mPath.lineTo(bounds.right.toFloat(), bounds.top.toFloat())
-        mPath.lineTo(bounds.right.toFloat(), bounds.bottom.toFloat())
-        mPath.close()
+        path.reset()
+        path.moveTo(bounds.left.toFloat(), bounds.top.toFloat())
+        path.lineTo(bounds.right.toFloat(), bounds.top.toFloat())
+        path.lineTo(bounds.right.toFloat(), bounds.bottom.toFloat())
+        path.close()
     }
 
     override fun draw(canvas: Canvas) {
-        canvas.drawPath(mPath, mPaint)
+        canvas.drawPath(path, paint)
     }
 
     override fun setAlpha(alpha: Int) {
-        mPaint.setAlpha(alpha)
+        paint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        mPaint.setColorFilter(colorFilter)
+        paint.colorFilter = colorFilter
     }
 
     @Deprecated(

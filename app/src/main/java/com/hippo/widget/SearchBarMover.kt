@@ -17,11 +17,11 @@
 package com.hippo.widget
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleAnimatorListener
 import com.hippo.yorozuya.ViewUtils
 
 class SearchBarMover(private val helper: Helper, private val searchBar: View, vararg recyclerViews: RecyclerView) :
@@ -45,13 +45,12 @@ class SearchBarMover(private val helper: Helper, private val searchBar: View, va
 
     override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
         if (helper.isValidView(recyclerView)) {
-            val oldBottom = ViewUtils.getY2(searchBar).toInt()
+            val oldBottom = ViewUtils.bottomWithTranslation(searchBar).toInt()
             val offset = MathUtils.clamp(-dy, -oldBottom, -searchBar.translationY.toInt())
             if (offset != 0) ViewUtils.translationYBy(searchBar, offset.toFloat())
         }
     }
 
-    @JvmOverloads
     fun returnSearchBarPosition(animation: Boolean = true) {
         if (searchBar.height == 0) return
         val show = if (helper.forceShowSearchBar()) {
@@ -63,14 +62,13 @@ class SearchBarMover(private val helper: Helper, private val searchBar: View, va
             } else if (recyclerView.computeVerticalScrollOffset() < searchBar.bottom) {
                 true
             } else {
-                ViewUtils.getY2(searchBar).toInt() > searchBar.height / 2
+                ViewUtils.bottomWithTranslation(searchBar).toInt() > searchBar.height / 2
             }
         }
-        val offset = if (show) -searchBar.translationY.toInt() else -ViewUtils.getY2(searchBar).toInt()
+        val offset = if (show) -searchBar.translationY.toInt() else -ViewUtils.bottomWithTranslation(searchBar).toInt()
         move(show, offset, animation)
     }
 
-    @JvmOverloads
     fun showSearchBar(animation: Boolean = true) {
         if (searchBar.height == 0) return
         move(true, -searchBar.translationY.toInt(), animation)
@@ -87,7 +85,7 @@ class SearchBarMover(private val helper: Helper, private val searchBar: View, va
             this.show = show
             val nextAnimator = ValueAnimator.ofInt(0, offset)
             nextAnimator.duration = 300L
-            nextAnimator.addListener(object : SimpleAnimatorListener() {
+            nextAnimator.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     animator = null
                 }

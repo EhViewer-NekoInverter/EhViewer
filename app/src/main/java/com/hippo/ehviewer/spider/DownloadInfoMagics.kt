@@ -26,7 +26,7 @@ object DownloadInfoMagics {
     private const val DOWNLOAD_INFO_DIRNAME_URL_SEPARATOR = "|"
 
     fun encodeMagicRequest(info: DownloadInfo): String {
-        val url = info.thumbUrl!!
+        val url = info.thumbUrl ?: error("DownloadInfo has no thumbnail URL")
         val location = DownloadManager.getDownloadDirname(info.gid)
         return if (location.isNullOrBlank()) {
             url
@@ -36,8 +36,13 @@ object DownloadInfoMagics {
     }
 
     fun decodeMagicRequestOrUrl(encoded: String): Pair<String, String?> = if (encoded.startsWith(DOWNLOAD_INFO_DIRNAME_URL_MAGIC)) {
-        val (a, b) = encoded.removePrefix(DOWNLOAD_INFO_DIRNAME_URL_MAGIC).split(DOWNLOAD_INFO_DIRNAME_URL_SEPARATOR)
-        a to b
+        val value = encoded.removePrefix(DOWNLOAD_INFO_DIRNAME_URL_MAGIC)
+        val separator = value.indexOf(DOWNLOAD_INFO_DIRNAME_URL_SEPARATOR)
+        if (separator >= 0) {
+            value.substring(0, separator) to value.substring(separator + 1)
+        } else {
+            value to null
+        }
     } else {
         encoded to null
     }

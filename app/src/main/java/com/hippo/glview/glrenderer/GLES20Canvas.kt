@@ -149,8 +149,8 @@ open class GLES20Canvas : GLCanvas {
     }
 
     override fun clearBuffer(argb: FloatArray?) {
-        argb!!
-        G.glClearColor(argb[1], argb[2], argb[3], argb[0])
+        val color = requireNotNull(argb)
+        G.glClearColor(color[1], color[2], color[3], color[0])
         checkError()
         G.glClear(G.GL_COLOR_BUFFER_BIT)
         checkError()
@@ -448,11 +448,11 @@ open class GLES20Canvas : GLCanvas {
     override fun deleteRecycledResources() {
         synchronized(unboundTextures) {
             if (!unboundTextures.isEmpty()) {
-                glId.glDeleteTextures(null, unboundTextures.size, unboundTextures.getInternalArray(), 0)
+                glId.glDeleteTextures(null, unboundTextures.size, unboundTextures.internalArray, 0)
                 unboundTextures.clear()
             }
             if (!deleteBuffers.isEmpty()) {
-                glId.glDeleteBuffers(null, deleteBuffers.size, deleteBuffers.getInternalArray(), 0)
+                glId.glDeleteBuffers(null, deleteBuffers.size, deleteBuffers.internalArray, 0)
                 deleteBuffers.clear()
             }
         }
@@ -669,7 +669,6 @@ open class GLES20Canvas : GLCanvas {
             }
         }
 
-        @JvmStatic
         fun checkError() {
             val error = G.glGetError()
             if (error != 0) Log.e(TAG, "GL error: $error", Throwable())

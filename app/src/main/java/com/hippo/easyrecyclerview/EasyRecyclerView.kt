@@ -49,30 +49,30 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * Wrapper for the multiple choice mode callback; AbsListView needs to perform
      * a few extra actions around what application code does.
      */
-    private var mMultiChoiceModeCallback: MultiChoiceModeWrapper? = null
+    private var multiChoiceModeCallback: MultiChoiceModeWrapper? = null
 
     /**
      * Controls if/how the user may choose/check items in the list
      */
-    private var mChoiceMode = CHOICE_MODE_NONE
+    private var choiceMode = CHOICE_MODE_NONE
 
     /**
      * Controls CHOICE_MODE_MULTIPLE_MODAL. null when inactive.
      */
-    private var mChoiceActionMode: ActionMode? = null
+    private var choiceActionMode: ActionMode? = null
 
     /**
      * Listener for custom multiple choices
      */
-    private var mCustomChoiceListener: CustomChoiceListener? = null
+    private var customChoiceListener: CustomChoiceListener? = null
     var isInCustomChoice = false
         private set
 
     /**
      * A lock, avoid OutOfCustomChoiceMode when doing OutOfCustomChoiceMode
      */
-    private var mOutOfCustomChoiceModing = false
-    private var mTempCheckStates: SparseBooleanArray? = null
+    private var outOfCustomChoiceModing = false
+    private val tempCheckStates = SparseBooleanArray()
 
     /**
      * Running count of how many items are currently checked
@@ -83,40 +83,39 @@ open class EasyRecyclerView @JvmOverloads constructor(
     /**
      * Running state of which positions are currently checked
      */
-    private var mCheckStates: SparseBooleanArray? = null
+    private val checkStates = SparseBooleanArray()
 
     /**
      * Running state of which IDs are currently checked.
      * If there is a value for a given key, the checked state for that ID is true
      * and the value holds the last known position in the adapter for that id.
      */
-    private var mCheckedIdStates: LongSparseArray<Int>? = null
-    private var mAdapter: Adapter<*>? = null
+    private var checkedIdStates: LongSparseArray<Int>? = null
+    private var trackedAdapter: Adapter<*>? = null
 
     /**
      * {@inheritDoc}
      */
     override fun setAdapter(adapter: Adapter<*>?) {
         super.setAdapter(adapter)
-        mAdapter = adapter
+        trackedAdapter = adapter
         if (adapter != null &&
             adapter.hasStableIds() &&
-            mChoiceMode != CHOICE_MODE_NONE &&
-            mCheckedIdStates == null
+            choiceMode != CHOICE_MODE_NONE &&
+            checkedIdStates == null
         ) {
-            mCheckedIdStates = LongSparseArray()
+            checkedIdStates = LongSparseArray()
         }
-        mCheckStates?.clear()
-        mCheckedIdStates?.clear()
+        checkStates.clear()
+        checkedIdStates?.clear()
+        checkedItemCount = 0
     }
 
     override fun onChildAttachedToWindow(child: View) {
         super.onChildAttachedToWindow(child)
-        if (mCheckStates != null) {
-            val position = getChildAdapterPosition(child)
-            if (position >= 0) {
-                setViewChecked(child, mCheckStates!![position])
-            }
+        val position = getChildAdapterPosition(child)
+        if (position >= 0) {
+            setViewChecked(child, checkStates[position])
         }
     }
 
@@ -130,8 +129,8 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * is invalid
      * @see .setChoiceMode
      */
-    private fun isItemChecked(position: Int): Boolean = if (mChoiceMode != CHOICE_MODE_NONE && mCheckStates != null) {
-        mCheckStates!![position]
+    private fun isItemChecked(position: Int): Boolean = if (choiceMode != CHOICE_MODE_NONE) {
+        checkStates[position]
     } else {
         false
     }
@@ -146,38 +145,35 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * mode is set to [.CHOICE_MODE_NONE].
      */
     val checkedItemPositions: SparseBooleanArray?
-        get() = if (mChoiceMode != CHOICE_MODE_NONE) {
-            mCheckStates
+        get() = if (choiceMode != CHOICE_MODE_NONE) {
+            checkStates
         } else {
             null
         }
 
     fun intoCustomChoiceMode() {
-        if (mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && !isInCustomChoice) {
+        if (choiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && !isInCustomChoice) {
             isInCustomChoice = true
-            mCustomChoiceListener!!.onIntoCustomChoice(this)
+            customChoiceListener?.onIntoCustomChoice(this)
         }
     }
 
     fun outOfCustomChoiceMode() {
-        if (mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && isInCustomChoice && !mOutOfCustomChoiceModing) {
-            mOutOfCustomChoiceModing = true
-            // Copy mCheckStates
-            mTempCheckStates!!.clear()
-            run {
-                for (i in 0 until mCheckStates!!.size) {
-                    mTempCheckStates!!.put(mCheckStates!!.keyAt(i), mCheckStates!!.valueAt(i))
-                }
+        if (choiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && isInCustomChoice && !outOfCustomChoiceModing) {
+            outOfCustomChoiceModing = true
+            tempCheckStates.clear()
+            for (i in 0 until checkStates.size) {
+                tempCheckStates.put(checkStates.keyAt(i), checkStates.valueAt(i))
             }
             // Uncheck remain checked items
-            for (i in 0 until mTempCheckStates!!.size) {
-                if (mTempCheckStates!!.valueAt(i)) {
-                    setItemChecked(mTempCheckStates!!.keyAt(i), false)
+            for (i in 0 until tempCheckStates.size) {
+                if (tempCheckStates.valueAt(i)) {
+                    setItemChecked(tempCheckStates.keyAt(i), false)
                 }
             }
             isInCustomChoice = false
-            mCustomChoiceListener!!.onOutOfCustomChoice(this)
-            mOutOfCustomChoiceModing = false
+            customChoiceListener?.onOutOfCustomChoice(this)
+            outOfCustomChoiceModing = false
         }
     }
 
@@ -185,8 +181,8 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * Clear any choices previously set
      */
     private fun clearChoices() {
-        mCheckStates?.clear()
-        mCheckedIdStates?.clear()
+        checkStates.clear()
+        checkedIdStates?.clear()
         checkedItemCount = 0
         updateOnScreenCheckedViews()
     }
@@ -195,57 +191,50 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * Sets all items checked.
      */
     fun checkAll() {
-        if (mChoiceMode == CHOICE_MODE_NONE || mChoiceMode == CHOICE_MODE_SINGLE) {
+        if (choiceMode == CHOICE_MODE_NONE || choiceMode == CHOICE_MODE_SINGLE) {
             return
         }
 
         // Check is intoCheckMode
-        check(!(mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && !isInCustomChoice)) { "Call intoCheckMode first" }
+        check(choiceMode != CHOICE_MODE_MULTIPLE_CUSTOM || isInCustomChoice) { "Call intoCheckMode first" }
 
         // Start selection mode if needed. We don't need to if we're unchecking something.
-        if (mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL && mChoiceActionMode == null) {
-            check(
-                !(
-                    mMultiChoiceModeCallback == null ||
-                        !mMultiChoiceModeCallback!!.hasWrappedCallback()
-                    ),
-            ) {
+        if (choiceMode == CHOICE_MODE_MULTIPLE_MODAL && choiceActionMode == null) {
+            val callback = multiChoiceModeCallback
+            check(callback?.hasWrappedCallback() == true) {
                 "EasyRecyclerView: attempted to start selection mode " +
                     "for CHOICE_MODE_MULTIPLE_MODAL but no choice mode callback was " +
                     "supplied. Call setMultiChoiceModeListener to set a callback."
             }
-            mChoiceActionMode = startActionMode(mMultiChoiceModeCallback)
+            choiceActionMode = startActionMode(callback)
         }
-        for (i in 0 until mAdapter!!.itemCount) {
-            val oldValue = mCheckStates!![i]
-            mCheckStates!!.put(i, true)
-            if (mCheckedIdStates != null && mAdapter!!.hasStableIds()) {
-                mCheckedIdStates!!.put(mAdapter!!.getItemId(i), i)
+        val adapter = requireNotNull(trackedAdapter)
+        for (i in 0 until adapter.itemCount) {
+            val oldValue = checkStates[i]
+            checkStates.put(i, true)
+            if (checkedIdStates != null && adapter.hasStableIds()) {
+                checkedIdStates?.put(adapter.getItemId(i), i)
             }
             if (!oldValue) {
                 checkedItemCount++
             }
-            if (mChoiceActionMode != null) {
-                val id = mAdapter!!.getItemId(i)
-                mMultiChoiceModeCallback!!.onItemCheckedStateChanged(
-                    mChoiceActionMode!!,
+            choiceActionMode?.let { actionMode ->
+                multiChoiceModeCallback?.onItemCheckedStateChanged(
+                    actionMode,
                     i,
-                    id,
+                    adapter.getItemId(i),
                     true,
                 )
             }
-            if (mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
-                val id = mAdapter!!.getItemId(i)
-                mCustomChoiceListener!!.onItemCheckedStateChanged(this, i, id, true)
+            if (choiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
+                customChoiceListener?.onItemCheckedStateChanged(this, i, adapter.getItemId(i), true)
             }
         }
         updateOnScreenCheckedViews()
     }
 
     fun toggleItemChecked(position: Int) {
-        if (mCheckStates != null) {
-            setItemChecked(position, !mCheckStates!![position])
-        }
+        setItemChecked(position, !checkStates[position])
     }
 
     /**
@@ -257,35 +246,32 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * @param value    The new checked state for the item
      */
     private fun setItemChecked(position: Int, value: Boolean) {
-        if (mChoiceMode == CHOICE_MODE_NONE) {
+        if (choiceMode == CHOICE_MODE_NONE) {
             return
         }
 
         // Check is intoCheckMode
-        check(!(mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM && !isInCustomChoice)) { "Call intoCheckMode first" }
+        check(choiceMode != CHOICE_MODE_MULTIPLE_CUSTOM || isInCustomChoice) { "Call intoCheckMode first" }
 
         // Start selection mode if needed. We don't need to if we're unchecking something.
-        if (value && mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL && mChoiceActionMode == null) {
-            check(
-                !(
-                    mMultiChoiceModeCallback == null ||
-                        !mMultiChoiceModeCallback!!.hasWrappedCallback()
-                    ),
-            ) {
+        if (value && choiceMode == CHOICE_MODE_MULTIPLE_MODAL && choiceActionMode == null) {
+            val callback = multiChoiceModeCallback
+            check(callback?.hasWrappedCallback() == true) {
                 "EasyRecyclerView: attempted to start selection mode " +
                     "for CHOICE_MODE_MULTIPLE_MODAL but no choice mode callback was " +
                     "supplied. Call setMultiChoiceModeListener to set a callback."
             }
-            mChoiceActionMode = startActionMode(mMultiChoiceModeCallback)
+            choiceActionMode = startActionMode(callback)
         }
-        if (mChoiceMode == CHOICE_MODE_MULTIPLE || mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL || mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
-            val oldValue = mCheckStates!![position]
-            mCheckStates!!.put(position, value)
-            if (mCheckedIdStates != null && mAdapter!!.hasStableIds()) {
+        val adapter = requireNotNull(trackedAdapter)
+        if (choiceMode in CHOICE_MODE_MULTIPLE..CHOICE_MODE_MULTIPLE_CUSTOM) {
+            val oldValue = checkStates[position]
+            checkStates.put(position, value)
+            if (checkedIdStates != null && adapter.hasStableIds()) {
                 if (value) {
-                    mCheckedIdStates!!.put(mAdapter!!.getItemId(position), position)
+                    checkedIdStates?.put(adapter.getItemId(position), position)
                 } else {
-                    mCheckedIdStates!!.remove(mAdapter!!.getItemId(position))
+                    checkedIdStates?.remove(adapter.getItemId(position))
                 }
             }
             if (oldValue != value) {
@@ -295,38 +281,36 @@ open class EasyRecyclerView @JvmOverloads constructor(
                     checkedItemCount--
                 }
             }
-            if (mChoiceActionMode != null) {
-                val id = mAdapter!!.getItemId(position)
-                mMultiChoiceModeCallback!!.onItemCheckedStateChanged(
-                    mChoiceActionMode!!,
+            choiceActionMode?.let { actionMode ->
+                multiChoiceModeCallback?.onItemCheckedStateChanged(
+                    actionMode,
                     position,
-                    id,
+                    adapter.getItemId(position),
                     value,
                 )
             }
-            if (mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
-                val id = mAdapter!!.getItemId(position)
-                mCustomChoiceListener!!.onItemCheckedStateChanged(this, position, id, value)
+            if (choiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
+                customChoiceListener?.onItemCheckedStateChanged(this, position, adapter.getItemId(position), value)
             }
         } else {
-            val updateIds = mCheckedIdStates != null && mAdapter!!.hasStableIds()
+            val updateIds = checkedIdStates != null && adapter.hasStableIds()
             // Clear all values if we're checking something, or unchecking the currently
             // selected item
             if (value || isItemChecked(position)) {
-                mCheckStates!!.clear()
+                checkStates.clear()
                 if (updateIds) {
-                    mCheckedIdStates!!.clear()
+                    checkedIdStates?.clear()
                 }
             }
             // this may end up selecting the value we just cleared but this way
-            // we ensure length of mCheckStates is 1, a fact getCheckedItemPosition relies on
+            // Keep checkStates limited to one item for single-choice mode.
             if (value) {
-                mCheckStates!!.put(position, true)
+                checkStates.put(position, true)
                 if (updateIds) {
-                    mCheckedIdStates!!.put(mAdapter!!.getItemId(position), position)
+                    checkedIdStates?.put(adapter.getItemId(position), position)
                 }
                 checkedItemCount = 1
-            } else if (mCheckStates!!.isEmpty() || !mCheckStates!!.valueAt(0)) {
+            } else if (checkStates.isEmpty() || !checkStates.valueAt(0)) {
                 checkedItemCount = 0
             }
         }
@@ -343,33 +327,25 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * [.CHOICE_MODE_MULTIPLE]
      */
     fun setChoiceMode(choiceMode: Int) {
-        mChoiceMode = choiceMode
-        if (mChoiceActionMode != null) {
-            mChoiceActionMode!!.finish()
-            mChoiceActionMode = null
-        }
-        if (mChoiceMode != CHOICE_MODE_NONE) {
-            if (mCheckStates == null) {
-                mCheckStates = SparseBooleanArray(0)
-            }
-            if (mCheckedIdStates == null && mAdapter != null && mAdapter!!.hasStableIds()) {
-                mCheckedIdStates = LongSparseArray(0)
+        this.choiceMode = choiceMode
+        choiceActionMode?.finish()
+        choiceActionMode = null
+        if (choiceMode != CHOICE_MODE_NONE) {
+            if (checkedIdStates == null && trackedAdapter?.hasStableIds() == true) {
+                checkedIdStates = LongSparseArray(0)
             }
             // Modal multi-choice mode only has choices when the mode is active. Clear them.
-            if (mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL) {
+            if (choiceMode == CHOICE_MODE_MULTIPLE_MODAL) {
                 clearChoices()
                 isLongClickable = true
-            } else if (mChoiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
-                if (mTempCheckStates == null) {
-                    mTempCheckStates = SparseBooleanArray(0)
-                }
+            } else if (choiceMode == CHOICE_MODE_MULTIPLE_CUSTOM) {
                 clearChoices()
             }
         }
     }
 
     fun setCustomCheckedListener(listener: CustomChoiceListener?) {
-        mCustomChoiceListener = listener
+        customChoiceListener = listener
     }
 
     /**
@@ -381,17 +357,17 @@ open class EasyRecyclerView @JvmOverloads constructor(
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             val position = getChildAdapterPosition(child)
-            setViewChecked(child, mCheckStates!![position])
+            setViewChecked(child, checkStates[position])
         }
     }
 
     public override fun onSaveInstanceState(): Parcelable {
         val ss = SavedState(super.onSaveInstanceState())
-        ss.choiceMode = mChoiceMode
+        ss.choiceMode = choiceMode
         ss.customChoice = isInCustomChoice
         ss.checkedItemCount = checkedItemCount
-        ss.checkState = mCheckStates
-        ss.checkIdState = mCheckedIdStates
+        ss.checkState = checkStates
+        ss.checkIdState = checkedIdStates
         return ss
     }
 
@@ -401,14 +377,15 @@ open class EasyRecyclerView @JvmOverloads constructor(
         setChoiceMode(ss.choiceMode)
         isInCustomChoice = ss.customChoice
         checkedItemCount = ss.checkedItemCount
-        if (ss.checkState != null) {
-            mCheckStates = ss.checkState
+        ss.checkState?.let {
+            checkStates.clear()
+            for (i in 0 until it.size) {
+                checkStates.put(it.keyAt(i), it.valueAt(i))
+            }
         }
-        if (ss.checkIdState != null) {
-            mCheckedIdStates = ss.checkIdState
-        }
-        if (mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL && checkedItemCount > 0) {
-            mChoiceActionMode = startActionMode(mMultiChoiceModeCallback)
+        checkedIdStates = ss.checkIdState
+        if (choiceMode == CHOICE_MODE_MULTIPLE_MODAL && checkedItemCount > 0) {
+            choiceActionMode = startActionMode(multiChoiceModeCallback)
         }
         updateOnScreenCheckedViews()
     }
@@ -496,17 +473,18 @@ open class EasyRecyclerView @JvmOverloads constructor(
                 `in`.readParcelableCompat<Parcelable>(RecyclerView::class.java.getClassLoader())
             this.superState = superState ?: EMPTY_STATE
             choiceMode = `in`.readInt()
-            customChoice = NumberUtils.int2boolean(`in`.readInt())
+            customChoice = NumberUtils.isNonZero(`in`.readInt())
             checkedItemCount = `in`.readInt()
             checkState = `in`.readSparseBooleanArray()
             val n = `in`.readInt()
             if (n > 0) {
-                checkIdState = LongSparseArray()
-                (0 until n).forEach { i ->
+                val state = LongSparseArray<Int>()
+                repeat(n) {
                     val key = `in`.readLong()
                     val value = `in`.readInt()
-                    checkIdState!!.put(key, value)
+                    state.put(key, value)
                 }
+                checkIdState = state
             }
         }
 
@@ -515,14 +493,18 @@ open class EasyRecyclerView @JvmOverloads constructor(
         override fun writeToParcel(out: Parcel, flags: Int) {
             out.writeParcelable(superState, flags)
             out.writeInt(choiceMode)
-            out.writeInt(NumberUtils.boolean2int(customChoice))
+            out.writeInt(NumberUtils.toInt(customChoice))
             out.writeInt(checkedItemCount)
             out.writeSparseBooleanArray(checkState)
-            val n = if (checkIdState != null) checkIdState!!.size() else 0
-            out.writeInt(n)
-            for (i in 0 until n) {
-                out.writeLong(checkIdState!!.keyAt(i))
-                out.writeInt(checkIdState!!.valueAt(i))
+            checkIdState.let { state ->
+                val size = state?.size() ?: 0
+                out.writeInt(size)
+                if (state != null) {
+                    for (i in 0 until size) {
+                        out.writeLong(state.keyAt(i))
+                        out.writeInt(state.valueAt(i))
+                    }
+                }
             }
         }
 
@@ -534,11 +516,12 @@ open class EasyRecyclerView @JvmOverloads constructor(
     }
 
     inner class MultiChoiceModeWrapper : MultiChoiceModeListener {
-        private val mWrapped: MultiChoiceModeListener? = null
-        fun hasWrappedCallback(): Boolean = mWrapped != null
+        private val wrapped: MultiChoiceModeListener? = null
+
+        fun hasWrappedCallback(): Boolean = wrapped != null
 
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-            if (mWrapped!!.onCreateActionMode(mode, menu)) {
+            if (wrapped?.onCreateActionMode(mode, menu) == true) {
                 // Initialize checked graphic state?
                 isLongClickable = false
                 return true
@@ -546,13 +529,13 @@ open class EasyRecyclerView @JvmOverloads constructor(
             return false
         }
 
-        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = mWrapped!!.onPrepareActionMode(mode, menu)
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = wrapped?.onPrepareActionMode(mode, menu) == true
 
-        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = mWrapped!!.onActionItemClicked(mode, item)
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = wrapped?.onActionItemClicked(mode, item) == true
 
         override fun onDestroyActionMode(mode: ActionMode) {
-            mWrapped!!.onDestroyActionMode(mode)
-            mChoiceActionMode = null
+            wrapped?.onDestroyActionMode(mode)
+            choiceActionMode = null
 
             // Ending selection mode means deselecting everything.
             clearChoices()
@@ -566,7 +549,7 @@ open class EasyRecyclerView @JvmOverloads constructor(
             id: Long,
             checked: Boolean,
         ) {
-            mWrapped!!.onItemCheckedStateChanged(mode, position, id, checked)
+            wrapped?.onItemCheckedStateChanged(mode, position, id, checked)
 
             // If there are no items selected we no longer need the selection mode.
             if (checkedItemCount == 0) {

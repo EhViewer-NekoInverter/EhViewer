@@ -26,20 +26,16 @@ import android.util.AttributeSet
 import android.widget.ListView
 import com.hippo.ehviewer.R
 
-class IndicatingListView : ListView {
+class IndicatingListView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : ListView(context, attrs, defStyleAttr) {
     private val paint = Paint()
     private val temp = Rect()
     private var indicatorHeight = 0
 
-    constructor(context: Context) : super(context) {
-        init(context, null)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
+    init {
         init(context, attrs)
     }
 

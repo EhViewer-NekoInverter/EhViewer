@@ -17,33 +17,25 @@ package com.hippo.database
 
 import android.content.Context
 import android.database.sqlite.SQLiteOpenHelper
-import android.util.SparseArray
 
 class MSQLiteBuilder {
     companion object {
         const val COLUMN_ID = "_id"
-        private val JAVA_TYPE_TO_SQLITE_TYPE: MutableMap<Class<*>?, String> = HashMap()
-        private fun javaTypeToSQLiteType(clazz: Class<*>?): String = JAVA_TYPE_TO_SQLITE_TYPE[clazz]
-            ?: throw IllegalStateException("Unknown type: $clazz")
+        private val javaTypeToSqliteType = mapOf(
+            java.lang.Boolean.TYPE to "INTEGER NOT NULL DEFAULT 0",
+            java.lang.Byte.TYPE to "INTEGER NOT NULL DEFAULT 0",
+            java.lang.Short.TYPE to "INTEGER NOT NULL DEFAULT 0",
+            java.lang.Integer.TYPE to "INTEGER NOT NULL DEFAULT 0",
+            java.lang.Long.TYPE to "INTEGER NOT NULL DEFAULT 0",
+            java.lang.Float.TYPE to "REAL NOT NULL DEFAULT 0",
+            java.lang.Double.TYPE to "REAL NOT NULL DEFAULT 0",
+            String::class.java to "TEXT",
+        )
 
-        init {
-            JAVA_TYPE_TO_SQLITE_TYPE[Boolean::class.javaPrimitiveType] =
-                "INTEGER NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[Byte::class.javaPrimitiveType] =
-                "INTEGER NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[Short::class.javaPrimitiveType] =
-                "INTEGER NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[Int::class.javaPrimitiveType] = "INTEGER NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[Long::class.javaPrimitiveType] =
-                "INTEGER NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[Float::class.javaPrimitiveType] =
-                "REAL NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[Double::class.javaPrimitiveType] = "REAL NOT NULL DEFAULT 0"
-            JAVA_TYPE_TO_SQLITE_TYPE[String::class.java] = "TEXT"
-        }
+        private fun getSqliteType(clazz: Class<*>): String = javaTypeToSqliteType[clazz] ?: throw IllegalStateException("Unknown type: $clazz")
     }
 
-    private val statementsMap = SparseArray<List<String>?>()
+    private val statementsByVersion = mutableMapOf<Int, List<String>>()
     private var version = 0
     private var statements: MutableList<String>? = null
 
@@ -52,25 +44,26 @@ class MSQLiteBuilder {
      */
     fun version(version: Int): MSQLiteBuilder {
         check(version > this.version) {
-            (
-                "New version must be bigger than current version. " +
-                    "current version: " + this.version + ", new version: " + version + "."
-                )
+            "New version must be bigger than current version. " +
+                "current version: ${this.version}, new version: $version."
         }
         this.version = version
-        statements = ArrayList()
-        statementsMap.put(version, statements)
+        statements = mutableListOf<String>().also {
+            statementsByVersion[version] = it
+        }
         return this
     }
 
     /**
-     * Creates a table with int [.COLUMN_ID] primary key.
+     * Creates a table with an integer [COLUMN_ID] primary key.
      */
     fun createTable(
         table: String,
         column: String = COLUMN_ID,
-        clazz: Class<*>? = Int::class.javaPrimitiveType,
-    ): MSQLiteBuilder = statement("CREATE TABLE " + table + " (" + column + " " + javaTypeToSQLiteType(clazz) + " PRIMARY KEY);")
+        clazz: Class<*> = Integer.TYPE,
+    ): MSQLiteBuilder = statement(
+        "CREATE TABLE $table ($column ${getSqliteType(clazz)} PRIMARY KEY);",
+    )
 
     /**
      * Drops a table.
@@ -80,34 +73,22 @@ class MSQLiteBuilder {
     /**
      * Inserts a column to the table.
      */
-    fun insertColumn(table: String, column: String, clazz: Class<*>?): MSQLiteBuilder = statement(
-        "ALTER TABLE $table ADD COLUMN $column " + javaTypeToSQLiteType(
-            clazz,
-        ) + ";",
+    fun insertColumn(table: String, column: String, clazz: Class<*>): MSQLiteBuilder = statement(
+        "ALTER TABLE $table ADD COLUMN $column ${getSqliteType(clazz)};",
     )
 
     /**
      * Add a statement.
      */
     fun statement(statement: String): MSQLiteBuilder {
-        check(!(version == 0 || statements == null)) { "Call version() first!" }
-        statements!!.add(statement)
+        checkNotNull(statements) { "Call version() first!" }.add(statement)
         return this
     }
 
     /**
      * Build a SQLiteOpenHelper from it.
      */
-    fun build(context: Context?, name: String?, version: Int): SQLiteOpenHelper = MSQLiteOpenHelper(context, name, version, this)
+    fun build(context: Context, name: String?, version: Int): SQLiteOpenHelper = MSQLiteOpenHelper(context, name, version, this)
 
-    fun getStatements(oldVersion: Int, newVersion: Int): List<String> {
-        val result: MutableList<String> = ArrayList()
-        for (i in oldVersion + 1..newVersion) {
-            val list = statementsMap[i]
-            if (list != null) {
-                result.addAll(list)
-            }
-        }
-        return result
-    }
+    fun getStatements(oldVersion: Int, newVersion: Int): List<String> = (oldVersion + 1..newVersion).flatMap { statementsByVersion[it].orEmpty() }
 }

@@ -45,10 +45,10 @@ class AccountPreference(
     attrs: AttributeSet? = null,
 ) : DialogPreference(context, attrs),
     View.OnClickListener {
-    private val mActivity = context as SettingsActivity
-    private var mCookie: String? = null
-    private var mMessage: String? = context.getString(R.string.settings_eh_account_name_tourist)
-    private lateinit var mDialog: AlertDialog
+    private val activity = context as SettingsActivity
+    private var cookieText: String? = null
+    private var accountMessage: String? = context.getString(R.string.settings_eh_account_name_tourist)
+    private lateinit var accountDialog: AlertDialog
     private lateinit var refreshButton: Button
 
     private fun updateMessage() {
@@ -68,15 +68,17 @@ class AccountPreference(
                     }
                 }
             }
-            mCookie = EhCookieStore.KEY_IPB_MEMBER_ID + ": " + ipbMemberId +
-                "\n" + EhCookieStore.KEY_IPB_PASS_HASH + ": " + ipbPassHash
-            igneous?.let { mCookie += "\n" + EhCookieStore.KEY_IGNEOUS + ": " + it }
-            mMessage = context.getString(R.string.settings_eh_account_identity_cookies, mCookie)
+            cookieText = buildList {
+                add("${EhCookieStore.KEY_IPB_MEMBER_ID}: $ipbMemberId")
+                add("${EhCookieStore.KEY_IPB_PASS_HASH}: $ipbPassHash")
+                igneous?.let { add("${EhCookieStore.KEY_IGNEOUS}: $it") }
+            }.joinToString("\n")
+            accountMessage = context.getString(R.string.settings_eh_account_identity_cookies, cookieText)
             if (igneousExpire > 0 && igneousExpire != ReadableTime.MAX_VALUE_MILLIS) {
-                mMessage += "\n\n" + context.getString(R.string.settings_eh_account_igneous_expire) +
+                accountMessage += "\n\n" + context.getString(R.string.settings_eh_account_igneous_expire) +
                     ReadableTime.getShortTime(igneousExpire)
             }
-            mDialog.setMessage(mMessage)
+            accountDialog.setMessage(accountMessage)
         }
     }
 
@@ -84,43 +86,43 @@ class AccountPreference(
         super.onPrepareDialogBuilder(builder)
         if (EhCookieStore.hasSignedIn()) {
             builder.setNeutralButton(R.string.settings_eh_account_identity_cookies_copy) { dialog: DialogInterface, which: Int ->
-                mActivity.addTextToClipboard(mCookie, true)
+                activity.addTextToClipboard(cookieText, true)
                 this@AccountPreference.onClick(dialog, which)
             }
             builder.setNegativeButton(R.string.settings_eh_account_refresh_igneous, null)
         }
         builder.setPositiveButton(R.string.settings_eh_account_sign_out) { _: DialogInterface, _: Int ->
-            mActivity.lifecycleScope.launchIO {
+            activity.lifecycleScope.launchIO {
                 EhUtils.signOut()
                 withUIContext {
-                    mActivity.showTip(
+                    activity.showTip(
                         R.string.settings_eh_account_sign_out_tip,
                         BaseScene.LENGTH_SHORT,
                     )
                 }
                 delay(1500)
                 withUIContext {
-                    val intent = Intent(mActivity, MainActivity::class.java)
+                    val intent = Intent(activity, MainActivity::class.java)
                         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    mActivity.startActivity(intent)
+                    activity.startActivity(intent)
                 }
             }
         }
-        builder.setMessage(mMessage)
+        builder.setMessage(accountMessage)
     }
 
     override fun onDialogCreated(dialog: AlertDialog) {
         super.onDialogCreated(dialog)
-        mDialog = dialog
+        accountDialog = dialog
         refreshButton = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
         refreshButton.setOnClickListener(this)
-        mDialog.window!!.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        accountDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         updateMessage()
     }
 
     override fun onClick(v: View) {
         refreshButton.isEnabled = false
-        mActivity.lifecycleScope.launchIO {
+        activity.lifecycleScope.launchIO {
             EhCookieStore.deleteCookie(
                 EhUrl.HOST_EX.toHttpUrl(),
                 EhCookieStore.KEY_IGNEOUS,

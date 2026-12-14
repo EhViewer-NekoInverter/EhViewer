@@ -37,16 +37,17 @@ import rikka.insets.WindowInsetsHelper
 import rikka.layoutinflater.view.LayoutInflaterFactory
 
 abstract class EhActivity : AppCompatActivity() {
-    @StyleRes
-    fun getThemeStyleRes(): Int = if (Settings.blackDarkTheme && (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES > 0)) R.style.ThemeOverlay_Black else R.style.ThemeOverlay
+    @get:StyleRes
+    val themeStyleRes: Int
+        get() = if (Settings.blackDarkTheme && (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES > 0)) R.style.ThemeOverlay_Black else R.style.ThemeOverlay
 
     override fun onApplyThemeResource(theme: Theme, resid: Int, first: Boolean) {
         theme.applyStyle(resid, true)
-        theme.applyStyle(getThemeStyleRes(), true)
+        theme.applyStyle(themeStyleRes, true)
     }
 
     override fun onNightModeChanged(mode: Int) {
-        theme.applyStyle(getThemeStyleRes(), true)
+        theme.applyStyle(themeStyleRes, true)
     }
 
     @Suppress("DEPRECATION")

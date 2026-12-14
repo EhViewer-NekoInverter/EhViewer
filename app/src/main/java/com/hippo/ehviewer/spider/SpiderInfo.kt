@@ -37,7 +37,7 @@ class SpiderInfo(
     val gid: Long,
     var token: String? = null,
     val pages: Int,
-    val pTokenMap: MutableMap<Int, String> = hashMapOf(),
+    val pTokenMap: MutableMap<Int, String> = mutableMapOf(),
     var startPage: Int = 0,
     var previewPages: Int = -1,
     var previewPerPage: Int = -1,
@@ -89,7 +89,7 @@ private fun readLegacySpiderInfo(inputStream: InputStream): SpiderInfo? {
     fun readInt(): Int = read().toInt()
     fun readLong(): Long = read().toLong()
     fun getVersion(str: String): Int = if (str.startsWith(VERSION_STR)) {
-        NumberUtils.parseIntSafely(str.substring(VERSION_STR.length), -1)
+        NumberUtils.parseIntOr(str.substring(VERSION_STR.length), -1)
     } else {
         1
     }
@@ -115,7 +115,7 @@ private fun readLegacySpiderInfo(inputStream: InputStream): SpiderInfo? {
     val previewPerPage = if (version == 1) 0 else readInt()
     val pages = readInt()
     if (gid == -1L || pages <= 0) return null
-    val pTokenMap = hashMapOf<Int, String>()
+    val pTokenMap = mutableMapOf<Int, String>()
     runCatching {
         while (true) {
             val line = read()

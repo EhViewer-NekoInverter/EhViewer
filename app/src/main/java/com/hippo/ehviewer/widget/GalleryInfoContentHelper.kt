@@ -90,9 +90,9 @@ abstract class GalleryInfoContentHelper : ContentHelper<GalleryInfo?>() {
     fun goTo(time: Long, isNext: Boolean) {
         jumpTo = time.toLocalDateTime().date.toString()
         if (isNext) {
-            goTo(mNext ?: "2", true)
+            goTo(next ?: "2", true)
         } else {
-            goTo(mPrev, false)
+            goTo(prev, false)
         }
         jumpTo = null
     }

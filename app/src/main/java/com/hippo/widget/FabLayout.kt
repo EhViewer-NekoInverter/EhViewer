@@ -16,6 +16,7 @@
 package com.hippo.widget
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.os.Bundle
 import android.os.Parcelable
@@ -28,7 +29,6 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.hippo.ehviewer.R
 import com.hippo.util.getParcelableCompat
 import com.hippo.yorozuya.AnimationUtils
-import com.hippo.yorozuya.SimpleAnimatorListener
 
 class FabLayout @JvmOverloads constructor(
     context: Context,
@@ -36,25 +36,25 @@ class FabLayout @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : ViewGroup(context, attrs, defStyleAttr),
     View.OnClickListener {
-    private var mFabSize = 0
-    private var mFabMiniSize = 0
-    private var mIntervalPrimary = 0
-    private var mIntervalSecondary = 0
-    private var mExpanded = true
-    private var mAutoCancel = true
-    private var mHidePrimaryFab = false
-    private var mMainFabCenterY = -1f
-    private var mOnExpandListener: OnExpandListener? = null
-    private var mOnClickFabListener: OnClickFabListener? = null
+    private var fabSize = 0
+    private var fabMiniSize = 0
+    private var intervalPrimary = 0
+    private var intervalSecondary = 0
+    private var expanded = true
+    private var autoCancel = true
+    private var hidePrimaryFab = false
+    private var mainFabCenterY = -1f
+    private var onExpandListener: OnExpandListener? = null
+    private var onClickFabListener: OnClickFabListener? = null
 
     init {
         isSoundEffectsEnabled = false
         clipToPadding = false
-        mFabSize = context.resources.getDimensionPixelOffset(R.dimen.fab_size)
-        mFabMiniSize = context.resources.getDimensionPixelOffset(R.dimen.fab_min_size)
-        mIntervalPrimary =
+        fabSize = context.resources.getDimensionPixelOffset(R.dimen.fab_size)
+        fabMiniSize = context.resources.getDimensionPixelOffset(R.dimen.fab_min_size)
+        intervalPrimary =
             context.resources.getDimensionPixelOffset(R.dimen.fab_layout_primary_margin)
-        mIntervalSecondary =
+        intervalSecondary =
             context.resources.getDimensionPixelOffset(R.dimen.fab_layout_secondary_margin)
     }
 
@@ -69,17 +69,17 @@ class FabLayout @JvmOverloads constructor(
     private val secondaryFabCount: Int
         get() = 0.coerceAtLeast(childCount - 1)
 
-    fun getSecondaryFabAt(index: Int): FloatingActionButton? = if (index < 0 || index >= secondaryFabCount) {
+    fun secondaryFabAt(index: Int): FloatingActionButton? = if (index < 0 || index >= secondaryFabCount) {
         null
     } else {
         getChildAt(index) as FloatingActionButton
     }
 
     fun setSecondaryFabVisibilityAt(index: Int, visible: Boolean) {
-        getSecondaryFabAt(index)?.run {
+        secondaryFabAt(index)?.run {
             if (visible && isGone) {
                 animate().cancel()
-                visibility = if (mExpanded) VISIBLE else INVISIBLE
+                visibility = if (expanded) VISIBLE else INVISIBLE
             } else if (!visible && visibility != GONE) {
                 animate().cancel()
                 visibility = GONE
@@ -136,15 +136,15 @@ class FabLayout @JvmOverloads constructor(
             var layoutBottom: Int
             var layoutRight: Int
             if (i == count - 1) {
-                layoutBottom = bottom + (childHeight - mFabSize) / 2
-                layoutRight = measuredWidth - paddingRight + (childWidth - mFabSize) / 2
-                bottom -= mFabSize + mIntervalPrimary
+                layoutBottom = bottom + (childHeight - fabSize) / 2
+                layoutRight = measuredWidth - paddingRight + (childWidth - fabSize) / 2
+                bottom -= fabSize + intervalPrimary
                 centerX = layoutRight - childWidth / 2
-                mMainFabCenterY = layoutBottom - childHeight / 2f
+                mainFabCenterY = layoutBottom - childHeight / 2f
             } else {
-                layoutBottom = bottom + (childHeight - mFabMiniSize) / 2
+                layoutBottom = bottom + (childHeight - fabMiniSize) / 2
                 layoutRight = centerX + childWidth / 2
-                bottom -= mFabMiniSize + mIntervalSecondary
+                bottom -= fabMiniSize + intervalSecondary
             }
             child.layout(
                 layoutRight - childWidth,
@@ -156,11 +156,11 @@ class FabLayout @JvmOverloads constructor(
     }
 
     fun setOnExpandListener(listener: OnExpandListener?) {
-        mOnExpandListener = listener
+        onExpandListener = listener
     }
 
     fun setOnClickFabListener(listener: OnClickFabListener?) {
-        mOnClickFabListener = listener
+        onClickFabListener = listener
         if (listener != null) {
             var i = 0
             val n = childCount
@@ -179,9 +179,9 @@ class FabLayout @JvmOverloads constructor(
     }
 
     fun setHidePrimaryFab(hidePrimaryFab: Boolean) {
-        if (mHidePrimaryFab != hidePrimaryFab) {
-            mHidePrimaryFab = hidePrimaryFab
-            val expanded = mExpanded
+        if (hidePrimaryFab != this.hidePrimaryFab) {
+            this.hidePrimaryFab = hidePrimaryFab
+            val expanded = expanded
             val count = childCount
             if (!expanded && count > 0) {
                 getChildAt(count - 1).visibility = if (hidePrimaryFab) INVISIBLE else VISIBLE
@@ -190,9 +190,9 @@ class FabLayout @JvmOverloads constructor(
     }
 
     fun setAutoCancel(autoCancel: Boolean) {
-        if (mAutoCancel != autoCancel) {
-            mAutoCancel = autoCancel
-            if (mExpanded) {
+        if (autoCancel != this.autoCancel) {
+            this.autoCancel = autoCancel
+            if (expanded) {
                 if (autoCancel) {
                     setOnClickListener(this)
                 } else {
@@ -203,19 +203,19 @@ class FabLayout @JvmOverloads constructor(
     }
 
     fun toggle() {
-        isExpanded = !mExpanded
+        isExpanded = !expanded
     }
 
     var isExpanded: Boolean
-        get() = mExpanded
+        get() = expanded
         set(expanded) {
             setExpanded(expanded, true)
         }
 
     fun setExpanded(expanded: Boolean, animation: Boolean) {
-        if (mExpanded != expanded) {
-            mExpanded = expanded
-            if (mAutoCancel) {
+        if (expanded != this.expanded) {
+            this.expanded = expanded
+            if (autoCancel) {
                 if (expanded) {
                     setOnClickListener(this)
                 } else {
@@ -224,9 +224,9 @@ class FabLayout @JvmOverloads constructor(
             }
             val count = childCount
             if (count > 0) {
-                if (mMainFabCenterY == -1f || !animation) {
+                if (mainFabCenterY == -1f || !animation) {
                     // It is before first onLayout
-                    val checkCount = if (mHidePrimaryFab) count else count - 1
+                    val checkCount = if (hidePrimaryFab) count else count - 1
                     for (i in 0 until checkCount) {
                         val child = getChildAt(i)
                         if (child.isGone) {
@@ -238,7 +238,7 @@ class FabLayout @JvmOverloads constructor(
                         }
                     }
                 } else {
-                    if (mHidePrimaryFab) {
+                    if (hidePrimaryFab) {
                         setPrimaryFabAnimation(getChildAt(count - 1), expanded, !expanded)
                     }
                     for (i in 0 until count - 1) {
@@ -250,7 +250,7 @@ class FabLayout @JvmOverloads constructor(
                     }
                 }
             }
-            mOnExpandListener?.onExpand(expanded)
+            onExpandListener?.onExpand(expanded)
         }
     }
 
@@ -265,13 +265,13 @@ class FabLayout @JvmOverloads constructor(
             endRotation = 0.0f
             startScale = 0.0f
             endScale = 1.0f
-            interpolator = AnimationUtils.FAST_SLOW_INTERPOLATOR
+            interpolator = AnimationUtils.fastSlowInterpolator
         } else {
             startRotation = 0.0f
             endRotation = 0.0f
             startScale = 1.0f
             endScale = 0.0f
-            interpolator = AnimationUtils.SLOW_FAST_INTERPOLATOR
+            interpolator = AnimationUtils.slowFastInterpolator
         }
         child.scaleX = startScale
         child.scaleY = startScale
@@ -283,7 +283,7 @@ class FabLayout @JvmOverloads constructor(
             .setStartDelay(if (delay) ANIMATE_TIME else 0L)
             .setDuration(ANIMATE_TIME)
             .setInterpolator(interpolator)
-            .setListener(object : SimpleAnimatorListener() {
+            .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationStart(animation: Animator) {
                     if (expanded) {
                         child.visibility = VISIBLE
@@ -305,17 +305,17 @@ class FabLayout @JvmOverloads constructor(
         val endAlpha: Float
         val interpolator: Interpolator
         if (expanded) {
-            startTranslationY = mMainFabCenterY - child.top - child.height / 2
+            startTranslationY = mainFabCenterY - child.top - child.height / 2
             endTranslationY = 0f
             startAlpha = 0f
             endAlpha = 1f
-            interpolator = AnimationUtils.FAST_SLOW_INTERPOLATOR
+            interpolator = AnimationUtils.fastSlowInterpolator
         } else {
             startTranslationY = 0f
-            endTranslationY = mMainFabCenterY - child.top - child.height / 2
+            endTranslationY = mainFabCenterY - child.top - child.height / 2
             startAlpha = 1f
             endAlpha = 0f
-            interpolator = AnimationUtils.SLOW_FAST_INTERPOLATOR
+            interpolator = AnimationUtils.slowFastInterpolator
         }
         child.alpha = startAlpha
         child.translationY = startTranslationY
@@ -325,7 +325,7 @@ class FabLayout @JvmOverloads constructor(
             .setStartDelay(if (delay) ANIMATE_TIME else 0L)
             .setDuration(ANIMATE_TIME)
             .setInterpolator(interpolator)
-            .setListener(object : SimpleAnimatorListener() {
+            .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationStart(animation: Animator) {
                     if (expanded) {
                         child.visibility = VISIBLE
@@ -344,11 +344,11 @@ class FabLayout @JvmOverloads constructor(
         if (this === v) {
             isExpanded = false
         } else {
-            mOnClickFabListener?.let {
+            onClickFabListener?.let {
                 val position = indexOfChild(v)
                 if (position == childCount - 1) {
                     it.onClickPrimaryFab(this, v as FloatingActionButton)
-                } else if (position >= 0 && mExpanded) {
+                } else if (position >= 0 && expanded) {
                     it.onClickSecondaryFab(this, v as FloatingActionButton, position)
                 }
             }
@@ -362,8 +362,8 @@ class FabLayout @JvmOverloads constructor(
     override fun onSaveInstanceState(): Parcelable {
         val state = Bundle()
         state.putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
-        state.putBoolean(STATE_KEY_AUTO_CANCEL, mAutoCancel)
-        state.putBoolean(STATE_KEY_EXPANDED, mExpanded)
+        state.putBoolean(STATE_KEY_AUTO_CANCEL, autoCancel)
+        state.putBoolean(STATE_KEY_EXPANDED, expanded)
         return state
     }
 

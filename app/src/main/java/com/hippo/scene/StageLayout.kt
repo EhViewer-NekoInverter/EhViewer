@@ -26,7 +26,7 @@ import android.widget.FrameLayout
 import com.hippo.ehviewer.R
 import java.lang.reflect.Field
 
-open class StageLayout @JvmOverloads constructor(
+open class StageLayout(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -35,73 +35,61 @@ open class StageLayout @JvmOverloads constructor(
     attrs,
     defStyleAttr,
 ) {
-    private var mDisappearingChildrenField: Field? = null
-    private var mSuperDisappearingChildren: ArrayList<View>? = null
-    private var mSortedScenes: ArrayList<View>? = null
-    private var mDumpView: View? = null
-    private var mDoTrick = false
+    private val disappearingChildrenField = getDisappearingChildrenField()
+    private var superDisappearingChildren: ArrayList<View>? = null
+    private val sortedScenes = ArrayList<View>()
+    private val dumpView: View?
+    private var drawSortedScenes = false
 
-    @SuppressLint("DiscouragedPrivateApi")
-    private fun init(context: Context) {
-        try {
-            mDisappearingChildrenField =
-                ViewGroup::class.java.getDeclaredField("mDisappearingChildren")
-            mDisappearingChildrenField!!.isAccessible = true
-        } catch (e: NoSuchFieldException) {
-            Log.e(TAG, "Error", e)
-        }
-        if (mDisappearingChildrenField != null) {
-            mDumpView = View(context)
-            addView(mDumpView, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+    init {
+        dumpView = disappearingChildrenField?.let {
+            View(context).also { addView(it, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT) }
         }
     }
 
-    private val superDisappearingChildren: Unit
-        get() {
-            if (mDisappearingChildrenField == null || mSuperDisappearingChildren != null) {
-                return
-            }
-            try {
-                @Suppress("UNCHECKED_CAST")
-                mSuperDisappearingChildren = mDisappearingChildrenField!![this] as ArrayList<View>?
-            } catch (e: IllegalAccessException) {
-                Log.e(TAG, "Error", e)
-            }
+    @SuppressLint("DiscouragedPrivateApi")
+    private fun getDisappearingChildrenField(): Field? = try {
+        ViewGroup::class.java.getDeclaredField("mDisappearingChildren").apply {
+            isAccessible = true
         }
+    } catch (e: NoSuchFieldException) {
+        Log.e(TAG, "Error", e)
+        null
+    } catch (e: SecurityException) {
+        Log.e(TAG, "Error", e)
+        null
+    }
+
+    private fun loadSuperDisappearingChildren() {
+        val field = disappearingChildrenField
+        if (field == null || superDisappearingChildren != null) {
+            return
+        }
+        try {
+            @Suppress("UNCHECKED_CAST")
+            superDisappearingChildren = field[this] as ArrayList<View>?
+        } catch (e: IllegalAccessException) {
+            Log.e(TAG, "Error", e)
+        }
+    }
 
     private fun beforeDispatchDraw(): Boolean {
-        superDisappearingChildren
-        if (mSuperDisappearingChildren == null || mSuperDisappearingChildren!!.isEmpty() || childCount <= 1) { // only dump view
+        loadSuperDisappearingChildren()
+        val disappearingChildren = superDisappearingChildren
+        if (disappearingChildren.isNullOrEmpty() || childCount <= 1) {
             return false
         }
 
-        // Get stage
-        val stage: StageActivity?
-        val context = context
-        if (context is StageActivity) {
-            stage = context
-        } else {
-            return false
-        }
-        if (null == mSortedScenes) {
-            mSortedScenes = ArrayList()
-        }
+        val stage = context as? StageActivity ?: return false
 
-        // Add all scene view to mSortedScenes
-        val disappearingChildren: ArrayList<View> = mSuperDisappearingChildren!!
-        val sortedScenes = mSortedScenes!!
-        run {
-            for (i in 1 until childCount) {
-                // Skip dump view
-                val view = getChildAt(i)
-                if (null != view.getTag(R.id.fragment_tag)) {
-                    sortedScenes.add(view)
-                }
+        for (i in 1 until childCount) {
+            val view = getChildAt(i)
+            if (view.getTag(R.id.fragment_tag) != null) {
+                sortedScenes.add(view)
             }
         }
-        for (i in 0 until disappearingChildren.size) {
-            val view = disappearingChildren[i]
-            if (null != view.getTag(R.id.fragment_tag)) {
+        disappearingChildren.forEach { view ->
+            if (view.getTag(R.id.fragment_tag) != null) {
                 sortedScenes.add(view)
             }
         }
@@ -110,35 +98,27 @@ open class StageLayout @JvmOverloads constructor(
     }
 
     private fun afterDispatchDraw() {
-        mSortedScenes?.clear()
+        sortedScenes.clear()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        mDoTrick = beforeDispatchDraw()
+        drawSortedScenes = beforeDispatchDraw()
         super.dispatchDraw(canvas)
         afterDispatchDraw()
-        mDoTrick = false
+        drawSortedScenes = false
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (mDoTrick) {
-            val sortedScenes = mSortedScenes
-            if (child === mDumpView) {
-                var more = false
-                for (i in 0 until sortedScenes!!.size) {
-                    more = more or super.drawChild(canvas, sortedScenes[i], drawingTime)
+        if (drawSortedScenes) {
+            if (child === dumpView) {
+                return sortedScenes.fold(false) { more, scene ->
+                    super.drawChild(canvas, scene, drawingTime) or more
                 }
-                return more
-            } else if (sortedScenes!!.contains(child)) {
-                // Skip
+            } else if (child in sortedScenes) {
                 return false
             }
         }
         return super.drawChild(canvas, child, drawingTime)
-    }
-
-    init {
-        init(context)
     }
 
     companion object {

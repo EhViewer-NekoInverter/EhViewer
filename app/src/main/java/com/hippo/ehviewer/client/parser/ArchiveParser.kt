@@ -35,10 +35,10 @@ object ArchiveParser {
         Jsoup.parse(body).select("#db>div>div").forEach { element ->
             if (element.childrenSize() > 0 && !element.attr("style").contains("color:#CCCCCC")) {
                 runCatching {
-                    val res = element.selectFirst("form>input")!!.attr("value")
-                    val name = element.selectFirst("form>div>input")!!.attr("value")
-                    val size = element.selectFirst("p>strong")!!.text()
-                    val cost = element.selectFirst("div>strong")!!.text().replace(",", "")
+                    val res = checkNotNull(element.selectFirst("form>input")).attr("value")
+                    val name = checkNotNull(element.selectFirst("form>div>input")).attr("value")
+                    val size = checkNotNull(element.selectFirst("p>strong")).text()
+                    val cost = checkNotNull(element.selectFirst("div>strong")).text().replace(",", "")
                     Archive(res, name, size, cost, false)
                 }.onSuccess {
                     archiveList.add(it)

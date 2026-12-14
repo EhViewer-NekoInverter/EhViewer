@@ -92,19 +92,14 @@ internal class GLState(private val gl: GL11, private val opaqueAlpha: Float) {
 }
 
 internal class ConfigState {
-    @JvmField
-    var mAlpha = 0f
+    var alpha = 0f
+    val matrix = FloatArray(16)
+    var nextFree: ConfigState? = null
 
-    @JvmField
-    val mMatrix = FloatArray(16)
-
-    @JvmField
-    var mNextFree: ConfigState? = null
-
-    fun restore(canvas: GLES11Canvas, matrix: FloatArray) {
-        if (mAlpha >= 0) canvas.setAlpha(mAlpha)
-        if (mMatrix[0] != Float.NEGATIVE_INFINITY) {
-            System.arraycopy(mMatrix, 0, matrix, 0, 16)
+    fun restore(canvas: GLES11Canvas, targetMatrix: FloatArray) {
+        if (alpha >= 0) canvas.setAlpha(alpha)
+        if (matrix[0] != Float.NEGATIVE_INFINITY) {
+            System.arraycopy(matrix, 0, targetMatrix, 0, 16)
         }
     }
 }

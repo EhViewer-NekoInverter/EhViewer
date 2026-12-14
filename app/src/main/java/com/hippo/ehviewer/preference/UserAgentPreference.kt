@@ -41,9 +41,9 @@ class UserAgentPreference(
 ) : DialogPreference(context, attrs),
     View.OnClickListener,
     OnEditorActionListener {
-    private lateinit var mDialog: AlertDialog
-    private lateinit var mButton: Button
-    private var mUserAgent: String? = Settings.userAgent
+    private lateinit var agentDialog: AlertDialog
+    private lateinit var positiveButton: Button
+    private var userAgent: String? = Settings.userAgent
     private val view: View =
         LayoutInflater.from(context).inflate(R.layout.dialog_edittext_builder, null)
     private val editText: EditText = view.findViewById(R.id.edit_text)
@@ -53,31 +53,31 @@ class UserAgentPreference(
     }
 
     private fun updateSummary() {
-        summary = mUserAgent
+        summary = userAgent
     }
 
     override fun onCreateDialogView(): View = view
 
     override fun onDialogCreated(dialog: AlertDialog) {
         super.onDialogCreated(dialog)
-        mDialog = dialog
-        mButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
-        mButton.setOnClickListener(this)
+        agentDialog = dialog
+        positiveButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+        positiveButton.setOnClickListener(this)
         editText.isSingleLine = false
-        editText.setText(mUserAgent)
+        editText.setText(userAgent)
         editText.setSelection(editText.text.length)
         editText.setOnEditorActionListener(this)
     }
 
     override fun onClick(v: View) {
-        mUserAgent = editText.text.toString().trim().ifBlank { null } ?: CHROME_USER_AGENT
-        Settings.putUserAgent(mUserAgent)
+        userAgent = editText.text.toString().trim().ifBlank { CHROME_USER_AGENT }
+        Settings.putUserAgent(userAgent)
         updateSummary()
-        mDialog.dismiss()
+        agentDialog.dismiss()
     }
 
     override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean {
-        mButton.performClick()
+        positiveButton.performClick()
         return true
     }
 }

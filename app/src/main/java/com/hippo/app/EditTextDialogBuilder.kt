@@ -36,37 +36,31 @@ class EditTextDialogBuilder(
     context,
 ),
     OnEditorActionListener {
-    private val mTextInputLayout: TextInputLayout
+    private val textInputLayout: TextInputLayout
     val editText: EditText
-    private var mDialog: AlertDialog? = null
+    private var dialog: AlertDialog? = null
     val text: String
         get() = editText.text.toString()
 
     fun setError(error: CharSequence?) {
-        mTextInputLayout.error = error
+        textInputLayout.error = error
     }
 
-    override fun create(): AlertDialog {
-        mDialog = super.create()
-        return mDialog as AlertDialog
-    }
+    override fun create(): AlertDialog = super.create().also { dialog = it }
 
-    override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean = if (mDialog != null) {
-        val button = mDialog!!.getButton(DialogInterface.BUTTON_POSITIVE)
-        button?.performClick()
+    override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean = dialog?.let {
+        it.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
         true
-    } else {
-        false
-    }
+    } ?: false
 
     init {
-        val view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edittext_builder, null)
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_edittext_builder, null)
         setView(view)
-        mTextInputLayout = view as TextInputLayout
+        textInputLayout = view as TextInputLayout
         editText = view.findViewById(R.id.edit_text)
         editText.setText(text)
         editText.setSelection(editText.text.length)
         editText.setOnEditorActionListener(this)
-        mTextInputLayout.hint = hint
+        textInputLayout.hint = hint
     }
 }

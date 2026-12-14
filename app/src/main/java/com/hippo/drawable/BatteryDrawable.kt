@@ -26,25 +26,25 @@ import com.hippo.yorozuya.MathUtils
 import kotlin.math.sqrt
 
 class BatteryDrawable : Drawable() {
-    private val mPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    private val mTopRect: Rect
-    private val mBottomRect: Rect
-    private val mRightRect: Rect
-    private val mHeadRect: Rect
-    private val mElectRect: Rect
-    private var mColor = Color.WHITE
-    private var mWarningColor = Color.RED
-    private var mElect = -1
-    private var mStart = 0
-    private var mStop = 0
+    private val paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val topRect: Rect
+    private val bottomRect: Rect
+    private val rightRect: Rect
+    private val headRect: Rect
+    private val electricRect: Rect
+    private var color = Color.WHITE
+    private var warningColor = Color.RED
+    private var electricity = -1
+    private var start = 0
+    private var stop = 0
 
     init {
-        mPaint.style = Paint.Style.FILL
-        mTopRect = Rect()
-        mBottomRect = Rect()
-        mRightRect = Rect()
-        mHeadRect = Rect()
-        mElectRect = Rect()
+        paint.style = Paint.Style.FILL
+        topRect = Rect()
+        bottomRect = Rect()
+        rightRect = Rect()
+        headRect = Rect()
+        electricRect = Rect()
         updatePaint()
     }
 
@@ -55,13 +55,13 @@ class BatteryDrawable : Drawable() {
         val turn1 = width * 6 / 7
         val turn2 = height / 3
         val secBottom = height - strokeWidth
-        mStart = strokeWidth
-        mStop = turn1 - strokeWidth
-        mTopRect[0, 0, turn1] = strokeWidth
-        mBottomRect[0, secBottom, turn1] = height
-        mRightRect[turn1 - strokeWidth, strokeWidth, turn1] = secBottom
-        mHeadRect[turn1, turn2, width] = height - turn2
-        mElectRect[0, strokeWidth, mStop] = secBottom
+        start = strokeWidth
+        stop = turn1 - strokeWidth
+        topRect[0, 0, turn1] = strokeWidth
+        bottomRect[0, secBottom, turn1] = height
+        rightRect[turn1 - strokeWidth, strokeWidth, turn1] = secBottom
+        headRect[turn1, turn2, width] = height - turn2
+        electricRect[0, strokeWidth, stop] = secBottom
     }
 
     /**
@@ -76,73 +76,73 @@ class BatteryDrawable : Drawable() {
      * |------------------------------|
      */
     override fun draw(canvas: Canvas) {
-        if (mElect == -1) {
+        if (electricity == -1) {
             return
         }
-        mElectRect.right = MathUtils.lerp(mStart, mStop, mElect / 100.0f)
-        canvas.drawRect(mTopRect, mPaint)
-        canvas.drawRect(mBottomRect, mPaint)
-        canvas.drawRect(mRightRect, mPaint)
-        canvas.drawRect(mHeadRect, mPaint)
-        canvas.drawRect(mElectRect, mPaint)
+        electricRect.right = MathUtils.lerp(start, stop, electricity / 100.0f)
+        canvas.drawRect(topRect, paint)
+        canvas.drawRect(bottomRect, paint)
+        canvas.drawRect(rightRect, paint)
+        canvas.drawRect(headRect, paint)
+        canvas.drawRect(electricRect, paint)
     }
 
     private val isWarn: Boolean
-        get() = mElect <= WARN_LIMIT
+        get() = electricity <= WARN_LIMIT
 
     fun setColor(color: Int) {
-        if (mColor == color) {
+        if (this.color == color) {
             return
         }
-        mColor = color
+        this.color = color
         if (!isWarn) {
-            mPaint.setColor(mColor)
+            paint.color = color
             invalidateSelf()
         }
     }
 
     fun setWarningColor(color: Int) {
-        if (mWarningColor == color) {
+        if (warningColor == color) {
             return
         }
-        mWarningColor = color
+        warningColor = color
         if (isWarn) {
-            mPaint.setColor(mWarningColor)
+            paint.color = warningColor
             invalidateSelf()
         }
     }
 
     fun setElect(elect: Int) {
-        if (mElect == elect) {
+        if (electricity == elect) {
             return
         }
-        mElect = elect
+        electricity = elect
         updatePaint()
     }
 
     fun setElect(elect: Int, warn: Boolean) {
-        if (mElect == elect) {
+        if (electricity == elect) {
             return
         }
-        mElect = elect
+        electricity = elect
         updatePaint(warn)
     }
 
     private fun updatePaint(warn: Boolean = isWarn) {
         if (warn) {
-            mPaint.setColor(mWarningColor)
+            paint.color = warningColor
         } else {
-            mPaint.setColor(mColor)
+            paint.color = color
         }
         invalidateSelf()
     }
 
     override fun setAlpha(alpha: Int) {
-        mPaint.setAlpha(alpha)
+        paint.alpha = alpha
     }
 
     override fun setColorFilter(cf: ColorFilter?) {
-        mPaint.setColorFilter(cf)
+        paint.colorFilter = cf
     }
 
     @Deprecated(

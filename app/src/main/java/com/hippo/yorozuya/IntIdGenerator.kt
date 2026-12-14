@@ -18,13 +18,11 @@ package com.hippo.yorozuya
 
 import java.util.concurrent.atomic.AtomicInteger
 
-class IntIdGenerator {
-    private val id = AtomicInteger()
+class IntIdGenerator(initialId: Int = 0) {
+    private val id = AtomicInteger(initialId)
 
-    constructor()
-
-    constructor(init: Int) {
-        setNextId(init)
+    init {
+        require(initialId != INVALID_ID) { "Can't set INVALID_ID" }
     }
 
     fun nextId(): Int {
@@ -35,9 +33,9 @@ class IntIdGenerator {
         return next
     }
 
-    fun setNextId(id: Int) {
-        check(id != INVALID_ID) { "Can't set INVALID_ID" }
-        this.id.set(id)
+    fun resetTo(value: Int) {
+        check(value != INVALID_ID) { "Can't set INVALID_ID" }
+        id.set(value)
     }
 
     companion object {

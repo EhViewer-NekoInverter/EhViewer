@@ -20,28 +20,28 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 
 internal class SingleDocumentFile(parent: UniFile?, context: Context, override val uri: Uri) : UniFile(parent) {
-    private val mContext = context.applicationContext
+    private val context = context.applicationContext
 
     override fun createFile(displayName: String): UniFile? = null
 
     override fun createDirectory(displayName: String): UniFile? = null
 
     override val name: String?
-        get() = DocumentsContractApi19.getName(mContext, uri)
+        get() = DocumentsContractUtils.getName(context, uri)
     override val type: String?
-        get() = DocumentsContractApi19.getType(mContext, uri)
+        get() = DocumentsContractUtils.getType(context, uri)
     override val isDirectory: Boolean
-        get() = DocumentsContractApi19.isDirectory(mContext, uri)
+        get() = DocumentsContractUtils.isDirectory(context, uri)
     override val isFile: Boolean
-        get() = DocumentsContractApi19.isFile(mContext, uri)
+        get() = DocumentsContractUtils.isFile(context, uri)
 
-    override fun lastModified(): Long = DocumentsContractApi19.lastModified(mContext, uri)
+    override fun lastModified(): Long = DocumentsContractUtils.lastModified(context, uri)
 
-    override fun length(): Long = DocumentsContractApi19.length(mContext, uri)
+    override fun length(): Long = DocumentsContractUtils.length(context, uri)
 
-    override fun canRead(): Boolean = DocumentsContractApi19.canRead(mContext, uri)
+    override fun canRead(): Boolean = DocumentsContractUtils.canRead(context, uri)
 
-    override fun canWrite(): Boolean = DocumentsContractApi19.canWrite(mContext, uri)
+    override fun canWrite(): Boolean = DocumentsContractUtils.canWrite(context, uri)
 
     override fun ensureDir(): Boolean = isDirectory
 
@@ -49,9 +49,9 @@ internal class SingleDocumentFile(parent: UniFile?, context: Context, override v
 
     override fun subFile(displayName: String): UniFile? = null
 
-    override fun delete(): Boolean = DocumentsContractApi19.delete(mContext, uri)
+    override fun delete(): Boolean = DocumentsContractUtils.delete(context, uri)
 
-    override fun exists(): Boolean = DocumentsContractApi19.exists(mContext, uri)
+    override fun exists(): Boolean = DocumentsContractUtils.exists(context, uri)
 
     override fun listFiles(): Array<UniFile>? = null
 
@@ -61,5 +61,5 @@ internal class SingleDocumentFile(parent: UniFile?, context: Context, override v
 
     override fun renameTo(displayName: String): Boolean = false
 
-    override fun openFileDescriptor(mode: String): ParcelFileDescriptor = Contracts.openFileDescriptor(mContext, uri, mode)
+    override fun openFileDescriptor(mode: String): ParcelFileDescriptor = Contracts.openFileDescriptor(context, uri, mode)
 }

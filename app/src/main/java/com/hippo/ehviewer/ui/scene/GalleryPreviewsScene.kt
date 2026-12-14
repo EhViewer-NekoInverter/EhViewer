@@ -106,11 +106,11 @@ class GalleryPreviewsScene : ToolbarScene() {
         mRecyclerView!!.adapter = mAdapter
         val columnWidth = Settings.previewSize
         val layoutManager =
-            AutoGridLayoutManager(requireContext(), columnWidth, LayoutUtils.dp2pix(requireContext(), 16f))
+            AutoGridLayoutManager(requireContext(), columnWidth, LayoutUtils.dpToPx(requireContext(), 16f))
         layoutManager.setStrategy(AutoGridLayoutManager.STRATEGY_SUITABLE_SIZE)
         mRecyclerView!!.layoutManager = layoutManager
         mRecyclerView!!.clipToPadding = false
-        val padding = LayoutUtils.dp2pix(requireContext(), 4f)
+        val padding = LayoutUtils.dpToPx(requireContext(), 4f)
         val decoration = MarginItemDecoration(padding, padding, padding, padding, padding)
         mRecyclerView!!.addItemDecoration(decoration)
         mHelper = GalleryPreviewHelper()
@@ -180,7 +180,7 @@ class GalleryPreviewsScene : ToolbarScene() {
     fun onItemClick(position: Int): Boolean {
         val context = context
         if (null != context && null != mHelper && null != mGalleryInfo) {
-            val p = mHelper!!.getDataAtEx(position)
+            val p = mHelper!!.dataAt(position)
             if (p != null) {
                 val intent = Intent(context, GalleryActivity::class.java)
                 intent.action = GalleryActivity.ACTION_EH
@@ -195,10 +195,10 @@ class GalleryPreviewsScene : ToolbarScene() {
     private fun onGetPreviewSetSuccess(result: Pair<PreviewSet, Int>, taskId: Int) {
         if (null != mHelper && mHelper!!.isCurrentTask(taskId) && null != mGalleryInfo) {
             val previewSet = result.first
-            val size = previewSet.size()
+            val size = previewSet.size
             val list = ArrayList<GalleryPreview>(size)
             for (i in 0 until size) {
-                list.add(previewSet.getGalleryPreview(mGalleryInfo!!.gid, i))
+                list.add(previewSet.galleryPreview(mGalleryInfo!!.gid, i))
             }
             mHelper!!.onGetPageData(
                 taskId,
@@ -256,14 +256,14 @@ class GalleryPreviewsScene : ToolbarScene() {
 
         @SuppressLint("SetTextI18n")
         override fun onBindViewHolder(holder: GalleryPreviewHolder, position: Int) {
-            mHelper?.getDataAtEx(position)?.let {
+            mHelper?.dataAt(position)?.let {
                 it.load(holder.image)
                 holder.text.text = (it.position + 1).toString()
             }
             holder.itemView.setOnClickListener { onItemClick(holder.bindingAdapterPosition) }
         }
 
-        override fun getItemCount(): Int = if (mHelper != null) mHelper!!.size() else 0
+        override fun getItemCount(): Int = if (mHelper != null) mHelper!!.size else 0
     }
 
     private inner class GalleryPreviewHelper : ContentHelper<GalleryPreview>() {
@@ -316,11 +316,11 @@ class GalleryPreviewsScene : ToolbarScene() {
         private var mDialog: Dialog? = null
         fun setDialog(dialog: AlertDialog) {
             mDialog = dialog
-            (ViewUtils.`$$`(dialog, R.id.start) as TextView).text =
+            (ViewUtils.requireViewById(dialog, R.id.start) as TextView).text =
                 String.format(Locale.US, "%d", 1)
-            (ViewUtils.`$$`(dialog, R.id.end) as TextView).text =
+            (ViewUtils.requireViewById(dialog, R.id.end) as TextView).text =
                 String.format(Locale.US, "%d", mPages)
-            mSlider = ViewUtils.`$$`(dialog, R.id.slider) as Slider
+            mSlider = ViewUtils.requireViewById(dialog, R.id.slider) as Slider
             mSlider!!.setRange(1, mPages)
             mSlider!!.progress = mCurrentPage + 1
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(this)

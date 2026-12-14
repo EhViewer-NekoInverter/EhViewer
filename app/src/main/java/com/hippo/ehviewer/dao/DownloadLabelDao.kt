@@ -38,7 +38,7 @@ interface DownloadLabelDao : BasicDao<DownloadLabel> {
     fun update(downloadLabel: DownloadLabel)
 
     @Insert
-    override fun insert(t: DownloadLabel): Long
+    override fun insert(entity: DownloadLabel): Long
 
     @Delete
     fun delete(downloadLabel: DownloadLabel)

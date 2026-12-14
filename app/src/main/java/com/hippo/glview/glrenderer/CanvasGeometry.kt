@@ -19,7 +19,6 @@ package com.hippo.glview.glrenderer
 import com.hippo.yorozuya.MathUtils
 
 internal object CanvasGeometry {
-    @JvmStatic
     fun createBoxCoordinates(circleVertexCount: Int, circleOffset: Int, lastOffset: Int): FloatArray {
         val coordinates = FloatArray(lastOffset * 2)
         val initial = floatArrayOf(

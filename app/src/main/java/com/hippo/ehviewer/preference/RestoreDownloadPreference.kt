@@ -56,22 +56,20 @@ class RestoreDownloadPreference(
         if (!dir.isDirectory) return null
         return runCatching {
             val result = dir.findFile(SPIDER_INFO_FILENAME)?.let {
-                readFromUniFile(it)?.run {
-                    GalleryDetailUrlParser.Result(gid, token!!)
+                readFromUniFile(it)?.let { info ->
+                    info.token?.let { token -> GalleryDetailUrlParser.Result(info.gid, token) }
                 }
             } ?: dir.findFile(COMIC_INFO_FILE)?.let { file ->
                 file.openInputStream().source().buffer().use {
                     GalleryDetailUrlParser.parse(it.readUtf8())
-                }.also {
-                    it?.apply { nonSpiderInfoItemList.add(gid) }
-                }
+                }?.also { nonSpiderInfoItemList.add(it.gid) }
             } ?: return null
             val gid = result.gid
-            val dirname = dir.name!!
+            val dirname = dir.name ?: return null
             if (DownloadManager.containDownloadInfo(gid)) {
                 // Restore download dir to avoid re-download
                 val dbDirname = DownloadManager.getDownloadDirname(gid)
-                if (null == dbDirname || dirname != dbDirname) {
+                if (dbDirname == null || dirname != dbDirname) {
                     DownloadManager.putDownloadDirname(gid, dirname)
                     restoreDirCount++
                 }
@@ -101,7 +99,7 @@ class RestoreDownloadPreference(
         if (singletonJob?.isActive == true) {
             singletonJob?.invokeOnCompletion {
                 launchUI {
-                    mDialog.dismiss()
+                    jobDialog.dismiss()
                 }
             }
         } else {
@@ -116,7 +114,7 @@ class RestoreDownloadPreference(
                         } else {
                             var count = 0
                             result.forEach { item ->
-                                if (null != item.title) {
+                                if (item.title != null) {
                                     val gid = item.gid
                                     // Put to download
                                     DownloadManager.addDownload(item, null)
@@ -136,7 +134,7 @@ class RestoreDownloadPreference(
                             showTip(RESTORE_COUNT_MSG(count + restoreDirCount))
                         }
                     }
-                    mDialog.dismiss()
+                    jobDialog.dismiss()
                 }
             }
         }

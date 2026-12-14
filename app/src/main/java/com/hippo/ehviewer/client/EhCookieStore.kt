@@ -21,7 +21,6 @@ import com.hippo.network.CookieDatabase
 import com.hippo.network.CookieSet
 import com.hippo.util.launchIO
 import java.util.Collections
-import java.util.regex.Pattern
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,7 +46,7 @@ object EhCookieStore : CookieJar {
     private const val KEY_UTMP = "__utmp"
     private const val KEY_CONTENT_WARNING = "nw"
     private const val CONTENT_WARNING_NOT_SHOW = "1"
-    private val sTipsCookie: Cookie = Cookie.Builder()
+    private val tipsCookie: Cookie = Cookie.Builder()
         .name(KEY_CONTENT_WARNING)
         .value(CONTENT_WARNING_NOT_SHOW)
         .domain(EhUrl.DOMAIN_E)
@@ -81,11 +80,7 @@ object EhCookieStore : CookieJar {
             var toAdd: Cookie? = null
             var toUpdate: Cookie? = null
             var toRemove: Cookie? = null
-            var set = map[cookie.domain]
-            if (set == null) {
-                set = CookieSet()
-                map[cookie.domain] = set
-            }
+            val set = map.getOrPut(cookie.domain, ::CookieSet)
             if (cookie.expiresAt <= System.currentTimeMillis()) {
                 toRemove = set.remove(cookie)
                 // If the cookie is not persistent, it's not in database
@@ -117,30 +112,14 @@ object EhCookieStore : CookieJar {
         }
     }
 
-    fun getCookieHeader(url: HttpUrl): String {
-        val cookies = getCookies(url)
-        val cookieHeader = StringBuilder()
-        for (i in cookies.indices) {
-            if (i > 0) {
-                cookieHeader.append("; ")
-            }
-            val cookie = cookies[i]
-            cookieHeader.append(cookie.name).append('=').append(cookie.value)
-        }
-        return cookieHeader.toString()
-    }
+    fun getCookieHeader(url: HttpUrl): String = getCookies(url).joinToString("; ") { "${it.name}=${it.value}" }
 
-    fun getCookieValue(url: HttpUrl, name: String): String? {
-        getCookies(url).forEach {
-            if (it.name == name) return it.value
-        }
-        return null
-    }
+    fun getCookieValue(url: HttpUrl, name: String): String? = getCookies(url).firstOrNull { it.name == name }?.value
 
     @Synchronized
     fun getCookies(url: HttpUrl): List<Cookie> {
-        val accepted: MutableList<Cookie> = ArrayList()
-        val expired: MutableList<Cookie> = ArrayList()
+        val accepted = mutableListOf<Cookie>()
+        val expired = mutableListOf<Cookie>()
         for ((domain, cookieSet) in map) {
             if (domainMatch(url, domain)) {
                 cookieSet[url, accepted, expired]
@@ -157,7 +136,7 @@ object EhCookieStore : CookieJar {
         // RFC 6265 Section-5.4 step 2, sort the cookie-list
         // Cookies with longer paths are listed before cookies with shorter paths.
         // Ignore creation-time, we don't store them.
-        accepted.sortWith { o1: Cookie, o2: Cookie -> o2.path.length - o1.path.length }
+        accepted.sortByDescending { it.path.length }
         return accepted
     }
 
@@ -215,36 +194,27 @@ object EhCookieStore : CookieJar {
      * verification).
      */
     private val VERIFY_AS_IP_ADDRESS =
-        Pattern.compile("([0-9a-fA-F]*:[0-9a-fA-F:.]*)|([\\d.]+)")
+        Regex("""([0-9a-fA-F]*:[0-9a-fA-F:.]*)|([\d.]+)""")
 
     /**
      * Returns true if `host` is not a host name and might be an IP address.
      */
-    private fun verifyAsIpAddress(host: String): Boolean = VERIFY_AS_IP_ADDRESS.matcher(host).matches()
+    private fun verifyAsIpAddress(host: String): Boolean = VERIFY_AS_IP_ADDRESS.matches(host)
 
     // okhttp3.Cookie.domainMatch(HttpUrl, String)
-    private fun domainMatch(url: HttpUrl, domain: String?): Boolean {
+    private fun domainMatch(url: HttpUrl, domain: String): Boolean {
         val urlHost = url.host
-        return if (urlHost == domain) {
-            true // As in 'example.com' matching 'example.com'.
-        } else {
-            urlHost.endsWith(domain!!) &&
-                urlHost[urlHost.length - domain.length - 1] == '.' &&
-                !verifyAsIpAddress(
-                    urlHost,
+        return urlHost == domain ||
+            (
+                urlHost.endsWith(domain) &&
+                    urlHost.length > domain.length &&
+                    urlHost[urlHost.length - domain.length - 1] == '.' &&
+                    !verifyAsIpAddress(urlHost)
                 )
-        }
         // As in 'example.com' matching 'www.example.com'.
     }
 
-    private fun contains(url: HttpUrl, name: String?): Boolean {
-        for (cookie in getCookies(url)) {
-            if (cookie.name == name) {
-                return true
-            }
-        }
-        return false
-    }
+    private fun contains(url: HttpUrl, name: String): Boolean = getCookies(url).any { it.name == name }
 
     fun loadForWebView(url: String, filter: (Cookie) -> Boolean) {
         cookieManager.removeAllCookies(null)
@@ -285,7 +255,7 @@ object EhCookieStore : CookieJar {
         val cookies = getCookies(url)
         val checkTips = domainMatch(url, EhUrl.DOMAIN_E)
         return if (checkTips) {
-            val result: MutableList<Cookie> = ArrayList(cookies.size + 1)
+            val result = ArrayList<Cookie>(cookies.size + 1)
             // Add all but skip some
             for (cookie in cookies) {
                 val name = cookie.name
@@ -295,7 +265,7 @@ object EhCookieStore : CookieJar {
                 result.add(cookie)
             }
             // Add some
-            result.add(sTipsCookie)
+            result.add(tipsCookie)
             Collections.unmodifiableList(result)
         } else {
             cookies

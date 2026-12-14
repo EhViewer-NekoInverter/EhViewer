@@ -17,39 +17,9 @@
 package com.hippo.yorozuya
 
 object NumberUtils {
-    @JvmStatic
-    fun int2boolean(integer: Int): Boolean = integer != 0
-
-    @JvmStatic
-    fun boolean2int(bool: Boolean): Int = if (bool) 1 else 0
-
-    @JvmStatic
-    fun parseIntSafely(str: String?, defaultValue: Int): Int {
-        if (str == null) return defaultValue
-        return try {
-            Integer.parseInt(str)
-        } catch (e: NumberFormatException) {
-            defaultValue
-        }
-    }
-
-    @JvmStatic
-    fun parseLongSafely(str: String?, defaultValue: Long): Long {
-        if (str == null) return defaultValue
-        return try {
-            java.lang.Long.parseLong(str)
-        } catch (e: NumberFormatException) {
-            defaultValue
-        }
-    }
-
-    @JvmStatic
-    fun parseFloatSafely(str: String?, defaultValue: Float): Float {
-        if (str == null) return defaultValue
-        return try {
-            java.lang.Float.parseFloat(str)
-        } catch (e: NumberFormatException) {
-            defaultValue
-        }
-    }
+    fun isNonZero(integer: Int): Boolean = integer != 0
+    fun toInt(bool: Boolean): Int = if (bool) 1 else 0
+    fun parseIntOr(str: String?, defaultValue: Int): Int = str?.toIntOrNull() ?: defaultValue
+    fun parseLongOr(str: String?, defaultValue: Long): Long = str?.toLongOrNull() ?: defaultValue
+    fun parseFloatOr(str: String?, defaultValue: Float): Float = str?.toFloatOrNull() ?: defaultValue
 }

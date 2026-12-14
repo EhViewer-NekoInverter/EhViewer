@@ -22,12 +22,7 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 
 object AnimationUtils {
-    @JvmField
-    val FAST_SLOW_INTERPOLATOR: Interpolator = LinearOutSlowInInterpolator()
-
-    @JvmField
-    val SLOW_FAST_INTERPOLATOR: Interpolator = FastOutLinearInInterpolator()
-
-    @JvmField
-    val SLOW_FAST_SLOW_INTERPOLATOR: Interpolator = FastOutSlowInInterpolator()
+    val fastSlowInterpolator: Interpolator = LinearOutSlowInInterpolator()
+    val slowFastInterpolator: Interpolator = FastOutLinearInInterpolator()
+    val slowFastSlowInterpolator: Interpolator = FastOutSlowInInterpolator()
 }

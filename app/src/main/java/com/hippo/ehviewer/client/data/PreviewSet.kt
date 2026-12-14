@@ -18,10 +18,10 @@ package com.hippo.ehviewer.client.data
 import com.hippo.widget.LoadImageView
 
 abstract class PreviewSet {
-    abstract fun size(): Int
-    abstract fun getPosition(index: Int): Int
-    abstract fun getPageUrlAt(index: Int): String
-    abstract fun getSha1At(index: Int): String
-    abstract fun getGalleryPreview(gid: Long, index: Int): GalleryPreview
+    abstract val size: Int
+    abstract fun positionAt(index: Int): Int
+    abstract fun pageUrlAt(index: Int): String
+    abstract fun sha1At(index: Int): String
+    abstract fun galleryPreview(gid: Long, index: Int): GalleryPreview
     abstract fun load(view: LoadImageView, gid: Long, index: Int)
 }

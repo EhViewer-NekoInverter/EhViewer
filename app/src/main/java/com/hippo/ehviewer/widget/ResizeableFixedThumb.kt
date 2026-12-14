@@ -21,7 +21,7 @@ import android.content.Context
 import android.util.AttributeSet
 import com.hippo.ehviewer.Settings
 
-class ResizeableFixedThumb @JvmOverloads constructor(
+class ResizeableFixedThumb(
     context: Context,
     attrs: AttributeSet? = null,
 ) : FixedThumb(context, attrs) {

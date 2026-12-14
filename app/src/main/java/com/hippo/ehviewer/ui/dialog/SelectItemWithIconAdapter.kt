@@ -29,11 +29,10 @@ class SelectItemWithIconAdapter(
     private val texts: Array<CharSequence>,
     private val icons: IntArray,
 ) : BaseAdapter() {
-    private val inflater: LayoutInflater
+    private val inflater = LayoutInflater.from(context)
 
     init {
         require(texts.size == icons.size) { "Length conflict" }
-        inflater = LayoutInflater.from(context)
     }
 
     override fun getCount(): Int = texts.size
@@ -43,11 +42,12 @@ class SelectItemWithIconAdapter(
     override fun getItemId(position: Int): Long = position.toLong()
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-        val mConvertView = convertView ?: inflater.inflate(R.layout.dialog_item_select_with_icon, parent, false)
-        val view = mConvertView as TextView
+        val view = (convertView ?: inflater.inflate(R.layout.dialog_item_select_with_icon, parent, false)) as TextView
         view.text = texts[position]
-        val icon = AppCompatResources.getDrawable(context, icons[position])
-        icon!!.setBounds(0, 0, icon.intrinsicWidth, icon.intrinsicHeight)
+        val icon = requireNotNull(AppCompatResources.getDrawable(context, icons[position])) {
+            "Can't load icon resource ${icons[position]}"
+        }
+        icon.setBounds(0, 0, icon.intrinsicWidth, icon.intrinsicHeight)
         view.setCompoundDrawables(icon, null, null, null)
         return view
     }

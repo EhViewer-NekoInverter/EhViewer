@@ -17,7 +17,7 @@ package com.hippo.ehviewer.client.parser
 
 import com.hippo.util.toLocalDateTime
 import com.hippo.yorozuya.NumberUtils
-import com.hippo.yorozuya.StringUtils
+import com.hippo.yorozuya.unescapeXml
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.char
 
@@ -37,9 +37,9 @@ object ParserUtils {
 
     fun formatDate(time: Long): String = formatter.format(time.toLocalDateTime())
 
-    fun trim(str: String?): String = str?.let { StringUtils.unescapeXml(it).trim() } ?: ""
+    fun trim(str: String?): String = str?.unescapeXml()?.trim().orEmpty()
 
-    fun parseInt(str: String?, defValue: Int): Int = NumberUtils.parseIntSafely(trim(str).replace(",", ""), defValue)
+    fun parseInt(str: String?, defValue: Int): Int = NumberUtils.parseIntOr(trim(str).replace(",", ""), defValue)
 
-    fun parseLong(str: String?, defValue: Long): Long = NumberUtils.parseLongSafely(trim(str).replace(",", ""), defValue)
+    fun parseLong(str: String?, defValue: Long): Long = NumberUtils.parseLongOr(trim(str).replace(",", ""), defValue)
 }

@@ -38,7 +38,7 @@ interface DownloadsDao : BasicDao<DownloadInfo> {
     fun update(downloadInfo: DownloadInfo)
 
     @Insert
-    override fun insert(t: DownloadInfo): Long
+    override fun insert(entity: DownloadInfo): Long
 
     @Delete
     fun delete(downloadInfo: DownloadInfo)

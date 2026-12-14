@@ -25,7 +25,11 @@ import android.widget.RadioButton
 import androidx.annotation.IdRes
 import com.hippo.yorozuya.ViewUtils
 
-class RadioGridGroup : SimpleGridLayout {
+class RadioGridGroup @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyle: Int = 0,
+) : SimpleGridLayout(context, attrs, defStyle) {
     @get:IdRes
     var checkedRadioButtonId = View.NO_ID
         private set
@@ -41,11 +45,7 @@ class RadioGridGroup : SimpleGridLayout {
     }
     private val passThroughListener = PassThroughHierarchyChangeListener()
 
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle) {
+    init {
         init(context, attrs)
     }
 

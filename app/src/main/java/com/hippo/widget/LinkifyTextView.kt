@@ -23,14 +23,15 @@ import android.text.style.ClickableSpan
 import android.util.AttributeSet
 import android.view.MotionEvent
 
-open class LinkifyTextView : ObservedTextView {
+open class LinkifyTextView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : ObservedTextView(context, attrs, defStyleAttr) {
     private var currentSpan: ClickableSpan? = null
 
-    constructor(context: Context) : super(context)
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
-
-    open fun getCurrentSpan(): ClickableSpan? = currentSpan
+    val currentClickableSpan: ClickableSpan?
+        get() = currentSpan
 
     open fun clearCurrentSpan() {
         currentSpan = null

@@ -27,11 +27,13 @@ object ProfileParser {
     private val TAG = ProfileParser::class.java.simpleName
     fun parse(body: String): Result = runCatching {
         val d = Jsoup.parse(body)
-        val profilename = d.getElementById("profilename")
-        val displayName = profilename!!.child(0).text()
+        val profilename = checkNotNull(d.getElementById("profilename"))
+        val displayName = profilename.child(0).text()
         val avatar = runCatching {
-            val avatar =
-                profilename.nextElementSibling()!!.nextElementSibling()!!.child(0).attr("src")
+            val avatar = checkNotNull(profilename.nextElementSibling())
+                .let { checkNotNull(it.nextElementSibling()) }
+                .child(0)
+                .attr("src")
             if (avatar.isEmpty()) {
                 null
             } else if (!avatar.startsWith("http")) {
@@ -46,9 +48,11 @@ object ProfileParser {
         }
         Result(displayName, avatar)
     }.getOrElse {
-        val m = ERROR_PATTERN.matcher(body)
-        if (m.find()) {
-            throw EhException(m.group(1) ?: m.group(2))
+        val error = ERROR_PATTERN.find(body)
+        if (error != null) {
+            throw EhException(
+                error.groupValues.getOrNull(1)?.takeIf(String::isNotEmpty) ?: error.groupValues[2],
+            )
         } else {
             ExceptionUtils.throwIfFatal(it)
             throw ParseException("Parse forums error")

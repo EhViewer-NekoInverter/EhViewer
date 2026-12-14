@@ -45,10 +45,10 @@ class SetSecurityFragment :
         savedInstanceState: Bundle?,
     ): View? {
         val view = inflater.inflate(R.layout.activity_set_security, container, false)
-        mPatternView = ViewUtils.`$$`(view, R.id.pattern_view) as LockPatternView
-        mCancel = ViewUtils.`$$`(view, R.id.cancel)
-        mSet = ViewUtils.`$$`(view, R.id.set)
-        mFingerprint = ViewUtils.`$$`(view, R.id.fingerprint_checkbox) as CheckBox
+        mPatternView = ViewUtils.requireViewById(view, R.id.pattern_view) as LockPatternView
+        mCancel = ViewUtils.requireViewById(view, R.id.cancel)
+        mSet = ViewUtils.requireViewById(view, R.id.set)
+        mFingerprint = ViewUtils.requireViewById(view, R.id.fingerprint_checkbox) as CheckBox
         val pattern = Settings.security
         if (!TextUtils.isEmpty(pattern)) {
             mPatternView!!.setPattern(

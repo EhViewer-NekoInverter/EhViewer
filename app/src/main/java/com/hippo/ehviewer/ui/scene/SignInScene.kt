@@ -67,17 +67,17 @@ class SignInScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_login, container, false)
-        val loginForm = ViewUtils.`$$`(view, R.id.login_form)
-        mProgress = ViewUtils.`$$`(view, R.id.progress)
-        mUsernameLayout = ViewUtils.`$$`(loginForm, R.id.username_layout) as TextInputLayout
+        val loginForm = ViewUtils.requireViewById(view, R.id.login_form)
+        mProgress = ViewUtils.requireViewById(view, R.id.progress)
+        mUsernameLayout = ViewUtils.requireViewById(loginForm, R.id.username_layout) as TextInputLayout
         mUsername = mUsernameLayout!!.editText!!
-        mPasswordLayout = ViewUtils.`$$`(loginForm, R.id.password_layout) as TextInputLayout
+        mPasswordLayout = ViewUtils.requireViewById(loginForm, R.id.password_layout) as TextInputLayout
         mPassword = mPasswordLayout!!.editText!!
-        mRegister = ViewUtils.`$$`(loginForm, R.id.register)
-        mSignIn = ViewUtils.`$$`(loginForm, R.id.sign_in)
-        mSignInViaWebView = ViewUtils.`$$`(loginForm, R.id.sign_in_via_webview) as TextView
-        mSignInViaCookies = ViewUtils.`$$`(loginForm, R.id.sign_in_via_cookies) as TextView
-        mSkipSigningIn = ViewUtils.`$$`(loginForm, R.id.tourist_mode) as TextView
+        mRegister = ViewUtils.requireViewById(loginForm, R.id.register)
+        mSignIn = ViewUtils.requireViewById(loginForm, R.id.sign_in)
+        mSignInViaWebView = ViewUtils.requireViewById(loginForm, R.id.sign_in_via_webview) as TextView
+        mSignInViaCookies = ViewUtils.requireViewById(loginForm, R.id.sign_in_via_cookies) as TextView
+        mSkipSigningIn = ViewUtils.requireViewById(loginForm, R.id.tourist_mode) as TextView
         mSignInViaWebView!!.run {
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
         }
@@ -144,9 +144,21 @@ class SignInScene :
             mSignIn ->
                 signIn()
             mSignInViaCookies ->
-                startScene(Announcer(CookieSignInScene::class.java).setRequestCode(this, REQUEST_CODE_COOKIE))
+                startScene(
+                    Announcer(
+                        CookieSignInScene::class.java,
+                        requestFrom = this,
+                        requestCode = REQUEST_CODE_COOKIE,
+                    ),
+                )
             mSignInViaWebView ->
-                startScene(Announcer(WebViewSignInScene::class.java).setRequestCode(this, REQUEST_CODE_WEBVIEW))
+                startScene(
+                    Announcer(
+                        WebViewSignInScene::class.java,
+                        requestFrom = this,
+                        requestCode = REQUEST_CODE_WEBVIEW,
+                    ),
+                )
             mSkipSigningIn -> {
                 lifecycleScope.launchIO {
                     EhUtils.signOut()

@@ -24,7 +24,11 @@ import android.view.View
 import android.view.ViewGroup
 import com.hippo.ehviewer.R
 
-class AutoWrapLayout : ViewGroup {
+class AutoWrapLayout(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyle: Int = 0,
+) : ViewGroup(context, attrs, defStyle) {
     private val rects = ArrayList<Rect>()
     var alignment: Alignment? = null
         set(value) {
@@ -35,11 +39,7 @@ class AutoWrapLayout : ViewGroup {
             }
         }
 
-    constructor(context: Context) : super(context)
-
-    constructor(context: Context, attrs: AttributeSet?) : this(context, attrs, 0)
-
-    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle) {
+    init {
         val a = context.obtainStyledAttributes(attrs, R.styleable.AutoWrapLayout, defStyle, 0)
         try {
             val index = a.getInt(R.styleable.AutoWrapLayout_alignment, -1)

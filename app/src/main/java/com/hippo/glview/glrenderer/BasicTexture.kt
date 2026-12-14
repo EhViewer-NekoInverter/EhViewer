@@ -23,33 +23,20 @@ import java.util.WeakHashMap
 
 /** A texture backed by an OpenGL resource. */
 abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, state: Int) : Texture {
-    @JvmField
-    protected var mId = -1
-
-    @JvmField
-    protected var mState = 0
-
-    @JvmField
-    protected var mWidth = UNSPECIFIED
-
-    @JvmField
-    protected var mHeight = UNSPECIFIED
-
-    @JvmField
-    protected var mTextureWidth = 0
-
-    @JvmField
-    protected var mTextureHeight = 0
-
-    @JvmField
-    protected var mCanvasRef: GLCanvas? = null
+    protected var textureId = -1
+    protected var state = 0
+    protected var pixelWidth = UNSPECIFIED
+    protected var pixelHeight = UNSPECIFIED
+    protected var pixelTextureWidth = 0
+    protected var pixelTextureHeight = 0
+    protected var canvasRef: GLCanvas? = null
 
     private var hasBorder = false
 
     init {
         setAssociatedCanvas(canvas)
-        mId = id
-        mState = state
+        textureId = id
+        this.state = state
         synchronized(allTextures) {
             allTextures[this] = null
         }
@@ -58,31 +45,31 @@ abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, st
     protected constructor() : this(null, 0, STATE_UNLOADED)
 
     protected open fun setAssociatedCanvas(canvas: GLCanvas?) {
-        mCanvasRef = canvas
+        canvasRef = canvas
     }
 
     /** The content size may be smaller than the power-of-two texture size. */
     open fun setSize(width: Int, height: Int) {
-        mWidth = width
-        mHeight = height
-        mTextureWidth = if (width > 0) MathUtils.nextPowerOf2(width) else 0
-        mTextureHeight = if (height > 0) MathUtils.nextPowerOf2(height) else 0
-        if (mTextureWidth > MAX_TEXTURE_SIZE || mTextureHeight > MAX_TEXTURE_SIZE) {
-            Log.w("BasicTexture", "texture is too large: $mTextureWidth x $mTextureHeight", Exception())
+        pixelWidth = width
+        pixelHeight = height
+        pixelTextureWidth = if (width > 0) MathUtils.nextPowerOf2(width) else 0
+        pixelTextureHeight = if (height > 0) MathUtils.nextPowerOf2(height) else 0
+        if (pixelTextureWidth > MAX_TEXTURE_SIZE || pixelTextureHeight > MAX_TEXTURE_SIZE) {
+            Log.w("BasicTexture", "texture is too large: $pixelTextureWidth x $pixelTextureHeight", Exception())
         }
     }
 
     open fun isFlippedVertically(): Boolean = false
 
-    open fun getId(): Int = mId
+    open fun getId(): Int = textureId
 
-    override fun getWidth(): Int = mWidth
+    override fun getWidth(): Int = pixelWidth
 
-    override fun getHeight(): Int = mHeight
+    override fun getHeight(): Int = pixelHeight
 
-    open fun getTextureWidth(): Int = mTextureWidth
+    open fun getTextureWidth(): Int = pixelTextureWidth
 
-    open fun getTextureHeight(): Int = mTextureHeight
+    open fun getTextureHeight(): Int = pixelTextureHeight
 
     open fun hasBorder(): Boolean = hasBorder
 
@@ -111,9 +98,9 @@ abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, st
 
     internal fun textureTarget(): Int = getTarget()
 
-    internal fun resourceId(): Int = mId
+    internal fun resourceId(): Int = textureId
 
-    open fun isLoaded(): Boolean = mState == STATE_LOADED
+    open fun isLoaded(): Boolean = state == STATE_LOADED
 
     open fun recycle() {
         freeResource()
@@ -124,12 +111,12 @@ abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, st
     }
 
     private fun freeResource() {
-        val canvas = mCanvasRef
-        if (canvas != null && mId != -1) {
+        val canvas = canvasRef
+        if (canvas != null && textureId != -1) {
             canvas.unloadTexture(this)
-            mId = -1
+            textureId = -1
         }
-        mState = STATE_UNLOADED
+        state = STATE_UNLOADED
         setAssociatedCanvas(null)
     }
 
@@ -150,21 +137,18 @@ abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, st
         private val inFinalizer = ThreadLocal<Class<*>>()
 
         /** Bitmaps must not be recycled while their owning texture is being finalized. */
-        @JvmStatic
         fun inFinalizer(): Boolean = inFinalizer.get() != null
 
-        @JvmStatic
         fun yieldAllTextures() {
             synchronized(allTextures) {
                 for (texture in allTextures.keys) texture.yield()
             }
         }
 
-        @JvmStatic
         fun invalidateAllTextures() {
             synchronized(allTextures) {
                 for (texture in allTextures.keys) {
-                    texture.mState = STATE_UNLOADED
+                    texture.state = STATE_UNLOADED
                     texture.setAssociatedCanvas(null)
                 }
             }

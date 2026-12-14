@@ -75,7 +75,7 @@ object EhDB {
         get() = db.downloadDirnameDao().list()
 
     @Synchronized
-    fun getDownloadDirname(gid: Long): String? {
+    fun downloadDirname(gid: Long): String? {
         val dao = db.downloadDirnameDao()
         val raw = dao.load(gid)
         return raw?.dirname
@@ -124,9 +124,9 @@ object EhDB {
     }
 
     @Synchronized
-    fun updateDownloadLabel(raw: DownloadLabel?) {
+    fun updateDownloadLabel(raw: DownloadLabel) {
         val dao = db.downloadLabelDao()
-        dao.update(raw!!)
+        dao.update(raw)
     }
 
     @Synchronized
@@ -155,9 +155,9 @@ object EhDB {
     }
 
     @Synchronized
-    fun removeDownloadLabel(raw: DownloadLabel?) {
+    fun removeDownloadLabel(raw: DownloadLabel) {
         val dao = db.downloadLabelDao()
-        dao.delete(raw!!)
+        dao.delete(raw)
     }
 
     @get:Synchronized
@@ -197,7 +197,7 @@ object EhDB {
     @Synchronized
     fun putLocalFavorites(galleryInfo: GalleryInfo) {
         val dao = db.localFavoritesDao()
-        if (null == dao.load(galleryInfo.gid)) {
+        if (dao.load(galleryInfo.gid) == null) {
             val info: LocalFavoriteInfo
             if (galleryInfo is LocalFavoriteInfo) {
                 info = galleryInfo
@@ -232,11 +232,9 @@ object EhDB {
     }
 
     @Synchronized
-    fun importQuickSearch(quickSearchList: List<QuickSearch?>) {
+    fun importQuickSearch(quickSearchList: List<QuickSearch>) {
         val dao = db.quickSearchDao()
-        for (quickSearch in quickSearchList) {
-            dao.insert(quickSearch!!)
-        }
+        quickSearchList.forEach(dao::insert)
     }
 
     @Synchronized
@@ -280,7 +278,7 @@ object EhDB {
         val dao = db.historyDao()
         val info = galleryInfo as? HistoryInfo ?: HistoryInfo(galleryInfo)
         info.time = System.currentTimeMillis()
-        if (null != dao.load(info.gid)) {
+        if (dao.load(info.gid) != null) {
             dao.update(info)
         } else {
             dao.insert(info)
@@ -291,7 +289,7 @@ object EhDB {
     fun updateHistoryFavSlot(gid: Long, slot: Int) {
         val dao = db.historyDao()
         val info = dao.load(gid)
-        if (null != info) {
+        if (info != null) {
             info.favoriteSlot = slot
             dao.update(info)
         }
@@ -301,16 +299,16 @@ object EhDB {
     fun putHistoryInfo(historyInfoList: List<HistoryInfo>) {
         val dao = db.historyDao()
         for (info in historyInfoList) {
-            if (null == dao.load(info.gid)) {
+            if (dao.load(info.gid) == null) {
                 dao.insert(info)
             }
         }
     }
 
     @Synchronized
-    fun deleteHistoryInfo(info: HistoryInfo?) {
+    fun deleteHistoryInfo(info: HistoryInfo) {
         val dao = db.historyDao()
-        dao.delete(info!!)
+        dao.delete(info)
     }
 
     @Synchronized
@@ -325,8 +323,9 @@ object EhDB {
 
     @Synchronized
     fun addFilter(filter: Filter): Boolean {
+        val text = filter.text ?: return false
         val existFilter: Filter? = try {
-            db.filterDao().load(filter.text!!, filter.mode)
+            db.filterDao().load(text, filter.mode)
         } catch (_: Exception) {
             null
         }
@@ -378,7 +377,8 @@ object EhDB {
 
             // Copy export db to data dir
             val dbFile = context.getDatabasePath(ehExportName)
-            UniFile.fromFile(dbFile)!! sendTo UniFile.fromUri(context, uri)!!
+            val destination = UniFile.fromUri(context, uri) ?: return false
+            UniFile.fromFile(dbFile) sendTo destination
             return true
         }.onFailure {
             Log.e(TAG, "Error", it)

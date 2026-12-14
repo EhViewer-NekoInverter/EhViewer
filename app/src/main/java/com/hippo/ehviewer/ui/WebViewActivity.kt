@@ -31,7 +31,7 @@ class WebViewActivity : EhActivity() {
         EhCookieStore.loadForWebView(url) {
             it.name != EhCookieStore.KEY_CLOUDFLARE
         }
-        webView!!.loadUrl(url)
+        webView?.loadUrl(url)
     }
 
     override fun onDestroy() {

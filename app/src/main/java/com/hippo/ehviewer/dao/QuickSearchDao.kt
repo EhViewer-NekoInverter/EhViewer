@@ -32,13 +32,13 @@ interface QuickSearchDao : BasicDao<QuickSearch> {
     fun list(offset: Int, limit: Int): List<QuickSearch>
 
     @Update
-    fun update(downloadLabels: List<QuickSearch>)
+    fun update(quickSearches: List<QuickSearch>)
 
     @Update
     fun update(quickSearch: QuickSearch)
 
     @Insert
-    override fun insert(t: QuickSearch): Long
+    override fun insert(entity: QuickSearch): Long
 
     @Delete
     fun delete(quickSearch: QuickSearch)

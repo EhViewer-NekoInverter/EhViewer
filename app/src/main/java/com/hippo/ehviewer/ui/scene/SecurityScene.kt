@@ -29,7 +29,6 @@ import com.hippo.ehviewer.Settings
 import com.hippo.widget.lockpattern.LockPatternUtils
 import com.hippo.widget.lockpattern.LockPatternView
 import com.hippo.widget.lockpattern.LockPatternView.OnPatternListener
-import com.hippo.yorozuya.ObjectUtils
 import com.hippo.yorozuya.ViewUtils
 import java.util.concurrent.Executors
 
@@ -100,7 +99,7 @@ class SecurityScene :
         if (canAuthenticate) {
             view.setOnClickListener { startBiometricPrompt() }
         }
-        mPatternView = ViewUtils.`$$`(view, R.id.pattern_view) as LockPatternView
+        mPatternView = ViewUtils.requireViewById(view, R.id.pattern_view) as LockPatternView
         mPatternView!!.setOnPatternListener(this)
         return view
     }
@@ -121,7 +120,7 @@ class SecurityScene :
         }
         val enteredPatter = LockPatternUtils.patternToString(pattern)
         val targetPatter = Settings.security
-        if (ObjectUtils.equal(enteredPatter, targetPatter)) {
+        if (enteredPatter == targetPatter) {
             startSceneForCheckStep(CHECK_STEP_SECURITY, arguments)
             finish()
         } else {

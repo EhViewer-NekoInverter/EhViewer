@@ -35,10 +35,10 @@ open class RawTexture(width: Int, height: Int, private val opaque: Boolean) : Ba
     }
 
     protected open fun prepare(canvas: GLCanvas) {
-        mId = canvas.getGLId().generateTexture()
+        textureId = canvas.getGLId().generateTexture()
         canvas.initializeTextureSize(this, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE)
         canvas.setTextureParameters(this)
-        mState = STATE_LOADED
+        state = STATE_LOADED
         setAssociatedCanvas(canvas)
     }
 

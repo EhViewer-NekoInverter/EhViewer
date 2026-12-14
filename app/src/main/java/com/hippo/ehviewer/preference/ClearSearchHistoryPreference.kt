@@ -35,7 +35,7 @@ class ClearSearchHistoryPreference(
         launch {
             searchDatabase.clearQuery()
             launchUI {
-                mDialog.dismiss()
+                jobDialog.dismiss()
                 showTip(SEARCH_HISTORY_CLEARED)
             }
         }

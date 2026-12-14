@@ -39,29 +39,29 @@ class EhStageLayout @JvmOverloads constructor(
     defStyle,
 ),
     AttachedBehavior {
-    private var mAboveSnackViewList: MutableList<View>? = null
+    private var aboveSnackViewList: MutableList<View>? = null
 
     fun addAboveSnackView(view: View) {
-        if (null == mAboveSnackViewList) {
-            mAboveSnackViewList = ArrayList()
+        if (null == aboveSnackViewList) {
+            aboveSnackViewList = ArrayList()
         }
-        mAboveSnackViewList!!.add(view)
+        aboveSnackViewList!!.add(view)
     }
 
     fun removeAboveSnackView(view: View) {
-        if (null == mAboveSnackViewList) {
+        if (null == aboveSnackViewList) {
             return
         }
-        mAboveSnackViewList!!.remove(view)
+        aboveSnackViewList!!.remove(view)
     }
 
     val aboveSnackViewCount: Int
-        get() = if (null == mAboveSnackViewList) 0 else mAboveSnackViewList!!.size
+        get() = if (null == aboveSnackViewList) 0 else aboveSnackViewList!!.size
 
-    fun getAboveSnackViewAt(index: Int): View? = if (null == mAboveSnackViewList || index < 0 || index >= mAboveSnackViewList!!.size) {
+    fun getAboveSnackViewAt(index: Int): View? = if (null == aboveSnackViewList || index < 0 || index >= aboveSnackViewList!!.size) {
         null
     } else {
-        mAboveSnackViewList!![index]
+        aboveSnackViewList!![index]
     }
 
     override fun getBehavior(): Behavior = Behavior()
@@ -85,7 +85,7 @@ class EhStageLayout @JvmOverloads constructor(
                     val translationY = min(
                         0.0,
                         (
-                            dependency.translationY - dependency.height - LayoutUtils.dp2pix(
+                            dependency.translationY - dependency.height - LayoutUtils.dpToPx(
                                 view.context,
                                 8f,
                             )

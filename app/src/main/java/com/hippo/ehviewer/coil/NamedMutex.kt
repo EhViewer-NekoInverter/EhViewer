@@ -37,7 +37,9 @@ object MutexPool : DefaultPool<MutexTracker>(capacity = 32) {
     }
 }
 
-class NamedMutex<K>(val active: MutableScatterMap<K, MutexTracker> = mutableScatterMapOf()) : LockPool<MutexTracker, K> {
+class NamedMutex<K>(
+    private val active: MutableScatterMap<K, MutexTracker> = mutableScatterMapOf(),
+) : LockPool<MutexTracker, K> {
     override fun acquire(key: K) = synchronized(active) { active.getOrPut(key) { MutexPool.borrow() }.inc() }
     override fun release(key: K, lock: MutexTracker) = synchronized(active) {
         lock.dec()

@@ -43,18 +43,11 @@ class DownloadFragment : BasePreferenceFragment() {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
             val uniFile = UniFile.fromTreeUri(requireActivity(), treeUri)
-            if (uniFile != null) {
-                Settings.putDownloadLocation(uniFile)
-                lifecycleScope.launchNonCancellable {
-                    keepNoMediaFileStatus()
-                }
-                onUpdateDownloadLocation()
-            } else {
-                showTip(
-                    R.string.settings_download_cant_get_download_location,
-                    BaseScene.LENGTH_SHORT,
-                )
+            Settings.putDownloadLocation(uniFile)
+            lifecycleScope.launchNonCancellable {
+                keepNoMediaFileStatus()
             }
+            onUpdateDownloadLocation()
         }
     }
 
@@ -111,14 +104,14 @@ class DownloadFragment : BasePreferenceFragment() {
                     .setMessage(file.uri.toString())
                     .setPositiveButton(R.string.settings_download_pick_new_location) { _, _ -> openDirPickerL() }
                     .setNeutralButton(R.string.settings_download_reset_location) { _, _ ->
-                        val uniFile = UniFile.fromFile(AppConfig.getDefaultDownloadDir())
-                        if (uniFile != null) {
+                        AppConfig.defaultDownloadDir?.let {
+                            val uniFile = UniFile.fromFile(it)
                             Settings.putDownloadLocation(uniFile)
                             lifecycleScope.launchNonCancellable {
                                 keepNoMediaFileStatus()
                             }
                             onUpdateDownloadLocation()
-                        } else {
+                        } ?: run {
                             showTip(
                                 R.string.settings_download_cant_get_download_location,
                                 BaseScene.LENGTH_SHORT,

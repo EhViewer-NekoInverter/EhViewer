@@ -18,17 +18,17 @@ package com.hippo.glview.image
 
 import android.graphics.RectF
 import com.hippo.glview.glrenderer.GLCanvas
-import com.hippo.yorozuya.AssertUtils
 
 open class ImageSpriteTexture(image: ImageWrapper, private val count: Int, private val rects: IntArray) : ImageTexture(image) {
     private val source = RectF()
     private val target = RectF()
 
     init {
-        AssertUtils.assertEquals("rects.length must be count * 4", count * 4, rects.size)
+        check(rects.size == count * 4) { "rects.length must be count * 4" }
     }
 
-    open fun getCount(): Int = count
+    open val spriteCount: Int
+        get() = count
 
     private fun setRectangles(index: Int, x: Int, y: Int, width: Int, height: Int) {
         val offset = index * 4

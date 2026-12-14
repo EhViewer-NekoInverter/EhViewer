@@ -30,24 +30,24 @@ import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.OSUtils
 
 abstract class GalleryProvider {
-    private val mNotifyTaskPool = ConcurrentPool<NotifyTask>(5)
-    private val mPendingProgress = mutableMapOf<Int, NotifyTask>()
-    private val mImageCache = lruCache<Int, ImageWrapper>(
+    private val notifyTaskPool = ConcurrentPool<NotifyTask>(5)
+    private val pendingProgress = mutableMapOf<Int, NotifyTask>()
+    private val imageCache = lruCache<Int, ImageWrapper>(
         maxSize = if (isAtLeastO) {
-            (OSUtils.getTotalMemory() / 12).toInt().coerceIn(MIN_CACHE_SIZE, MAX_CACHE_SIZE)
+            (OSUtils.totalMemory / 12).toInt().coerceIn(MIN_CACHE_SIZE, MAX_CACHE_SIZE)
         } else {
-            (OSUtils.getAppMaxMemory() / 3 * 2).toInt()
+            (OSUtils.appMaxMemory / 3 * 2).toInt()
         },
-        sizeOf = { _, v -> v.width * v.height * if (v.animated!!) 20 else 4 },
+        sizeOf = { _, v -> v.width * v.height * if (v.animated) 20 else 4 },
         onEntryRemoved = { _, _, o, _ -> o.release() },
     )
-    private val mPreloads = MathUtils.clamp(Settings.preloadImage, 0, 100)
+    private val preloads = MathUtils.clamp(Settings.preloadImage, 0, 100)
 
     @Volatile
-    private var mListener: Listener? = null
+    private var listener: Listener? = null
 
     @Volatile
-    private var mGLRoot: GLRoot? = null
+    private var glRoot: GLRoot? = null
 
     abstract suspend fun awaitReady(): Boolean
 
@@ -57,11 +57,11 @@ abstract class GalleryProvider {
 
     @CallSuper
     open fun stop() {
-        mImageCache.evictAll()
+        imageCache.evictAll()
     }
 
     fun setGLRoot(glRoot: GLRoot) {
-        mGLRoot = glRoot
+        this.glRoot = glRoot
     }
 
     abstract val size: Int
@@ -69,19 +69,19 @@ abstract class GalleryProvider {
     private var lastRequestIndex = -1
 
     fun request(index: Int) {
-        mImageCache[index]?.let {
+        imageCache[index]?.let {
             notifyPageSucceed(index, it)
         } ?: onRequest(index)
 
         val preloadRange = if (index >= lastRequestIndex) {
-            index + 1..(index + mPreloads).coerceAtMost(size - 1)
+            index + 1..(index + preloads).coerceAtMost(size - 1)
         } else {
-            index - 1 downTo (index - mPreloads).coerceAtLeast(0)
+            index - 1 downTo (index - preloads).coerceAtLeast(0)
         }
         val start = if (preloadRange.step > 0) preloadRange.first else preloadRange.last
         val end = if (preloadRange.step > 0) preloadRange.last else preloadRange.first
         preloadPages(
-            preloadRange.filter { mImageCache[it] == null },
+            preloadRange.filter { imageCache[it] == null },
             start - 8 to end + 8,
         )
 
@@ -93,7 +93,7 @@ abstract class GalleryProvider {
     }
 
     fun removeCache(index: Int) {
-        mImageCache.remove(index)
+        imageCache.remove(index)
     }
 
     protected abstract fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>)
@@ -109,7 +109,7 @@ abstract class GalleryProvider {
     protected abstract fun onCancelRequest(index: Int)
 
     fun setListener(listener: Listener?) {
-        mListener = listener
+        this.listener = listener
     }
 
     fun notifyDataChanged(index: Int) {
@@ -126,7 +126,7 @@ abstract class GalleryProvider {
 
     fun notifyPageSucceed(index: Int, image: Image) {
         val imageWrapper = ImageWrapper(image)
-        if (imageWrapper.obtain()) mImageCache.put(index, imageWrapper)
+        if (imageWrapper.obtain()) imageCache.put(index, imageWrapper)
         notifyPageSucceed(index, imageWrapper)
     }
 
@@ -145,22 +145,22 @@ abstract class GalleryProvider {
         image: ImageWrapper?,
         error: String?,
     ) {
-        val listener = mListener ?: return
-        val glRoot = mGLRoot ?: return
-        synchronized(mPendingProgress) {
+        val listener = listener ?: return
+        val glRoot = glRoot ?: return
+        synchronized(pendingProgress) {
             if (type == NotifyTask.TYPE_PERCENT) {
-                mPendingProgress[index]?.let {
+                pendingProgress[index]?.let {
                     it.updatePercent(percent)
                     return
                 }
             } else {
                 // Later progress must not be merged across a state change.
-                mPendingProgress.remove(index)
+                pendingProgress.remove(index)
             }
-            val task = mNotifyTaskPool.pop() ?: NotifyTask(listener, mNotifyTaskPool, mPendingProgress)
+            val task = notifyTaskPool.pop() ?: NotifyTask(listener, notifyTaskPool, pendingProgress)
             task.setData(type, index, percent, image, error)
             if (type == NotifyTask.TYPE_PERCENT) {
-                mPendingProgress[index] = task
+                pendingProgress[index] = task
             }
             glRoot.addOnGLIdleListener(task)
         }
@@ -176,16 +176,16 @@ abstract class GalleryProvider {
     }
 
     private class NotifyTask(
-        private val mListener: Listener,
-        private val mPool: ConcurrentPool<NotifyTask>,
-        private val mPendingProgress: MutableMap<Int, NotifyTask>,
+        private val listener: Listener,
+        private val pool: ConcurrentPool<NotifyTask>,
+        private val pendingProgress: MutableMap<Int, NotifyTask>,
     ) : OnGLIdleListener {
         @Type
-        private var mType = 0
-        private var mIndex = 0
-        private var mPercent = 0f
-        private var mImage: ImageWrapper? = null
-        private var mError: String? = null
+        private var type = 0
+        private var indexValue = 0
+        private var percent = 0f
+        private var image: ImageWrapper? = null
+        private var error: String? = null
         fun setData(
             @Type type: Int,
             index: Int,
@@ -193,41 +193,41 @@ abstract class GalleryProvider {
             image: ImageWrapper?,
             error: String?,
         ) {
-            mType = type
-            mIndex = index
-            mPercent = percent
-            mImage = image
-            mError = error
+            this.type = type
+            indexValue = index
+            this.percent = percent
+            this.image = image
+            this.error = error
         }
 
         fun updatePercent(percent: Float) {
-            mPercent = percent
+            this.percent = percent
         }
 
         override fun onGLIdle(canvas: GLCanvas, renderRequested: Boolean): Boolean {
-            when (mType) {
-                TYPE_DATA_CHANGED -> if (mIndex < 0) {
-                    mListener.onDataChanged()
+            when (type) {
+                TYPE_DATA_CHANGED -> if (indexValue < 0) {
+                    listener.onDataChanged()
                 } else {
-                    mListener.onDataChanged(mIndex)
+                    listener.onDataChanged(indexValue)
                 }
-                TYPE_WAIT -> mListener.onPageWait(mIndex)
+                TYPE_WAIT -> listener.onPageWait(indexValue)
                 TYPE_PERCENT -> {
-                    val percent = synchronized(mPendingProgress) {
-                        if (mPendingProgress[mIndex] === this) mPendingProgress.remove(mIndex)
-                        mPercent
+                    val percent = synchronized(pendingProgress) {
+                        if (pendingProgress[indexValue] === this) pendingProgress.remove(indexValue)
+                        percent
                     }
-                    mListener.onPagePercent(mIndex, percent)
+                    listener.onPagePercent(indexValue, percent)
                 }
-                TYPE_SUCCEED -> mListener.onPageSucceed(mIndex, mImage)
-                TYPE_FAILED -> mListener.onPageFailed(mIndex, mError)
+                TYPE_SUCCEED -> listener.onPageSucceed(indexValue, image)
+                TYPE_FAILED -> listener.onPageFailed(indexValue, error)
             }
 
             // Clean data
-            mImage = null
-            mError = null
+            image = null
+            error = null
             // Push back
-            mPool.push(this)
+            pool.push(this)
             return false
         }
 

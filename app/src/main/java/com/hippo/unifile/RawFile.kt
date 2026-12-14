@@ -22,11 +22,10 @@ import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.util.Locale
 
-internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
+internal class RawFile(parent: UniFile?, private var file: File) : UniFile(parent) {
     override fun createFile(displayName: String): UniFile? {
-        val target = File(mFile, displayName)
+        val target = File(file, displayName)
         return if (target.exists()) {
             if (target.isFile) {
                 RawFile(this, target)
@@ -34,18 +33,21 @@ internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
                 null
             }
         } else {
-            runCatching {
+            try {
                 FileOutputStream(target).use {}
                 RawFile(this, target)
-            }.getOrElse {
-                Log.w(TAG, "Failed to createFile $displayName: $it")
+            } catch (e: IOException) {
+                Log.w(TAG, "Failed to createFile $displayName: $e")
+                null
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Failed to createFile $displayName: $e")
                 null
             }
         }
     }
 
     override fun createDirectory(displayName: String): UniFile? {
-        val target = File(mFile, displayName)
+        val target = File(file, displayName)
         return if (target.isDirectory || target.mkdirs()) {
             RawFile(this, target)
         } else {
@@ -54,50 +56,53 @@ internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
     }
 
     override val uri: Uri
-        get() = Uri.fromFile(mFile)
+        get() = Uri.fromFile(file)
     override val name: String
-        get() = mFile.name
+        get() = file.name
     override val type: String?
-        get() = if (mFile.isDirectory) {
+        get() = if (file.isDirectory) {
             null
         } else {
-            getTypeForName(mFile.name)
+            getTypeForName(file.name)
         }
     override val isDirectory: Boolean
-        get() = mFile.isDirectory
+        get() = file.isDirectory
     override val isFile: Boolean
-        get() = mFile.isFile
+        get() = file.isFile
 
-    override fun lastModified(): Long = mFile.lastModified()
+    override fun lastModified(): Long = file.lastModified()
 
-    override fun length(): Long = mFile.length()
+    override fun length(): Long = file.length()
 
-    override fun canRead(): Boolean = mFile.canRead()
+    override fun canRead(): Boolean = file.canRead()
 
-    override fun canWrite(): Boolean = mFile.canWrite()
+    override fun canWrite(): Boolean = file.canWrite()
 
-    override fun ensureDir(): Boolean = mFile.isDirectory || mFile.mkdirs()
+    override fun ensureDir(): Boolean = file.isDirectory || file.mkdirs()
 
-    override fun ensureFile(): Boolean = if (mFile.exists()) {
-        mFile.isFile
-    } else {
-        runCatching {
-            FileOutputStream(mFile).use {}
+    override fun ensureFile(): Boolean = when {
+        file.exists() -> file.isFile
+        else -> try {
+            FileOutputStream(file).use {}
             true
-        }.getOrDefault(false)
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
-    override fun subFile(displayName: String): UniFile = RawFile(this, File(mFile, displayName))
+    override fun subFile(displayName: String): UniFile = RawFile(this, File(file, displayName))
 
     override fun delete(): Boolean {
-        deleteContents(mFile)
-        return mFile.delete()
+        deleteContents(file)
+        return file.delete()
     }
 
-    override fun exists(): Boolean = mFile.exists()
+    override fun exists(): Boolean = file.exists()
 
     override fun listFiles(): Array<UniFile>? {
-        val files = mFile.listFiles() ?: return null
+        val files = file.listFiles() ?: return null
         return files.map { RawFile(this, it) }.toTypedArray()
     }
 
@@ -105,25 +110,24 @@ internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
         if (filter == null) {
             return listFiles()
         }
-        val files = mFile.listFiles() ?: return null
-        val results = ArrayList<UniFile>()
-        for (file in files) {
-            if (filter.accept(this, file.name)) {
-                results.add(RawFile(this, file))
+        return file.listFiles()?.mapNotNull { child ->
+            if (filter.accept(this, child.name)) {
+                RawFile(this, child)
+            } else {
+                null
             }
-        }
-        return results.toTypedArray<UniFile>()
+        }?.toTypedArray()
     }
 
     override fun findFile(displayName: String): UniFile? {
-        val child = File(mFile, displayName)
+        val child = File(file, displayName)
         return if (child.exists()) RawFile(this, child) else null
     }
 
     override fun renameTo(displayName: String): Boolean {
-        val target = File(mFile.parentFile, displayName)
-        return if (mFile.renameTo(target)) {
-            mFile = target
+        val target = File(file.parentFile, displayName)
+        return if (file.renameTo(target)) {
+            file = target
             true
         } else {
             false
@@ -132,7 +136,7 @@ internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
 
     override fun openFileDescriptor(mode: String): ParcelFileDescriptor {
         val md = ParcelFileDescriptor.parseMode(mode)
-        return ParcelFileDescriptor.open(mFile, md)
+        return ParcelFileDescriptor.open(file, md)
             ?: throw IOException("Can't open ParcelFileDescriptor")
     }
 
@@ -141,7 +145,7 @@ internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
         private fun getTypeForName(name: String): String {
             val lastDot = name.lastIndexOf('.')
             if (lastDot >= 0) {
-                val extension = name.substring(lastDot + 1).lowercase(Locale.getDefault())
+                val extension = name.substring(lastDot + 1).lowercase()
                 val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
                 if (mime != null) {
                     return mime
@@ -155,8 +159,8 @@ internal class RawFile(parent: UniFile?, var mFile: File) : UniFile(parent) {
             var success = true
             if (files != null) {
                 for (file in files) {
-                    if (file.isDirectory) {
-                        success = success and deleteContents(file)
+                    if (file.isDirectory && !deleteContents(file)) {
+                        success = false
                     }
                     if (!file.delete()) {
                         Log.w(TAG, "Failed to delete $file")

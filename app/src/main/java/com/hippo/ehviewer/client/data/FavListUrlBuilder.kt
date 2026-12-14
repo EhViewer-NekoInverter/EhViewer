@@ -23,15 +23,15 @@ import kotlinx.parcelize.Parcelize
 
 @Parcelize
 class FavListUrlBuilder(
-    private var mPrev: String? = null,
-    private var mNext: String? = null,
+    private var previousIndex: String? = null,
+    private var nextIndex: String? = null,
     var jumpTo: String? = null,
     var keyword: String? = null,
     var favCat: Int = FAV_CAT_ALL,
 ) : Parcelable {
     fun setIndex(index: String?, isNext: Boolean) {
-        mNext = index.takeIf { isNext }
-        mPrev = index.takeUnless { isNext }
+        nextIndex = index.takeIf { isNext }
+        previousIndex = index.takeUnless { isNext }
     }
 
     fun build(): String {
@@ -42,8 +42,8 @@ class FavListUrlBuilder(
             ub.addQuery("favcat", "all")
         }
         keyword?.takeIf { it.isNotBlank() }?.let { ub.addQuery("f_search", encodeUTF8(it)) }
-        mPrev?.takeIf { it.isNotEmpty() }?.let { ub.addQuery("prev", it) }
-        mNext?.takeIf { it.isNotEmpty() }?.let { ub.addQuery("next", it) }
+        previousIndex?.takeIf { it.isNotEmpty() }?.let { ub.addQuery("prev", it) }
+        nextIndex?.takeIf { it.isNotEmpty() }?.let { ub.addQuery("next", it) }
         jumpTo?.takeIf { it.isNotEmpty() }?.let { ub.addQuery("seek", it) }
         return ub.build()
     }

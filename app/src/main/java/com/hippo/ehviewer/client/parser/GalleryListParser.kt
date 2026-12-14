@@ -25,7 +25,6 @@ import com.hippo.ehviewer.client.exception.ParseException
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.JsoupUtils
 import com.hippo.yorozuya.NumberUtils
-import java.util.regex.Pattern
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -34,14 +33,14 @@ object GalleryListParser {
     private val TAG = GalleryListParser::class.java.simpleName
     private const val NO_UNFILTERED_TEXT =
         "No unfiltered results in this page range. You either requested an invalid page or used too aggressive filters."
-    private val PATTERN_RATING = Pattern.compile("\\d+px")
-    private val PATTERN_THUMB_SIZE = Pattern.compile("height:(\\d+)px;width:(\\d+)px")
+    private val PATTERN_RATING = Regex("""\d+px""")
+    private val PATTERN_THUMB_SIZE = Regex("""height:(\d+)px;width:(\d+)px""")
     private val PATTERN_FAVORITE_SLOT =
-        Pattern.compile("background-color:rgba\\((\\d+),(\\d+),(\\d+),")
-    private val PATTERN_PAGES = Pattern.compile("(\\d+) page")
-    private val PATTERN_NEXT_PAGE = Pattern.compile("p=(\\d+)")
-    private val PATTERN_PREV = Pattern.compile("prev=(\\d+(-\\d+)?)")
-    private val PATTERN_NEXT = Pattern.compile("next=(\\d+(-\\d+)?)")
+        Regex("""background-color:rgba\((\d+),(\d+),(\d+),""")
+    private val PATTERN_PAGES = Regex("""(\d+) page""")
+    private val PATTERN_NEXT_PAGE = Regex("""p=(\d+)""")
+    private val PATTERN_PREV = Regex("""prev=(\d+(-\d+)?)""")
+    private val PATTERN_NEXT = Regex("""next=(\d+(-\d+)?)""")
     private val FAVORITE_SLOT_RGB = arrayOf(
         Triple("0", "0", "0"),
         Triple("240", "0", "0"),
@@ -56,16 +55,13 @@ object GalleryListParser {
     )
 
     private fun parseRating(ratingStyle: String): String? {
-        val m = PATTERN_RATING.matcher(ratingStyle)
-        var num1 = Int.MIN_VALUE
-        var num2 = Int.MIN_VALUE
+        val matches = PATTERN_RATING.findAll(ratingStyle).take(2).toList()
+        if (matches.size < 2) {
+            return null
+        }
+        val num1 = ParserUtils.parseInt(matches[0].value.removeSuffix("px"), Int.MIN_VALUE)
+        val num2 = ParserUtils.parseInt(matches[1].value.removeSuffix("px"), Int.MIN_VALUE)
         var rate = 5
-        if (m.find()) {
-            num1 = ParserUtils.parseInt(m.group().replace("px", ""), Int.MIN_VALUE)
-        }
-        if (m.find()) {
-            num2 = ParserUtils.parseInt(m.group().replace("px", ""), Int.MIN_VALUE)
-        }
         if (num1 == Int.MIN_VALUE || num2 == Int.MIN_VALUE) {
             return null
         }
@@ -78,14 +74,18 @@ object GalleryListParser {
     }
 
     private fun parseFavoriteSlot(style: String): Int {
-        val m = PATTERN_FAVORITE_SLOT.matcher(style)
-        if (m.find()) {
-            val r = m.group(1)!!
-            val g = m.group(2)!!
-            val b = m.group(3)!!
-            return FAVORITE_SLOT_RGB.indexOf(Triple(r, g, b))
+        val match = PATTERN_FAVORITE_SLOT.find(style)
+        return if (match != null) {
+            FAVORITE_SLOT_RGB.indexOf(
+                Triple(
+                    match.groupValues[1],
+                    match.groupValues[2],
+                    match.groupValues[3],
+                ),
+            )
+        } else {
+            -2
         }
-        return -2
     }
 
     private fun parseGalleryInfo(e: Element): GalleryInfo? {
@@ -123,11 +123,7 @@ object GalleryListParser {
         // Tags
         val gts = e.select(".gt, .gtl")
         if (gts.isNotEmpty()) {
-            val tags = ArrayList<String>()
-            for (gt in gts) {
-                tags.add(gt.attr("title"))
-            }
-            gi.simpleTags = tags.toTypedArray()
+            gi.simpleTags = gts.map { it.attr("title") }.toTypedArray()
         }
 
         // Category
@@ -146,10 +142,10 @@ object GalleryListParser {
             val img = glthumb.select("div:nth-child(1)>img").first()
             if (img != null) {
                 // Thumb size
-                val m = PATTERN_THUMB_SIZE.matcher(img.attr("style"))
-                if (m.find()) {
-                    gi.thumbWidth = NumberUtils.parseIntSafely(m.group(2), 0)
-                    gi.thumbHeight = NumberUtils.parseIntSafely(m.group(1), 0)
+                val match = PATTERN_THUMB_SIZE.find(img.attr("style"))
+                if (match != null) {
+                    gi.thumbWidth = NumberUtils.parseIntOr(match.groupValues[2], 0)
+                    gi.thumbHeight = NumberUtils.parseIntOr(match.groupValues[1], 0)
                 } else {
                     Log.w(TAG, "Can't parse gallery info thumb size")
                     gi.thumbWidth = 0
@@ -167,9 +163,9 @@ object GalleryListParser {
             // Pages
             val div = glthumb.select("div:nth-child(2)>div:nth-child(2)>div:nth-child(2)").first()
             if (div != null) {
-                val matcher = PATTERN_PAGES.matcher(div.text())
-                if (matcher.find()) {
-                    gi.pages = NumberUtils.parseIntSafely(matcher.group(1), 0)
+                val match = PATTERN_PAGES.find(div.text())
+                if (match != null) {
+                    gi.pages = NumberUtils.parseIntOr(match.groupValues[1], 0)
                 }
             }
         }
@@ -184,10 +180,10 @@ object GalleryListParser {
                 val img = JsoupUtils.getElementByTag(gl, "img")
                 if (img != null) {
                     // Thumb size
-                    val m = PATTERN_THUMB_SIZE.matcher(img.attr("style"))
-                    if (m.find()) {
-                        gi.thumbWidth = NumberUtils.parseIntSafely(m.group(2), 0)
-                        gi.thumbHeight = NumberUtils.parseIntSafely(m.group(1), 0)
+                    val match = PATTERN_THUMB_SIZE.find(img.attr("style"))
+                    if (match != null) {
+                        gi.thumbWidth = NumberUtils.parseIntOr(match.groupValues[2], 0)
+                        gi.thumbHeight = NumberUtils.parseIntOr(match.groupValues[1], 0)
                     } else {
                         Log.w(TAG, "Can't parse gallery info thumb size")
                         gi.thumbWidth = 0
@@ -211,7 +207,7 @@ object GalleryListParser {
         // Rating
         val ir = JsoupUtils.getElementByClass(e, "ir")
         if (ir != null) {
-            gi.rating = NumberUtils.parseFloatSafely(parseRating(ir.attr("style")), -1.0f)
+            gi.rating = NumberUtils.parseFloatOr(parseRating(ir.attr("style")), -1.0f)
             // TODO The gallery may be rated even if it doesn't has one of these classes
             gi.rated = ir.hasClass("irr") || ir.hasClass("irg") || ir.hasClass("irb")
         }
@@ -235,9 +231,9 @@ object GalleryListParser {
                 gi.uploader = a?.text()?.trim { it <= ' ' } ?: div.text().trim { it <= ' ' }
             }
             if (children.size > pagesIndex) {
-                val matcher = PATTERN_PAGES.matcher(children[pagesIndex].text())
-                if (matcher.find()) {
-                    gi.pages = NumberUtils.parseIntSafely(matcher.group(1), 0)
+                val match = PATTERN_PAGES.find(children[pagesIndex].text())
+                if (match != null) {
+                    gi.pages = NumberUtils.parseIntOr(match.groupValues[1], 0)
                 }
             }
         }
@@ -246,9 +242,9 @@ object GalleryListParser {
         if (gl5t != null) {
             val div = gl5t.select("div:nth-child(2)>div:nth-child(2)").first()
             if (div != null) {
-                val matcher = PATTERN_PAGES.matcher(div.text())
-                if (matcher.find()) {
-                    gi.pages = NumberUtils.parseIntSafely(matcher.group(1), 0)
+                val match = PATTERN_PAGES.find(div.text())
+                if (match != null) {
+                    gi.pages = NumberUtils.parseIntOr(match.groupValues[1], 0)
                 }
             }
         }
@@ -273,14 +269,10 @@ object GalleryListParser {
     fun parse(d: Document, body: String): Result {
         val result = Result()
         try {
-            val prev = d.getElementById("uprev")
-            val next = d.getElementById("unext")
-            assert(prev != null)
-            assert(next != null)
-            val matcherPrev = PATTERN_PREV.matcher(prev!!.attr("href"))
-            val matcherNext = PATTERN_NEXT.matcher(next!!.attr("href"))
-            if (matcherPrev.find()) result.prev = matcherPrev.group(1)
-            if (matcherNext.find()) result.next = matcherNext.group(1)
+            val prev = checkNotNull(d.getElementById("uprev"))
+            val next = checkNotNull(d.getElementById("unext"))
+            result.prev = PATTERN_PREV.find(prev.attr("href"))?.groupValues?.get(1)
+            result.next = PATTERN_NEXT.find(next.attr("href"))?.groupValues?.get(1)
         } catch (e: Throwable) {
             ExceptionUtils.throwIfFatal(e)
             result.noWatchedTags = body.contains("<p>You do not have any watched tags")
@@ -298,20 +290,19 @@ object GalleryListParser {
             if (ptt != null) {
                 val es = ptt.child(0).child(0).children()
                 result.pages = es[es.size - 2].text().trim { it <= ' ' }.toInt()
-                var e = es[es.size - 1]
-                e = e.children().first() as Element
-                val href = e.attr("href")
-                val matcher = PATTERN_NEXT_PAGE.matcher(href)
-                if (matcher.find()) {
-                    result.nextPage = NumberUtils.parseIntSafely(matcher.group(1), 0)
+                val pageLink = checkNotNull(es[es.size - 1].children().first())
+                val match = PATTERN_NEXT_PAGE.find(pageLink.attr("href"))
+                if (match != null) {
+                    result.nextPage = NumberUtils.parseIntOr(match.groupValues[1], 0)
                 }
             }
         } catch (e: Throwable) {
+            ExceptionUtils.throwIfFatal(e)
             Log.e(TAG, "Error", e)
         }
         try {
-            val itg = d.getElementsByClass("itg").first()
-            val es = if ("table".equals(itg!!.tagName(), ignoreCase = true)) {
+            val itg = checkNotNull(d.getElementsByClass("itg").first())
+            val es = if (itg.tagName().equals("table", ignoreCase = true)) {
                 itg.child(0).children()
             } else {
                 itg.children()
@@ -320,7 +311,7 @@ object GalleryListParser {
             // First one is table header, skip it
             for (i in es.indices) {
                 val gi = parseGalleryInfo(es[i])
-                if (null != gi) {
+                if (gi != null) {
                     list.add(gi)
                 }
             }

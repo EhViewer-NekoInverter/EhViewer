@@ -28,16 +28,15 @@ interface LockPool<Lock, K> {
     fun Lock.unlock()
 }
 
-@Suppress("KotlinUnreachableCode")
 suspend inline fun <Lock, K, R> LockPool<Lock, K>.withLock(key: K, action: () -> R): R {
     contract {
-        callsInPlace(action, InvocationKind.EXACTLY_ONCE)
+        callsInPlace(action, InvocationKind.AT_MOST_ONCE)
     }
     val lock = acquire(key)
-    return try {
+    try {
         lock.lock()
-        return try {
-            action()
+        try {
+            return action()
         } finally {
             lock.unlock()
         }
@@ -46,17 +45,16 @@ suspend inline fun <Lock, K, R> LockPool<Lock, K>.withLock(key: K, action: () ->
     }
 }
 
-@Suppress("KotlinUnreachableCode")
 suspend inline fun <Lock, K, R> LockPool<Lock, K>.withLockNeedSuspend(key: K, action: () -> R): Pair<R, Boolean> {
     contract {
-        callsInPlace(action, InvocationKind.EXACTLY_ONCE)
+        callsInPlace(action, InvocationKind.AT_MOST_ONCE)
     }
     val lock = acquire(key)
-    return try {
+    try {
         val mustSuspend = !lock.tryLock()
         if (mustSuspend) lock.lock()
-        return try {
-            action() to mustSuspend
+        try {
+            return action() to mustSuspend
         } finally {
             lock.unlock()
         }

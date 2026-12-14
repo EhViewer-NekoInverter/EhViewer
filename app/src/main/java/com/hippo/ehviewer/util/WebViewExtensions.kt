@@ -8,7 +8,7 @@ import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.Settings
 
 private const val MINIMUM_WEBVIEW_VERSION = 118
-val WebViewVersion = run {
+val webViewVersion = run {
     val context = EhApplication.application
     val uaVersion = runCatching {
         Regex("Chrome/(\\d+)")
@@ -24,7 +24,7 @@ val WebViewVersion = run {
         ?.toIntOrNull()
     uaVersion ?: pkgVersion ?: MINIMUM_WEBVIEW_VERSION
 }
-val isWebViewOutdated = WebViewVersion < MINIMUM_WEBVIEW_VERSION
+val isWebViewOutdated = webViewVersion < MINIMUM_WEBVIEW_VERSION
 
 @SuppressLint("SetJavaScriptEnabled")
 fun WebView.setDefaultSettings() = settings.run {
@@ -32,5 +32,5 @@ fun WebView.setDefaultSettings() = settings.run {
     displayZoomControls = false
     javaScriptEnabled = true
     domStorageEnabled = true
-    userAgentString = Settings.userAgent!!
+    userAgentString = Settings.userAgent
 }

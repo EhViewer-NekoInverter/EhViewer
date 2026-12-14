@@ -46,7 +46,6 @@ import com.hippo.util.ReadableTime
 import com.hippo.util.isAtLeastS
 import com.hippo.util.launchIO
 import com.hippo.util.withUIContext
-import com.hippo.yorozuya.IOUtils
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -121,13 +120,13 @@ class AdvancedFragment : BasePreferenceFragment() {
                 Log.e(TAG, "Error", e)
             }
             try {
-                val zipFile = File(AppConfig.getExternalTempDir(), "logs.zip")
+                val zipFile = File(AppConfig.externalTempDir, "logs.zip")
                 if (zipFile.exists()) {
                     zipFile.delete()
                 }
                 val files = ArrayList<File>()
-                AppConfig.getExternalParseErrorDir()?.listFiles()?.let { files.addAll(it) }
-                AppConfig.getExternalCrashDir()?.listFiles()?.let { files.addAll(it) }
+                AppConfig.externalParseErrorDir?.listFiles()?.let { files.addAll(it) }
+                AppConfig.externalCrashDir?.listFiles()?.let { files.addAll(it) }
                 var finished = false
                 var origin: BufferedInputStream? = null
                 var out: ZipOutputStream? = null
@@ -160,10 +159,9 @@ class AdvancedFragment : BasePreferenceFragment() {
                     LogCat.save(out)
                     out.closeEntry()
                     out.close()
-                    IOUtils.copy(
-                        FileInputStream(zipFile),
-                        requireActivity().contentResolver.openOutputStream(uri),
-                    )
+                    FileInputStream(zipFile).use { input ->
+                        requireActivity().contentResolver.openOutputStream(uri)?.use(input::copyTo)
+                    }
                     finished = true
                 } catch (e: Exception) {
                     Log.e(TAG, "Error", e)

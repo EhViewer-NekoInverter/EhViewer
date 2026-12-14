@@ -25,7 +25,6 @@ import android.widget.CheckBox
 import android.widget.ListView
 import androidx.appcompat.app.AlertDialog
 import com.hippo.ehviewer.R
-import com.hippo.yorozuya.ViewUtils
 
 @SuppressLint("InflateParams")
 class ListCheckBoxDialogBuilder(
@@ -37,29 +36,26 @@ class ListCheckBoxDialogBuilder(
 ) : AlertDialog.Builder(
     context,
 ) {
-    private val mCheckBox: CheckBox
-    private var mDialog: AlertDialog? = null
+    private val checkBox: CheckBox
+    private var dialog: AlertDialog? = null
     val isChecked: Boolean
-        get() = mCheckBox.isChecked
+        get() = checkBox.isChecked
 
-    override fun create(): AlertDialog {
-        mDialog = super.create()
-        return mDialog as AlertDialog
-    }
+    override fun create(): AlertDialog = super.create().also { dialog = it }
 
     init {
         val view =
-            LayoutInflater.from(getContext()).inflate(R.layout.dialog_list_checkbox_builder, null)
+            LayoutInflater.from(context).inflate(R.layout.dialog_list_checkbox_builder, null)
         setView(view)
-        val listView = ViewUtils.`$$`(view, R.id.list_view) as ListView
-        mCheckBox = ViewUtils.`$$`(view, R.id.checkbox) as CheckBox
-        listView.adapter = ArrayAdapter(getContext(), R.layout.item_select_dialog, items)
+        val listView = view.findViewById<ListView>(R.id.list_view)
+        checkBox = view.findViewById(R.id.checkbox)
+        listView.adapter = ArrayAdapter(context, R.layout.item_select_dialog, items)
         listView.onItemClickListener =
             AdapterView.OnItemClickListener { _: AdapterView<*>?, _: View?, position: Int, _: Long ->
-                listener(this@ListCheckBoxDialogBuilder, mDialog, position)
-                mDialog?.dismiss()
+                listener(this@ListCheckBoxDialogBuilder, dialog, position)
+                dialog?.dismiss()
             }
-        mCheckBox.text = checkText
-        mCheckBox.isChecked = checked
+        checkBox.text = checkText
+        checkBox.isChecked = checked
     }
 }

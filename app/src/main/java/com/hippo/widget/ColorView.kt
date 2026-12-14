@@ -21,12 +21,12 @@ import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.View
 
-open class ColorView : View {
+open class ColorView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : View(context, attrs, defStyleAttr) {
     private var color = 0
-
-    constructor(context: Context) : super(context)
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
     open fun setColor(color: Int) {
         if (this.color != color) {

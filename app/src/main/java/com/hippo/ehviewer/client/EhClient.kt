@@ -29,10 +29,11 @@ object EhClient {
             val callback: Callback<Any?>? = request.callback
             try {
                 val result: Any? = request.run {
-                    if (args == null) {
+                    val requestArgs = args
+                    if (requestArgs == null) {
                         execute(method)
                     } else {
-                        execute(method, *args!!)
+                        execute(method, *requestArgs)
                     }
                 }
                 withUIContext { callback?.onSuccess(result) }

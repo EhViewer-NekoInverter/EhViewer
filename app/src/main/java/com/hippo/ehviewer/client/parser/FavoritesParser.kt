@@ -31,8 +31,8 @@ object FavoritesParser {
         val countArray = IntArray(10)
         val d = Jsoup.parse(body)
         runCatching {
-            val ido = JsoupUtils.getElementByClass(d, "ido")
-            val fps = ido!!.getElementsByClass("fp")
+            val ido = checkNotNull(JsoupUtils.getElementByClass(d, "ido"))
+            val fps = ido.getElementsByClass("fp")
             // Last one is "fp fps"
             check(fps.size == 11)
             for (i in 0..9) {

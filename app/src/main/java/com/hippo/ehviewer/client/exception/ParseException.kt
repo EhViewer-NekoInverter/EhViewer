@@ -15,8 +15,7 @@
  */
 package com.hippo.ehviewer.client.exception
 
-class ParseException : EhException {
-    constructor(detailMessage: String?) : super(detailMessage)
-
-    constructor(detailMessage: String?, cause: Throwable?) : super(detailMessage, cause)
-}
+class ParseException(
+    detailMessage: String?,
+    cause: Throwable? = null,
+) : EhException(detailMessage, cause)

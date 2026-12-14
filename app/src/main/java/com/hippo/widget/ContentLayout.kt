@@ -52,37 +52,37 @@ import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.collect.IntList
 import rikka.core.res.resolveColor
 
-class ContentLayout @JvmOverloads constructor(
+class ContentLayout(
     context: Context,
     attrs: AttributeSet? = null,
 ) : FrameLayout(context, attrs) {
-    private lateinit var mContentHelper: ContentHelper<*>
-    private val mProgressView: CircularProgressIndicator
-    private val mTipView: TextView
-    private val mContentView: ViewGroup
-    private val mRefreshLayout: SwipeRefreshLayout
-    private val mBottomProgress: LinearProgressIndicator
-    private val mRecyclerView: EasyRecyclerView
-    private val mFastScroller: FastScroller
-    private val mRecyclerViewOriginBottom: Int
-    private val mFastScrollerOriginBottom: Int
+    private lateinit var contentHelper: ContentHelper<*>
+    private val progressView: CircularProgressIndicator
+    private val tipView: TextView
+    private val contentView: ViewGroup
+    private val refreshLayout: SwipeRefreshLayout
+    private val bottomProgress: LinearProgressIndicator
+    val recyclerView: EasyRecyclerView
+    val fastScroller: FastScroller
+    private val recyclerViewOriginBottom: Int
+    private val fastScrollerOriginBottom: Int
 
     init {
         (context as Activity).layoutInflater.inflate(R.layout.widget_content_layout, this)
         clipChildren = false
         clipToPadding = false
-        mProgressView = findViewById(R.id.progress)
-        mTipView = findViewById(R.id.tip)
-        mContentView = findViewById(R.id.content_view)
-        mRefreshLayout = mContentView.findViewById(R.id.refresh_layout)
-        mBottomProgress = mContentView.findViewById(R.id.bottom_progress)
-        mFastScroller = mContentView.findViewById(R.id.fast_scroller)
-        mRecyclerView = mRefreshLayout.findViewById(R.id.recycler_view)
-        mFastScroller.attachToRecyclerView(mRecyclerView)
+        progressView = findViewById(R.id.progress)
+        tipView = findViewById(R.id.tip)
+        contentView = findViewById(R.id.content_view)
+        refreshLayout = contentView.findViewById(R.id.refresh_layout)
+        bottomProgress = contentView.findViewById(R.id.bottom_progress)
+        fastScroller = contentView.findViewById(R.id.fast_scroller)
+        recyclerView = refreshLayout.findViewById(R.id.recycler_view)
+        fastScroller.attachToRecyclerView(recyclerView)
         val drawable = HandlerDrawable()
         drawable.setColor(context.theme.resolveColor(R.attr.widgetColorThemeAccent))
-        mFastScroller.setHandlerDrawable(drawable)
-        mRefreshLayout.setColorSchemeResources(
+        fastScroller.setHandlerDrawable(drawable)
+        refreshLayout.setColorSchemeResources(
             R.color.loading_indicator_red,
             R.color.loading_indicator_purple,
             R.color.loading_indicator_blue,
@@ -90,30 +90,24 @@ class ContentLayout @JvmOverloads constructor(
             R.color.loading_indicator_green,
             R.color.loading_indicator_yellow,
         )
-        mBottomProgress.setIndicatorColor(
+        bottomProgress.setIndicatorColor(
             context.getColor(R.color.loading_indicator_red),
             context.getColor(R.color.loading_indicator_blue),
             context.getColor(R.color.loading_indicator_green),
             context.getColor(R.color.loading_indicator_orange),
         )
-        mBottomProgress.indeterminateAnimationType = LinearProgressIndicator.INDETERMINATE_ANIMATION_TYPE_CONTIGUOUS
-        mRecyclerViewOriginBottom = mRecyclerView.paddingBottom
-        mFastScrollerOriginBottom = mFastScroller.paddingBottom
+        bottomProgress.indeterminateAnimationType = LinearProgressIndicator.INDETERMINATE_ANIMATION_TYPE_CONTIGUOUS
+        recyclerViewOriginBottom = recyclerView.paddingBottom
+        fastScrollerOriginBottom = fastScroller.paddingBottom
     }
 
-    val recyclerView
-        get() = mRecyclerView
-
-    val fastScroller
-        get() = mFastScroller
-
     fun setHelper(helper: ContentHelper<*>) {
-        mContentHelper = helper
+        contentHelper = helper
         helper.init(this)
     }
 
     fun hideFastScroll() {
-        mFastScroller.detachedFromRecyclerView()
+        fastScroller.detachFromRecyclerView()
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
@@ -123,71 +117,73 @@ class ContentLayout @JvmOverloads constructor(
 
     fun setFitPaddingTop(fitPaddingTop: Int) {
         // RefreshLayout
-        mRefreshLayout.setProgressViewOffset(
+        refreshLayout.setProgressViewOffset(
             true,
             0,
-            fitPaddingTop + LayoutUtils.dp2pix(context, 32f),
+            fitPaddingTop + LayoutUtils.dpToPx(context, 32f),
         ) // TODO
     }
 
     private fun setFitPaddingBottom(fitPaddingBottom: Int) {
         // RecyclerView
-        mRecyclerView.setPadding(
-            mRecyclerView.paddingLeft,
-            mRecyclerView.paddingTop,
-            mRecyclerView.paddingRight,
-            mRecyclerViewOriginBottom + fitPaddingBottom,
+        recyclerView.setPadding(
+            recyclerView.paddingLeft,
+            recyclerView.paddingTop,
+            recyclerView.paddingRight,
+            recyclerViewOriginBottom + fitPaddingBottom,
         )
-        mTipView.setPadding(
-            mTipView.paddingLeft,
-            mTipView.paddingTop,
-            mTipView.paddingRight,
+        tipView.setPadding(
+            tipView.paddingLeft,
+            tipView.paddingTop,
+            tipView.paddingRight,
             fitPaddingBottom,
         )
-        mProgressView.setPadding(
-            mProgressView.paddingLeft,
-            mProgressView.paddingTop,
-            mProgressView.paddingRight,
+        progressView.setPadding(
+            progressView.paddingLeft,
+            progressView.paddingTop,
+            progressView.paddingRight,
             fitPaddingBottom,
         )
-        mFastScroller.setPadding(
-            mFastScroller.paddingLeft,
-            mFastScroller.paddingTop,
-            mFastScroller.paddingRight,
-            mFastScrollerOriginBottom + fitPaddingBottom,
+        fastScroller.setPadding(
+            fastScroller.paddingLeft,
+            fastScroller.paddingTop,
+            fastScroller.paddingRight,
+            fastScrollerOriginBottom + fitPaddingBottom,
         )
-        if (fitPaddingBottom > LayoutUtils.dp2pix(context, 16f)) {
-            mBottomProgress.setPadding(0, 0, 0, fitPaddingBottom)
+        if (fitPaddingBottom > LayoutUtils.dpToPx(context, 16f)) {
+            bottomProgress.setPadding(0, 0, 0, fitPaddingBottom)
         } else {
-            mBottomProgress.setPadding(0, 0, 0, 0)
+            bottomProgress.setPadding(0, 0, 0, 0)
         }
     }
 
-    override fun onSaveInstanceState(): Parcelable = mContentHelper.saveInstanceState(super.onSaveInstanceState())
+    override fun onSaveInstanceState(): Parcelable = contentHelper.saveInstanceState(super.onSaveInstanceState())
 
     override fun onRestoreInstanceState(state: Parcelable) {
-        super.onRestoreInstanceState(mContentHelper.restoreInstanceState(state))
+        super.onRestoreInstanceState(contentHelper.restoreInstanceState(state))
     }
 
     abstract class ContentHelper<E : Parcelable?> : OnShowViewListener {
         /**
          * Generate task id
          */
-        private val mIdGenerator = IntIdGenerator()
-        private val mOnScrollToPositionListener =
+        private val idGenerator = IntIdGenerator()
+        private val onScrollToPositionListener =
             OnScrollToPositionListener { position: Int -> onScrollToPosition(position) }
-        protected var mPrev: String? = null
-        protected var mNext: String? = null
-        private var mTipView: TextView? = null
-        private var mRefreshLayout: SwipeRefreshLayout? = null
-        private var mBottomProgress: LinearProgressIndicator? = null
-        private var mRecyclerView: EasyRecyclerView? = null
-        private var mViewTransition: ViewTransition? = null
+        protected var prev: String? = null
+        protected var next: String? = null
+        private lateinit var tipView: TextView
+        private lateinit var refreshLayout: SwipeRefreshLayout
+        private lateinit var bottomProgress: LinearProgressIndicator
+        private lateinit var recyclerView: EasyRecyclerView
+        private lateinit var viewTransition: ViewTransition
+        private val layoutManager: RecyclerView.LayoutManager
+            get() = checkNotNull(recyclerView.layoutManager)
 
         /**
          * Store data
          */
-        private var mData = ArrayList<E>()
+        private var items = ArrayList<E>()
 
         /**
          * Store the page divider index
@@ -195,82 +191,82 @@ class ContentLayout @JvmOverloads constructor(
          *
          * For example, the data contain page 3, page 4, page 5,
          * page 3 size is 7, page 4 size is 8, page 5 size is 9,
-         * so `mPageDivider` contain 7, 15, 24.
+         * so `pageDivider` contain 7, 15, 24.
          */
-        private var mPageDivider: IntList? = IntList()
+        private var pageDivider: IntList = IntList()
 
         /**
-         * The first page in `mData`
+         * The first page in `data`
          */
-        private var mStartPage = 0
+        private var startPage = 0
 
         /**
-         * The last page + 1 in `mData`
+         * The last page + 1 in `data`
          */
-        private var mEndPage = 0
+        private var endPage = 0
 
         /**
          * The available page count.
          */
         var pages = 0
             private set
-        private var mNextPage = 0
-        private var mCurrentTaskId = 0
-        private var mCurrentTaskType = 0
-        private var mCurrentTaskPage = 0
-        private val mOnRefreshListener = OnRefreshListener {
-            if (mPrev != null || mStartPage > 0) {
-                mCurrentTaskId = mIdGenerator.nextId()
-                mCurrentTaskType = TYPE_PRE_PAGE_KEEP_POS
-                mCurrentTaskPage = mStartPage - 1
-                getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, mPrev, false)
+        private var nextPage = 0
+        private var currentTaskId = 0
+        private var currentTaskType = 0
+        private var currentTaskPage = 0
+        private val onRefreshListener = OnRefreshListener {
+            if (prev != null || startPage > 0) {
+                currentTaskId = idGenerator.nextId()
+                currentTaskType = TYPE_PRE_PAGE_KEEP_POS
+                currentTaskPage = startPage - 1
+                getPageData(currentTaskId, currentTaskType, currentTaskPage, prev, false)
             } else {
                 doRefresh()
             }
         }
-        private var mNextPageScrollSize = 0
-        private var mEmptyString = "No hint"
-        private val mOnScrollListener: RecyclerView.OnScrollListener =
+        private var nextPageScrollSize = 0
+        private var emptyString = "No hint"
+        private val onScrollListener: RecyclerView.OnScrollListener =
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    if (!mRefreshLayout!!.isRefreshing && !recyclerView.canScrollVertically(1)) {
-                        if (mNext != null || mEndPage < pages) {
-                            mBottomProgress!!.show()
+                    if (!refreshLayout.isRefreshing && !recyclerView.canScrollVertically(1)) {
+                        if (next != null || endPage < pages) {
+                            bottomProgress.show()
                             // Get next page
                             // Fill pages before NextPage with empty list
-                            while (mNextPage > mEndPage && mEndPage < pages) {
-                                mCurrentTaskId = mIdGenerator.nextId()
-                                mCurrentTaskType = TYPE_NEXT_PAGE_KEEP_POS
-                                mCurrentTaskPage = mEndPage
+                            while (nextPage > endPage && endPage < pages) {
+                                currentTaskId = idGenerator.nextId()
+                                currentTaskType = TYPE_NEXT_PAGE_KEEP_POS
+                                currentTaskPage = endPage
                                 onGetPageData(
-                                    mCurrentTaskId,
+                                    currentTaskId,
                                     pages,
-                                    mNextPage,
+                                    nextPage,
                                     null,
                                     null,
                                     emptyList(),
                                 )
                             }
-                            mCurrentTaskId = mIdGenerator.nextId()
-                            mCurrentTaskType = TYPE_NEXT_PAGE_KEEP_POS
-                            mCurrentTaskPage = mEndPage
+                            currentTaskId = idGenerator.nextId()
+                            currentTaskType = TYPE_NEXT_PAGE_KEEP_POS
+                            currentTaskPage = endPage
                             getPageData(
-                                mCurrentTaskId,
-                                mCurrentTaskType,
-                                mCurrentTaskPage,
-                                mNext,
+                                currentTaskId,
+                                currentTaskType,
+                                currentTaskPage,
+                                next,
                                 true,
                             )
-                        } else if (mStartPage > 0 && mEndPage == pages) {
-                            mBottomProgress!!.show()
+                        } else if (startPage > 0 && endPage == pages) {
+                            bottomProgress.show()
                             // Refresh last page
-                            mCurrentTaskId = mIdGenerator.nextId()
-                            mCurrentTaskType = TYPE_REFRESH_PAGE
-                            mCurrentTaskPage = mEndPage - 1
+                            currentTaskId = idGenerator.nextId()
+                            currentTaskType = TYPE_REFRESH_PAGE
+                            currentTaskPage = endPage - 1
                             getPageData(
-                                mCurrentTaskId,
-                                mCurrentTaskType,
-                                mCurrentTaskPage,
+                                currentTaskId,
+                                currentTaskType,
+                                currentTaskPage,
                                 null,
                                 true,
                             )
@@ -278,23 +274,23 @@ class ContentLayout @JvmOverloads constructor(
                     }
                 }
             }
-        private var mSavedDataId = IntIdGenerator.INVALID_ID
+        private var savedDataId = IntIdGenerator.INVALID_ID
         fun init(contentLayout: ContentLayout) {
-            mNextPageScrollSize = LayoutUtils.dp2pix(contentLayout.context, 48f)
-            val mProgressView = contentLayout.mProgressView
-            mTipView = contentLayout.mTipView
-            val mContentView = contentLayout.mContentView
-            mRefreshLayout = contentLayout.mRefreshLayout
-            mBottomProgress = contentLayout.mBottomProgress
-            mRecyclerView = contentLayout.mRecyclerView
-            val drawable = ContextCompat.getDrawable(context, R.drawable.big_sad_pandroid)!!
+            nextPageScrollSize = LayoutUtils.dpToPx(contentLayout.context, 48f)
+            val progressView = contentLayout.progressView
+            tipView = contentLayout.tipView
+            val contentView = contentLayout.contentView
+            refreshLayout = contentLayout.refreshLayout
+            bottomProgress = contentLayout.bottomProgress
+            recyclerView = contentLayout.recyclerView
+            val drawable = checkNotNull(ContextCompat.getDrawable(context, R.drawable.big_sad_pandroid))
             drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-            mTipView!!.setCompoundDrawables(null, drawable, null, null)
-            mViewTransition = ViewTransition(mContentView, mProgressView, mTipView)
-            mViewTransition!!.setOnShowViewListener(this)
-            mRecyclerView!!.addOnScrollListener(mOnScrollListener)
-            mRefreshLayout!!.setOnRefreshListener(mOnRefreshListener)
-            mTipView!!.setOnClickListener { refresh() }
+            tipView.setCompoundDrawables(null, drawable, null, null)
+            viewTransition = ViewTransition(contentView, progressView, tipView)
+            viewTransition.setOnShowViewListener(this)
+            recyclerView.addOnScrollListener(onScrollListener)
+            refreshLayout.setOnRefreshListener(onRefreshListener)
+            tipView.setOnClickListener { refresh() }
         }
 
         /**
@@ -319,40 +315,41 @@ class ContentLayout @JvmOverloads constructor(
         protected open fun onScrollToPosition(position: Int) {}
         override fun onShowView(hiddenView: View, shownView: View) {}
         val shownViewIndex: Int
-            get() = mViewTransition!!.shownViewIndex
+            get() = viewTransition.shownViewIndex
 
         fun setRefreshLayoutEnable(enable: Boolean) {
-            mRefreshLayout!!.isEnabled = enable
+            refreshLayout.isEnabled = enable
         }
 
         fun setEnable(enable: Boolean) {
-            mRefreshLayout!!.isEnabled = enable
+            refreshLayout.isEnabled = enable
         }
 
         fun setEmptyString(str: String) {
-            mEmptyString = str
+            emptyString = str
         }
 
         val data: List<E>
-            get() = mData
+            get() = items
 
-        fun getDataAtEx(location: Int): E? = if (location >= 0 && location < mData.size) {
-            mData[location]
+        fun dataAt(location: Int): E? = if (location in items.indices) {
+            items[location]
         } else {
             null
         }
 
         val firstVisibleItem: E?
-            get() = getDataAtEx(LayoutManagerUtils.getFirstVisibleItemPosition(mRecyclerView!!.layoutManager!!))
+            get() = dataAt(LayoutManagerUtils.getFirstVisibleItemPosition(layoutManager))
 
-        fun size(): Int = mData.size
+        val size: Int
+            get() = items.size
 
-        fun isCurrentTask(taskId: Int): Boolean = mCurrentTaskId == taskId
+        fun isCurrentTask(taskId: Int): Boolean = currentTaskId == taskId
 
         protected abstract fun isDuplicate(d1: E, d2: E): Boolean
         private fun removeDuplicateData(data: List<E>, start: Int, end: Int) {
-            val slicedData = mData.slice(start.coerceAtLeast(0) until end.coerceAtMost(mData.size))
-            data.dropWhile { d1 ->
+            val slicedData = items.slice(start.coerceAtLeast(0) until end.coerceAtMost(items.size))
+            items.dropWhile { d1 ->
                 slicedData.any { d2 ->
                     isDuplicate(d1, d2)
                 }
@@ -370,45 +367,45 @@ class ContentLayout @JvmOverloads constructor(
             next: String?,
             data: List<E>,
         ) {
-            if (mCurrentTaskId == taskId) {
+            if (currentTaskId == taskId) {
                 val dataSize: Int
-                when (mCurrentTaskType) {
+                when (currentTaskType) {
                     TYPE_REFRESH -> {
-                        mStartPage = 0
-                        mEndPage = 1
+                        startPage = 0
+                        endPage = 1
                         this.pages = pages
-                        mNextPage = nextPage
-                        mPrev = prev
-                        mNext = next
-                        mPageDivider!!.clear()
-                        mPageDivider!!.add(data.size)
+                        this.nextPage = nextPage
+                        this.prev = prev
+                        this.next = next
+                        pageDivider.clear()
+                        pageDivider.add(data.size)
                         if (data.isEmpty()) {
-                            mData.clear()
+                            items.clear()
                             onClearData()
                             notifyDataSetChanged()
 
                             // Not found
                             // Ui change, show empty string
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showEmptyString()
                         } else {
-                            mData.clear()
+                            items.clear()
                             onClearData()
-                            mData.addAll(data)
+                            items.addAll(data)
                             onAddData(data)
                             notifyDataSetChanged()
 
                             // Ui change, show content
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showContent()
 
                             // RecyclerView scroll
-                            if (mRecyclerView!!.isAttachedToWindow) {
-                                mRecyclerView!!.stopScroll()
+                            if (recyclerView.isAttachedToWindow) {
+                                recyclerView.stopScroll()
                                 LayoutManagerUtils.scrollToPositionWithOffset(
-                                    mRecyclerView!!.layoutManager!!,
+                                    layoutManager,
                                     0,
                                     0,
                                 )
@@ -420,33 +417,33 @@ class ContentLayout @JvmOverloads constructor(
                         removeDuplicateData(data, 0, CHECK_DUPLICATE_RANGE)
                         dataSize = data.size
                         var i = 0
-                        val n = mPageDivider!!.size
+                        val n = pageDivider.size
                         while (i < n) {
-                            mPageDivider!![i] = mPageDivider!![i] + dataSize
+                            pageDivider[i] = pageDivider[i] + dataSize
                             i++
                         }
-                        mPageDivider!!.add(0, dataSize)
-                        mStartPage--
-                        this.pages = pages.coerceAtLeast(mEndPage)
-                        mPrev = prev
-                        // assert mStartPage >= 0
-                        if (data.isEmpty()) {
+                        pageDivider.add(0, dataSize)
+                        startPage--
+                        this.pages = pages.coerceAtLeast(endPage)
+                        this.prev = prev
+                        // assert startPage >= 0
+                        if (items.isEmpty()) {
                             // OK, that's all
-                            if (mData.isEmpty()) {
+                            if (data.isEmpty()) {
                                 // Ui change, show empty string
-                                mRefreshLayout!!.isRefreshing = false
-                                mBottomProgress!!.hide()
+                                refreshLayout.isRefreshing = false
+                                bottomProgress.hide()
                                 showEmptyString()
                             } else {
                                 // Ui change, show content
-                                mRefreshLayout!!.isRefreshing = false
-                                mBottomProgress!!.hide()
+                                refreshLayout.isRefreshing = false
+                                bottomProgress.hide()
                                 showContent()
-                                if (mCurrentTaskType == TYPE_PRE_PAGE && mRecyclerView!!.isAttachedToWindow) {
+                                if (currentTaskType == TYPE_PRE_PAGE && recyclerView.isAttachedToWindow) {
                                     // RecyclerView scroll, to top
-                                    mRecyclerView!!.stopScroll()
+                                    recyclerView.stopScroll()
                                     LayoutManagerUtils.scrollToPositionWithOffset(
-                                        mRecyclerView!!.layoutManager!!,
+                                        layoutManager,
                                         0,
                                         0,
                                     )
@@ -454,28 +451,28 @@ class ContentLayout @JvmOverloads constructor(
                                 }
                             }
                         } else {
-                            mData.addAll(0, data)
+                            items.addAll(0, data)
                             onAddData(data)
                             notifyItemRangeInserted(0, data.size)
 
                             // Ui change, show content
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showContent()
-                            if (mRecyclerView!!.isAttachedToWindow) {
+                            if (recyclerView.isAttachedToWindow) {
                                 // RecyclerView scroll
-                                if (mCurrentTaskType == TYPE_PRE_PAGE_KEEP_POS) {
-                                    mRecyclerView!!.stopScroll()
+                                if (currentTaskType == TYPE_PRE_PAGE_KEEP_POS) {
+                                    recyclerView.stopScroll()
                                     LayoutManagerUtils.scrollToPositionProperly(
-                                        mRecyclerView!!.layoutManager!!,
+                                        layoutManager,
                                         context,
                                         dataSize - 1,
-                                        mOnScrollToPositionListener,
+                                        onScrollToPositionListener,
                                     )
                                 } else {
-                                    mRecyclerView!!.stopScroll()
+                                    recyclerView.stopScroll()
                                     LayoutManagerUtils.scrollToPositionWithOffset(
-                                        mRecyclerView!!.layoutManager!!,
+                                        layoutManager,
                                         0,
                                         0,
                                     )
@@ -485,31 +482,31 @@ class ContentLayout @JvmOverloads constructor(
                         }
                     }
                     TYPE_NEXT_PAGE, TYPE_NEXT_PAGE_KEEP_POS -> {
-                        removeDuplicateData(data, mData.size - CHECK_DUPLICATE_RANGE, mData.size)
+                        removeDuplicateData(data, items.size - CHECK_DUPLICATE_RANGE, items.size)
                         dataSize = data.size
-                        val oldDataSize = mData.size
-                        mPageDivider!!.add(oldDataSize + dataSize)
-                        mEndPage++
-                        mNextPage = nextPage
-                        this.pages = pages.coerceAtLeast(mEndPage)
-                        mNext = next
-                        if (data.isEmpty()) {
+                        val oldDataSize = items.size
+                        pageDivider.add(oldDataSize + dataSize)
+                        endPage++
+                        this.nextPage = nextPage
+                        this.pages = pages.coerceAtLeast(endPage)
+                        this.next = next
+                        if (items.isEmpty()) {
                             // OK, that's all
-                            if (mData.isEmpty()) {
+                            if (data.isEmpty()) {
                                 // Ui change, show empty string
-                                mRefreshLayout!!.isRefreshing = false
-                                mBottomProgress!!.hide()
+                                refreshLayout.isRefreshing = false
+                                bottomProgress.hide()
                                 showEmptyString()
                             } else {
                                 // Ui change, show content
-                                mRefreshLayout!!.isRefreshing = false
-                                mBottomProgress!!.hide()
+                                refreshLayout.isRefreshing = false
+                                bottomProgress.hide()
                                 showContent()
-                                if (mCurrentTaskType == TYPE_NEXT_PAGE && mRecyclerView!!.isAttachedToWindow) {
+                                if (currentTaskType == TYPE_NEXT_PAGE && recyclerView.isAttachedToWindow) {
                                     // RecyclerView scroll
-                                    mRecyclerView!!.stopScroll()
+                                    recyclerView.stopScroll()
                                     LayoutManagerUtils.scrollToPositionWithOffset(
-                                        mRecyclerView!!.layoutManager!!,
+                                        layoutManager,
                                         oldDataSize,
                                         0,
                                     )
@@ -517,22 +514,22 @@ class ContentLayout @JvmOverloads constructor(
                                 }
                             }
                         } else {
-                            mData.addAll(data)
+                            items.addAll(data)
                             onAddData(data)
                             notifyItemRangeInserted(oldDataSize, dataSize)
 
                             // Ui change, show content
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showContent()
-                            if (mRecyclerView!!.isAttachedToWindow) {
-                                if (mCurrentTaskType == TYPE_NEXT_PAGE_KEEP_POS) {
-                                    mRecyclerView!!.stopScroll()
-                                    mRecyclerView!!.smoothScrollBy(0, mNextPageScrollSize)
+                            if (recyclerView.isAttachedToWindow) {
+                                if (currentTaskType == TYPE_NEXT_PAGE_KEEP_POS) {
+                                    recyclerView.stopScroll()
+                                    recyclerView.smoothScrollBy(0, nextPageScrollSize)
                                 } else {
-                                    mRecyclerView!!.stopScroll()
+                                    recyclerView.stopScroll()
                                     LayoutManagerUtils.scrollToPositionWithOffset(
-                                        mRecyclerView!!.layoutManager!!,
+                                        layoutManager,
                                         oldDataSize,
                                         0,
                                     )
@@ -542,40 +539,40 @@ class ContentLayout @JvmOverloads constructor(
                         }
                     }
                     TYPE_SOMEWHERE -> {
-                        mStartPage = mCurrentTaskPage
-                        mEndPage = mCurrentTaskPage + 1
-                        mNextPage = nextPage
+                        startPage = currentTaskPage
+                        endPage = currentTaskPage + 1
+                        this.nextPage = nextPage
                         this.pages = pages
-                        mPrev = prev
-                        mNext = next
-                        mPageDivider!!.clear()
-                        mPageDivider!!.add(data.size)
+                        this.prev = prev
+                        this.next = next
+                        pageDivider.clear()
+                        pageDivider.add(data.size)
                         if (data.isEmpty()) {
-                            mData.clear()
+                            items.clear()
                             onClearData()
                             notifyDataSetChanged()
 
                             // Not found
                             // Ui change, show empty string
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showEmptyString()
                         } else {
-                            mData.clear()
+                            items.clear()
                             onClearData()
-                            mData.addAll(data)
+                            items.addAll(data)
                             onAddData(data)
                             notifyDataSetChanged()
 
                             // Ui change, show content
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showContent()
-                            if (mRecyclerView!!.isAttachedToWindow) {
+                            if (recyclerView.isAttachedToWindow) {
                                 // RecyclerView scroll
-                                mRecyclerView!!.stopScroll()
+                                recyclerView.stopScroll()
                                 LayoutManagerUtils.scrollToPositionWithOffset(
-                                    mRecyclerView!!.layoutManager!!,
+                                    layoutManager,
                                     0,
                                     0,
                                 )
@@ -584,22 +581,22 @@ class ContentLayout @JvmOverloads constructor(
                         }
                     }
                     TYPE_REFRESH_PAGE -> {
-                        if (mCurrentTaskPage < mStartPage || mCurrentTaskPage >= mEndPage) {
+                        if (currentTaskPage < startPage || currentTaskPage >= endPage) {
                             Log.e(
                                 TAG,
-                                "TYPE_REFRESH_PAGE, but mCurrentTaskPage = " + mCurrentTaskPage +
-                                    ", mStartPage = " + mStartPage + ", mEndPage = " + mEndPage,
+                                "TYPE_REFRESH_PAGE, but currentTaskPage = " + currentTaskPage +
+                                    ", startPage = " + startPage + ", endPage = " + endPage,
                             )
                             return
                         }
-                        if (mCurrentTaskPage == mEndPage - 1) {
-                            mNextPage = nextPage
+                        if (currentTaskPage == endPage - 1) {
+                            this.nextPage = nextPage
                         }
-                        this.pages = pages.coerceAtLeast(mEndPage)
+                        this.pages = pages.coerceAtLeast(endPage)
                         val oldIndexStart =
-                            if (mCurrentTaskPage == mStartPage) 0 else mPageDivider!![mCurrentTaskPage - mStartPage - 1]
-                        val oldIndexEnd = mPageDivider!![mCurrentTaskPage - mStartPage]
-                        val toRemove = mData.subList(oldIndexStart, oldIndexEnd)
+                            if (currentTaskPage == startPage) 0 else pageDivider[currentTaskPage - startPage - 1]
+                        val oldIndexEnd = pageDivider[currentTaskPage - startPage]
+                        val toRemove = items.subList(oldIndexStart, oldIndexEnd)
                         onRemoveData(toRemove)
                         toRemove.clear()
                         removeDuplicateData(
@@ -608,31 +605,31 @@ class ContentLayout @JvmOverloads constructor(
                             oldIndexStart + CHECK_DUPLICATE_RANGE,
                         )
                         val newIndexEnd = oldIndexStart + data.size
-                        mData.addAll(oldIndexStart, data)
+                        items.addAll(oldIndexStart, data)
                         onAddData(data)
                         notifyDataSetChanged()
-                        var i = mCurrentTaskPage - mStartPage
-                        val n = mPageDivider!!.size
+                        var i = currentTaskPage - startPage
+                        val n = pageDivider.size
                         while (i < n) {
-                            mPageDivider!![i] = mPageDivider!![i] - oldIndexEnd + newIndexEnd
+                            pageDivider[i] = pageDivider[i] - oldIndexEnd + newIndexEnd
                             i++
                         }
-                        if (mData.isEmpty()) {
+                        if (items.isEmpty()) {
                             // Ui change, show empty string
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showEmptyString()
                         } else {
                             // Ui change, show content
-                            mRefreshLayout!!.isRefreshing = false
-                            mBottomProgress!!.hide()
+                            refreshLayout.isRefreshing = false
+                            bottomProgress.hide()
                             showContent()
 
                             // RecyclerView scroll
-                            if (newIndexEnd > oldIndexEnd && newIndexEnd > 0 && mRecyclerView!!.isAttachedToWindow) {
-                                mRecyclerView!!.stopScroll()
+                            if (newIndexEnd > oldIndexEnd && newIndexEnd > 0 && recyclerView.isAttachedToWindow) {
+                                recyclerView.stopScroll()
                                 LayoutManagerUtils.scrollToPositionWithOffset(
-                                    mRecyclerView!!.layoutManager!!,
+                                    layoutManager,
                                     newIndexEnd - 1,
                                     0,
                                 )
@@ -645,11 +642,11 @@ class ContentLayout @JvmOverloads constructor(
         }
 
         fun onGetException(taskId: Int, e: Exception?) {
-            if (mCurrentTaskId == taskId) {
-                mRefreshLayout!!.isRefreshing = false
-                mBottomProgress!!.hide()
+            if (currentTaskId == taskId) {
+                refreshLayout.isRefreshing = false
+                bottomProgress.hide()
                 val readableError = ExceptionUtils.getReadableString(e)
-                if (mViewTransition!!.shownViewIndex == 0) {
+                if (viewTransition.shownViewIndex == 0) {
                     Toast.makeText(context, readableError, Toast.LENGTH_SHORT).show()
                 } else {
                     showText(readableError)
@@ -668,30 +665,30 @@ class ContentLayout @JvmOverloads constructor(
         }
 
         private fun showContent() {
-            mViewTransition!!.showView(0)
+            viewTransition.showView(0)
         }
 
         private val isContentShowing: Boolean
-            get() = mViewTransition!!.shownViewIndex == 0
+            get() = viewTransition.shownViewIndex == 0
 
         fun showProgressBar(animation: Boolean = true) {
-            mViewTransition!!.showView(1, animation)
+            viewTransition.showView(1, animation)
         }
 
         private fun showText(text: CharSequence?) {
-            mTipView!!.text = text
-            mViewTransition!!.showView(2)
+            tipView.text = text
+            viewTransition.showView(2)
         }
 
         private fun showEmptyString() {
-            showText(mEmptyString)
+            showText(emptyString)
         }
 
         private fun doRefresh() {
-            mCurrentTaskId = mIdGenerator.nextId()
-            mCurrentTaskType = TYPE_REFRESH
-            mCurrentTaskPage = 0
-            getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, null, true)
+            currentTaskId = idGenerator.nextId()
+            currentTaskType = TYPE_REFRESH
+            currentTaskPage = 0
+            getPageData(currentTaskId, currentTaskType, currentTaskPage, null, true)
         }
 
         /**
@@ -711,27 +708,27 @@ class ContentLayout @JvmOverloads constructor(
         }
 
         private fun cancelCurrentTask() {
-            mCurrentTaskId = mIdGenerator.nextId()
-            mRefreshLayout!!.isRefreshing = false
-            mBottomProgress!!.hide()
+            currentTaskId = idGenerator.nextId()
+            refreshLayout.isRefreshing = false
+            bottomProgress.hide()
         }
 
-        private fun getPageStart(page: Int): Int = if (mStartPage == page) {
+        private fun getPageStart(page: Int): Int = if (startPage == page) {
             0
         } else {
-            mPageDivider!![page - mStartPage - 1]
+            pageDivider[page - startPage - 1]
         }
 
         private fun getPageForPosition(position: Int): Int {
             if (position < 0) {
                 return -1
             }
-            val pageDivider = mPageDivider
+            val pageDivider = pageDivider
             var i = 0
-            val n = pageDivider!!.size
+            val n = pageDivider.size
             while (i < n) {
                 if (position < pageDivider[i]) {
-                    return i + mStartPage
+                    return i + startPage
                 }
                 i++
             }
@@ -739,9 +736,9 @@ class ContentLayout @JvmOverloads constructor(
         }
 
         val pageForTop: Int
-            get() = getPageForPosition(LayoutManagerUtils.getFirstVisibleItemPosition(mRecyclerView!!.layoutManager!!))
+            get() = getPageForPosition(LayoutManagerUtils.getFirstVisibleItemPosition(layoutManager))
         val pageForBottom: Int
-            get() = getPageForPosition(LayoutManagerUtils.getLastVisibleItemPosition(mRecyclerView!!.layoutManager!!))
+            get() = getPageForPosition(LayoutManagerUtils.getLastVisibleItemPosition(layoutManager))
 
         fun canGoTo(): Boolean = isContentShowing
 
@@ -755,111 +752,111 @@ class ContentLayout @JvmOverloads constructor(
         fun goTo(page: Int) {
             if (page < 0 || (page >= pages && pages != 0)) {
                 throw IndexOutOfBoundsException("Page count is $pages, page is $page")
-            } else if (page in mStartPage until mEndPage) {
+            } else if (page in startPage until endPage) {
                 cancelCurrentTask()
                 val position = getPageStart(page)
-                mRecyclerView!!.stopScroll()
+                recyclerView.stopScroll()
                 LayoutManagerUtils.scrollToPositionWithOffset(
-                    mRecyclerView!!.layoutManager!!,
+                    layoutManager,
                     position,
                     0,
                 )
                 onScrollToPosition(position)
-            } else if (page == mStartPage - 1) {
-                mRefreshLayout!!.isRefreshing = true
-                mBottomProgress!!.hide()
-                mCurrentTaskId = mIdGenerator.nextId()
-                mCurrentTaskType = TYPE_PRE_PAGE
-                mCurrentTaskPage = page
-                getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, null, true)
-            } else if (page == mEndPage) {
-                mRefreshLayout!!.isRefreshing = false
-                mBottomProgress!!.show()
-                mCurrentTaskId = mIdGenerator.nextId()
-                mCurrentTaskType = TYPE_NEXT_PAGE
-                mCurrentTaskPage = page
-                getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, null, true)
+            } else if (page == startPage - 1) {
+                refreshLayout.isRefreshing = true
+                bottomProgress.hide()
+                currentTaskId = idGenerator.nextId()
+                currentTaskType = TYPE_PRE_PAGE
+                currentTaskPage = page
+                getPageData(currentTaskId, currentTaskType, currentTaskPage, null, true)
+            } else if (page == endPage) {
+                refreshLayout.isRefreshing = false
+                bottomProgress.show()
+                currentTaskId = idGenerator.nextId()
+                currentTaskType = TYPE_NEXT_PAGE
+                currentTaskPage = page
+                getPageData(currentTaskId, currentTaskType, currentTaskPage, null, true)
             } else {
-                mRefreshLayout!!.isRefreshing = true
-                mBottomProgress!!.hide()
-                mCurrentTaskId = mIdGenerator.nextId()
-                mCurrentTaskType = TYPE_SOMEWHERE
-                mCurrentTaskPage = page
-                getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, null, true)
+                refreshLayout.isRefreshing = true
+                bottomProgress.hide()
+                currentTaskId = idGenerator.nextId()
+                currentTaskType = TYPE_SOMEWHERE
+                currentTaskPage = page
+                getPageData(currentTaskId, currentTaskType, currentTaskPage, null, true)
             }
         }
 
         fun goTo(index: String?, isNext: Boolean) {
-            mRefreshLayout!!.isRefreshing = true
-            mBottomProgress!!.hide()
-            mCurrentTaskId = mIdGenerator.nextId()
-            mCurrentTaskType = TYPE_SOMEWHERE
-            mCurrentTaskPage = 0
-            getPageData(mCurrentTaskId, mCurrentTaskType, mCurrentTaskPage, index, isNext)
+            refreshLayout.isRefreshing = true
+            bottomProgress.hide()
+            currentTaskId = idGenerator.nextId()
+            currentTaskType = TYPE_SOMEWHERE
+            currentTaskPage = 0
+            getPageData(currentTaskId, currentTaskType, currentTaskPage, index, isNext)
         }
 
         fun scrollTo(position: Int) {
             cancelCurrentTask()
-            mRecyclerView!!.stopScroll()
-            LayoutManagerUtils.scrollToPositionWithOffset(mRecyclerView!!.layoutManager!!, position, 0)
+            recyclerView.stopScroll()
+            LayoutManagerUtils.scrollToPositionWithOffset(layoutManager, position, 0)
             onScrollToPosition(position)
         }
 
         open fun saveInstanceState(superState: Parcelable?): Parcelable {
-            if (mData.isNotEmpty()) cancelCurrentTask()
+            if (items.isNotEmpty()) cancelCurrentTask()
             val bundle = Bundle()
             bundle.putParcelable(KEY_SUPER, superState)
-            val shownView = mViewTransition!!.shownViewIndex
+            val shownView = viewTransition.shownViewIndex
             bundle.putInt(KEY_SHOWN_VIEW, shownView)
-            bundle.putString(KEY_TIP, mTipView!!.text.toString())
+            bundle.putString(KEY_TIP, tipView.text.toString())
 
             // TODO It's a bad design
             val app = context.applicationContext as EhApplication
-            if (mSavedDataId != IntIdGenerator.INVALID_ID) {
-                app.removeGlobalStuff(mSavedDataId)
-                mSavedDataId = IntIdGenerator.INVALID_ID
+            if (savedDataId != IntIdGenerator.INVALID_ID) {
+                app.removeGlobalStuff(savedDataId)
+                savedDataId = IntIdGenerator.INVALID_ID
             }
-            mSavedDataId = app.putGlobalStuff(mData)
-            bundle.putInt(KEY_DATA, mSavedDataId)
-            bundle.putInt(KEY_NEXT_ID, mIdGenerator.nextId())
-            bundle.putParcelable(KEY_PAGE_DIVIDER, mPageDivider)
-            bundle.putInt(KEY_START_PAGE, mStartPage)
-            bundle.putInt(KEY_END_PAGE, mEndPage)
+            savedDataId = app.putGlobalStuff(items)
+            bundle.putInt(KEY_DATA, savedDataId)
+            bundle.putInt(KEY_NEXT_ID, idGenerator.nextId())
+            bundle.putParcelable(KEY_PAGE_DIVIDER, pageDivider)
+            bundle.putInt(KEY_START_PAGE, startPage)
+            bundle.putInt(KEY_END_PAGE, endPage)
             bundle.putInt(KEY_PAGES, pages)
-            bundle.putString(KEY_PREV, mPrev)
-            bundle.putString(KEY_NEXT, mNext)
+            bundle.putString(KEY_PREV, prev)
+            bundle.putString(KEY_NEXT, next)
             return bundle
         }
 
         @Suppress("UNCHECKED_CAST")
         open fun restoreInstanceState(state: Parcelable): Parcelable? = if (state is Bundle) {
-            mViewTransition!!.showView(state.getInt(KEY_SHOWN_VIEW), false)
-            mTipView!!.text = state.getString(KEY_TIP)
-            mSavedDataId = state.getInt(KEY_DATA)
+            viewTransition.showView(state.getInt(KEY_SHOWN_VIEW), false)
+            tipView.text = state.getString(KEY_TIP)
+            savedDataId = state.getInt(KEY_DATA)
             var newData: ArrayList<E>? = null
             val app = context.applicationContext as EhApplication
-            if (mSavedDataId != IntIdGenerator.INVALID_ID) {
-                newData = app.removeGlobalStuff(mSavedDataId) as ArrayList<E>?
-                mSavedDataId = IntIdGenerator.INVALID_ID
+            if (savedDataId != IntIdGenerator.INVALID_ID) {
+                newData = app.removeGlobalStuff(savedDataId) as ArrayList<E>?
+                savedDataId = IntIdGenerator.INVALID_ID
                 if (newData != null) {
-                    mData = newData
+                    items = newData
                 }
             }
-            mIdGenerator.setNextId(state.getInt(KEY_NEXT_ID))
-            mPageDivider = state.getParcelableCompat(KEY_PAGE_DIVIDER)
-            mStartPage = state.getInt(KEY_START_PAGE)
-            mEndPage = state.getInt(KEY_END_PAGE)
+            idGenerator.resetTo(state.getInt(KEY_NEXT_ID))
+            pageDivider = state.getParcelableCompat(KEY_PAGE_DIVIDER) ?: IntList()
+            startPage = state.getInt(KEY_START_PAGE)
+            endPage = state.getInt(KEY_END_PAGE)
             pages = state.getInt(KEY_PAGES)
-            mPrev = state.getString(KEY_PREV)
-            mNext = state.getString(KEY_NEXT)
+            prev = state.getString(KEY_PREV)
+            next = state.getString(KEY_NEXT)
             notifyDataSetChanged()
             if (newData == null) {
-                mPageDivider!!.clear()
-                mStartPage = 0
-                mEndPage = 0
+                pageDivider.clear()
+                startPage = 0
+                endPage = 0
                 pages = 0
-                mPrev = null
-                mNext = null
+                prev = null
+                next = null
                 firstRefresh()
             }
             state.getParcelableCompat(KEY_SUPER)

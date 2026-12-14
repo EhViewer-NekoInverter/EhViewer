@@ -41,13 +41,13 @@ class ImageLimitsPreference(
     attrs: AttributeSet? = null,
 ) : DialogPreference(context, attrs),
     View.OnClickListener {
-    private val mActivity = context as SettingsActivity
+    private val activity = context as SettingsActivity
     private val placeholder = context.getString(R.string.please_wait)
-    private val coroutineScope = mActivity.lifecycleScope
+    private val coroutineScope = activity.lifecycleScope
     private lateinit var resetButton: Button
-    private lateinit var mDialog: AlertDialog
-    private lateinit var mLimits: HomeParser.Limits
-    private lateinit var mFunds: HomeParser.Funds
+    private lateinit var limitsDialog: AlertDialog
+    private lateinit var limits: HomeParser.Limits
+    private lateinit var funds: HomeParser.Funds
 
     init {
         if (EhCookieStore.hasSignedIn()) {
@@ -64,11 +64,11 @@ class ImageLimitsPreference(
 
     override fun onDialogCreated(dialog: AlertDialog) {
         super.onDialogCreated(dialog)
-        mDialog = dialog
+        limitsDialog = dialog
         resetButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
         resetButton.setOnClickListener(this)
         resetButton.isEnabled = false
-        if (this::mLimits.isInitialized) {
+        if (this::limits.isInitialized) {
             bind()
         } else {
             coroutineScope.launchIO {
@@ -78,13 +78,13 @@ class ImageLimitsPreference(
     }
 
     private fun formatCurrent(): String {
-        val (current, maximum, _) = mLimits
+        val (current, maximum, _) = limits
         return when (maximum) {
-            HomeParser.IP_NORMAL -> mActivity.getString(R.string.settings_eh_image_limits_summary_ip) +
-                mActivity.getString(R.string.settings_eh_image_limits_summary_ip_ok)
-            HomeParser.IP_RESTRICTED -> mActivity.getString(R.string.settings_eh_image_limits_summary_ip) +
-                mActivity.getString(R.string.settings_eh_image_limits_summary_ip_restricted)
-            else -> mActivity.getString(R.string.settings_eh_image_limits_summary_acc, current, maximum)
+            HomeParser.IP_NORMAL -> activity.getString(R.string.settings_eh_image_limits_summary_ip) +
+                activity.getString(R.string.settings_eh_image_limits_summary_ip_ok)
+            HomeParser.IP_RESTRICTED -> activity.getString(R.string.settings_eh_image_limits_summary_ip) +
+                activity.getString(R.string.settings_eh_image_limits_summary_ip_restricted)
+            else -> activity.getString(R.string.settings_eh_image_limits_summary_acc, current, maximum)
         }
     }
 
@@ -99,12 +99,12 @@ class ImageLimitsPreference(
             Log.e(TAG, "Error", it)
             if (showError) {
                 withUIContext {
-                    mDialog.setMessage(it.message)
+                    limitsDialog.setMessage(it.message)
                 }
             }
         }.onSuccess {
-            mLimits = it.limits
-            mFunds = it.funds
+            limits = it.limits
+            funds = it.funds
             withUIContext {
                 onSuccess()
             }
@@ -112,29 +112,26 @@ class ImageLimitsPreference(
     }
 
     private fun bind() {
-        val (_, maximum, resetCost) = mLimits
-        val (fundsGP, fundsC) = mFunds
-        var quotaExpire = 0L
-        EhCookieStore.getCookies(EhUrl.HOST_E.toHttpUrl()).forEach {
-            if (it.name == EhCookieStore.KEY_QUOTA) {
-                quotaExpire = it.expiresAt
-            }
-        }
+        val (_, maximum, resetCost) = limits
+        val (fundsGP, fundsC) = funds
+        val quotaExpire = EhCookieStore.getCookies(EhUrl.HOST_E.toHttpUrl())
+            .firstOrNull { it.name == EhCookieStore.KEY_QUOTA }
+            ?.expiresAt ?: 0L
         var message = formatCurrent()
         if (quotaExpire > 0) {
             message += "  (~${ReadableTime.getShortTime(quotaExpire)})"
         }
         message += "\n" + if (maximum < 0) {
-            mActivity.getString(R.string.settings_eh_unlock_cost, resetCost)
+            activity.getString(R.string.settings_eh_unlock_cost, resetCost)
         } else {
-            mActivity.getString(R.string.settings_eh_reset_cost, resetCost)
+            activity.getString(R.string.settings_eh_reset_cost, resetCost)
         } +
-            "\n" + mActivity.getString(R.string.current_funds, "$fundsGP+", fundsC)
-        mDialog.setMessage(message)
+            "\n" + activity.getString(R.string.current_funds, "$fundsGP+", fundsC)
+        limitsDialog.setMessage(message)
         resetButton.text = if (maximum < 0) {
-            mActivity.getString(R.string.settings_eh_unlock)
+            activity.getString(R.string.settings_eh_unlock)
         } else {
-            mActivity.getString(R.string.settings_eh_reset)
+            activity.getString(R.string.settings_eh_reset)
         }
         resetButton.isEnabled = resetCost != 0
         updateSummary()
@@ -142,20 +139,20 @@ class ImageLimitsPreference(
 
     override fun onClick(v: View) {
         resetButton.isEnabled = false
-        mDialog.setMessage(placeholder)
+        limitsDialog.setMessage(placeholder)
         coroutineScope.launchIO {
             runCatching {
-                EhEngine.resetImageLimits(mLimits.maximum < 0)
+                EhEngine.resetImageLimits(limits.maximum < 0)
             }.onFailure {
                 Log.e(TAG, "Error", it)
                 withUIContext {
-                    mDialog.setMessage(it.message)
+                    limitsDialog.setMessage(it.message)
                 }
             }.onSuccess {
                 EhCookieStore.copyCookie(EhUrl.DOMAIN_E, EhUrl.DOMAIN_EX, EhCookieStore.KEY_QUOTA)
                 withUIContext {
-                    mLimits = it
-                    mActivity.showTip(
+                    limits = it
+                    activity.showTip(
                         R.string.settings_eh_reset_limits_succeed,
                         BaseScene.LENGTH_SHORT,
                     )

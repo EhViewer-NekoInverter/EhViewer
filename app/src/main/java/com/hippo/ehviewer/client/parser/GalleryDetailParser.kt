@@ -37,7 +37,6 @@ import com.hippo.util.ExceptionUtils
 import com.hippo.util.JsoupUtils
 import com.hippo.util.toEpochMillis
 import com.hippo.yorozuya.NumberUtils
-import com.hippo.yorozuya.StringUtils
 import com.hippo.yorozuya.trimAnd
 import com.hippo.yorozuya.unescapeXml
 import kotlinx.datetime.LocalDateTime
@@ -151,11 +150,11 @@ object GalleryDetailParser {
             // Category
             val gdc = gm.getElementById("gdc")
             try {
-                var ce = JsoupUtils.getElementByClass(gdc!!, "cn")
-                if (ce == null) {
-                    ce = JsoupUtils.getElementByClass(gdc, "cs")
+                val categoryElement = checkNotNull(gdc).let {
+                    JsoupUtils.getElementByClass(it, "cn")
+                        ?: JsoupUtils.getElementByClass(it, "cs")
                 }
-                gd.category = getCategory(ce!!.text())
+                gd.category = getCategory(checkNotNull(categoryElement).text())
             } catch (e: Throwable) {
                 ExceptionUtils.throwIfFatal(e)
                 gd.category = EhUtils.UNKNOWN
@@ -163,9 +162,9 @@ object GalleryDetailParser {
 
             // Uploader
             val gdn = gm.getElementById("gdn")
-            if (null != gdn) {
+            if (gdn != null) {
                 gd.disowned = gdn.attr("style").contains("opacity:0.5")
-                gd.uploader = StringUtils.trim(gdn.text())
+                gd.uploader = gdn.text().trim()
             } else {
                 gd.uploader = ""
             }
@@ -176,16 +175,16 @@ object GalleryDetailParser {
             gd.size = ""
             gd.pages = 0
             gd.favoriteCount = 0
-            val es = gdd!!.child(0).child(0).children()
+            val es = checkNotNull(gdd).child(0).child(0).children()
             es.forEach {
                 parseDetailInfo(gd, it)
             }
 
             // Rating count
             val ratingCount = gm.getElementById("rating_count")
-            if (null != ratingCount) {
-                gd.ratingCount = NumberUtils.parseIntSafely(
-                    StringUtils.trim(ratingCount.text()),
+            if (ratingCount != null) {
+                gd.ratingCount = NumberUtils.parseIntOr(
+                    ratingCount.text().trim(),
                     0,
                 )
             } else {
@@ -194,8 +193,8 @@ object GalleryDetailParser {
 
             // Rating
             val ratingLabel = gm.getElementById("rating_label")
-            if (null != ratingLabel) {
-                val ratingStr = StringUtils.trim(ratingLabel.text())
+            if (ratingLabel != null) {
+                val ratingStr = ratingLabel.text().trim()
                 if ("Not Yet Rated" == ratingStr) {
                     gd.rating = -1.0f
                 } else {
@@ -203,7 +202,7 @@ object GalleryDetailParser {
                     if (index == -1 || index >= ratingStr.length) {
                         gd.rating = 0f
                     } else {
-                        gd.rating = NumberUtils.parseFloatSafely(ratingStr.substring(index + 1), 0f)
+                        gd.rating = NumberUtils.parseFloatOr(ratingStr.substring(index + 1), 0f)
                     }
                 }
             } else {
@@ -214,12 +213,12 @@ object GalleryDetailParser {
             val gdf = gm.getElementById("gdf")
             gd.isFavorited = false
             if (gdf != null) {
-                val favoriteName = StringUtils.trim(gdf.text())
+                val favoriteName = gdf.text().trim()
                 if (favoriteName == "Add to Favorites") {
                     gd.favoriteName = null
                 } else {
                     gd.isFavorited = true
-                    gd.favoriteName = StringUtils.trim(gdf.text())
+                    gd.favoriteName = gdf.text().trim()
                     PATTERN_FAVORITE_SLOT.find(body)?.run {
                         gd.favoriteSlot = ((groupValues[1].toIntOrNull() ?: 2) - 2) / 19
                     }
@@ -242,7 +241,7 @@ object GalleryDetailParser {
                 if (result != null) {
                     gi.gid = result.gid
                     gi.token = result.token
-                    gi.title = StringUtils.trim(element.text())
+                    gi.title = element.text().trim()
                     gi.posted = dates[index]
                     gd.newerVersions.add(gi)
                 }
@@ -255,8 +254,8 @@ object GalleryDetailParser {
         if (es.size < 2) {
             return
         }
-        val key = StringUtils.trim(es[0].text())
-        val value = StringUtils.trim(es[1].ownText())
+        val key = es[0].text().trim()
+        val value = es[1].ownText().trim()
         if (key.startsWith("Posted")) {
             gd.posted = value
         } else if (key.startsWith("Parent")) {
@@ -273,7 +272,7 @@ object GalleryDetailParser {
         } else if (key.startsWith("Length")) {
             val index = value.indexOf(' ')
             if (index >= 0) {
-                gd.pages = NumberUtils.parseIntSafely(value.substring(0, index), 1)
+                gd.pages = NumberUtils.parseIntOr(value.substring(0, index), 1)
             } else {
                 gd.pages = 1
             }
@@ -286,7 +285,7 @@ object GalleryDetailParser {
                     if (index == -1) {
                         gd.favoriteCount = 0
                     } else {
-                        gd.favoriteCount = NumberUtils.parseIntSafely(value.substring(0, index), 0)
+                        gd.favoriteCount = NumberUtils.parseIntOr(value.substring(0, index), 0)
                     }
                 }
             }
@@ -335,7 +334,7 @@ object GalleryDetailParser {
      */
     fun parseTagGroups(document: Document): Array<GalleryTagGroup>? {
         return try {
-            val taglist = document.getElementById("taglist")!!
+            val taglist = checkNotNull(document.getElementById("taglist"))
             if (taglist.children().isEmpty()) return null
             val tagGroups = taglist.child(0).child(0).children()
             parseTagGroups(tagGroups)
@@ -358,12 +357,11 @@ object GalleryDetailParser {
         return try {
             val comment = GalleryComment()
             // Id
-            val a = element.previousElementSibling()
-            val name = a!!.attr("name")
+            val name = checkNotNull(element.previousElementSibling()).attr("name")
             comment.id = name trimAnd { substring(1).toInt().toLong() }
             // Editable, vote up and vote down
             val c4 = JsoupUtils.getElementByClass(element, "c4")
-            if (null != c4) {
+            if (c4 != null) {
                 if ("Uploader Comment" == c4.text()) {
                     comment.uploader = true
                 }
@@ -371,11 +369,11 @@ object GalleryDetailParser {
                     when (e.text()) {
                         "Vote+" -> {
                             comment.voteUpAble = true
-                            comment.voteUpEd = StringUtils.trim(e.attr("style")).isNotEmpty()
+                            comment.voteUpEd = e.attr("style").isNotBlank()
                         }
                         "Vote-" -> {
                             comment.voteDownAble = true
-                            comment.voteDownEd = StringUtils.trim(e.attr("style")).isNotEmpty()
+                            comment.voteDownEd = e.attr("style").isNotBlank()
                         }
                         "Edit" -> comment.editable = true
                     }
@@ -383,31 +381,31 @@ object GalleryDetailParser {
             }
             // Vote state
             val c7 = JsoupUtils.getElementByClass(element, "c7")
-            if (null != c7) {
-                comment.voteState = StringUtils.trim(c7.text())
+            if (c7 != null) {
+                comment.voteState = c7.text().trim()
             }
             // Score
             val c5 = JsoupUtils.getElementByClass(element, "c5")
-            if (null != c5) {
+            if (c5 != null) {
                 val es = c5.children()
                 if (!es.isEmpty()) {
-                    comment.score = NumberUtils.parseIntSafely(
-                        StringUtils.trim(es[0].text()),
+                    comment.score = NumberUtils.parseIntOr(
+                        es[0].text().trim(),
                         0,
                     )
                 }
             }
             // Time
-            val c3 = JsoupUtils.getElementByClass(element, "c3")
-            val temp = c3!!.ownText()
+            val c3 = checkNotNull(JsoupUtils.getElementByClass(element, "c3"))
+            val temp = c3.ownText()
             val hasUserName = temp.endsWith(":")
             val time = if (hasUserName) temp.substring("Posted on ".length, temp.length - " by:".length) else temp.substring("Posted on ".length)
             comment.time = WEB_COMMENT_DATE_FORMAT.parse(time).toEpochMillis()
             // User
             comment.user = if (hasUserName) c3.child(0).text() else "Anonymous"
             // Comment
-            val c6 = JsoupUtils.getElementByClass(element, "c6")
-            for (e in c6!!.children()) {
+            val c6 = checkNotNull(JsoupUtils.getElementByClass(element, "c6"))
+            for (e in c6.children()) {
                 val tagName = e.tagName()
                 // Fix underline support
                 if ("span" == tagName && "text-decoration:underline;" == e.attr("style")) {
@@ -445,23 +443,25 @@ object GalleryDetailParser {
      * Parse comments with html parser
      */
     fun parseComments(document: Document): GalleryCommentList = try {
-        val cdiv = document.getElementById("cdiv")!!
+        val cdiv = checkNotNull(document.getElementById("cdiv"))
         val c1s = cdiv.getElementsByClass("c1")
         val list = c1s.mapNotNull { parseComment(it) }
         val chd = cdiv.getElementById("chd")
         var hasMore = false
-        NodeTraversor.traverse(
-            object : NodeVisitor {
-                override fun head(node: Node, depth: Int) {
-                    if (node is Element && node.text() == "click to show all") {
-                        hasMore = true
+        checkNotNull(chd).let {
+            NodeTraversor.traverse(
+                object : NodeVisitor {
+                    override fun head(node: Node, depth: Int) {
+                        if (node is Element && node.text() == "click to show all") {
+                            hasMore = true
+                        }
                     }
-                }
 
-                override fun tail(node: Node, depth: Int) {}
-            },
-            chd!!,
-        )
+                    override fun tail(node: Node, depth: Int) {}
+                },
+                it,
+            )
+        }
         GalleryCommentList(list.toTypedArray(), hasMore)
     } catch (e: Throwable) {
         ExceptionUtils.throwIfFatal(e)
@@ -474,7 +474,7 @@ object GalleryDetailParser {
      */
     @Throws(ParseException::class)
     fun parsePreviewPages(document: Document): Int = try {
-        val ptt = document.getElementsByClass("ptt").first()!!
+        val ptt = checkNotNull(document.getElementsByClass("ptt").first())
         val elements = ptt.child(0).child(0).children()
         elements[elements.size - 2].text().toInt()
     } catch (e: Throwable) {
@@ -518,8 +518,8 @@ object GalleryDetailParser {
                 normalPreviewSet.addItem(position, url, offset.toInt(), 0, width, height, pageUrl, sha1)
             }
         }
-        if (largePreviewSet.size() > 0) return largePreviewSet
-        if (normalPreviewSet.size() > 0) return normalPreviewSet
+        if (largePreviewSet.size > 0) return largePreviewSet
+        if (normalPreviewSet.size > 0) return normalPreviewSet
         throw ParseException("Can't parse preview")
     }
 }

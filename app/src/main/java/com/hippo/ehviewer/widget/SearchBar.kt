@@ -16,6 +16,7 @@
 package com.hippo.ehviewer.widget
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -55,7 +56,6 @@ import com.hippo.view.ViewTransition
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleAnimatorListener
 import com.hippo.yorozuya.ViewUtils
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
@@ -66,7 +66,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import rikka.core.res.resolveColor
 
-class SearchBar @JvmOverloads constructor(
+class SearchBar(
     context: Context,
     attrs: AttributeSet? = null,
 ) : MaterialCardView(context, attrs),
@@ -74,47 +74,47 @@ class SearchBar @JvmOverloads constructor(
     TextView.OnEditorActionListener,
     TextWatcher,
     SearchEditText.SearchEditTextListener {
-    private val mRect = Rect()
-    private var mState = STATE_NORMAL
-    private var mWidth = 0
-    private var mHeight = 0
-    private var mProgress = 0f
-    private var mMenuButton: ImageView
-    private var mTitleTextView: TextView
-    private var mActionButton: ImageView
-    private var mEditText: SearchEditText
-    private var mListContainer: View
-    private var mListView: EasyRecyclerView
-    private var mListHeader: View
-    private var mViewTransition: ViewTransition
-    private var mSuggestionAdapter: SuggestionAdapter
-    private val mSuggestionList = mutableListOf<Suggestion>()
+    private val rect = Rect()
+    private var state = STATE_NORMAL
+    private var width = 0
+    private var height = 0
+    private var progress = 0f
+    private var menuButton: ImageView
+    private var titleTextView: TextView
+    private var actionButton: ImageView
+    private var editText: SearchEditText
+    private var listContainer: View
+    private var listView: EasyRecyclerView
+    private var listHeader: View
+    private var viewTransition: ViewTransition
+    private var suggestionAdapter: SuggestionAdapter
+    private val suggestionList = mutableListOf<Suggestion>()
     private val suggestionLock = Mutex()
-    private var mAllowEmptySearch = true
-    private var mInAnimation = false
-    private var mHelper: Helper? = null
-    private var mSuggestionProvider: SuggestionProvider? = null
-    private var mOnStateChangeListener: OnStateChangeListener? = null
+    private var allowEmptySearch = true
+    private var inAnimation = false
+    private var helper: Helper? = null
+    private var suggestionProvider: SuggestionProvider? = null
+    private var onStateChangeListener: OnStateChangeListener? = null
     private var updateSuggestionJob: Job? = null
 
     init {
         val inflater = LayoutInflater.from(context)
         inflater.inflate(R.layout.widget_search_bar, this)
-        mMenuButton = ViewUtils.`$$`(this, R.id.search_menu) as ImageView
-        mTitleTextView = ViewUtils.`$$`(this, R.id.search_title) as TextView
-        mActionButton = ViewUtils.`$$`(this, R.id.search_action) as ImageView
-        mEditText = ViewUtils.`$$`(this, R.id.search_edit_text) as SearchEditText
-        mListContainer = ViewUtils.`$$`(this, R.id.list_container)
-        mListView = ViewUtils.`$$`(mListContainer, R.id.search_bar_list) as EasyRecyclerView
-        mListHeader = ViewUtils.`$$`(mListContainer, R.id.list_header)
-        mViewTransition = ViewTransition(mTitleTextView, mEditText)
+        menuButton = ViewUtils.requireViewById(this, R.id.search_menu) as ImageView
+        titleTextView = ViewUtils.requireViewById(this, R.id.search_title) as TextView
+        actionButton = ViewUtils.requireViewById(this, R.id.search_action) as ImageView
+        editText = ViewUtils.requireViewById(this, R.id.search_edit_text) as SearchEditText
+        listContainer = ViewUtils.requireViewById(this, R.id.list_container)
+        listView = ViewUtils.requireViewById(listContainer, R.id.search_bar_list) as EasyRecyclerView
+        listHeader = ViewUtils.requireViewById(listContainer, R.id.list_header)
+        viewTransition = ViewTransition(titleTextView, editText)
 
-        mMenuButton.setOnClickListener(this)
-        mTitleTextView.setOnClickListener(this)
-        mActionButton.setOnClickListener(this)
-        mEditText.setSearchEditTextListener(this)
-        mEditText.setOnEditorActionListener(this)
-        mEditText.addTextChangedListener(this)
+        menuButton.setOnClickListener(this)
+        titleTextView.setOnClickListener(this)
+        actionButton.setOnClickListener(this)
+        editText.setSearchEditTextListener(this)
+        editText.setOnEditorActionListener(this)
+        editText.addTextChangedListener(this)
 
         // Get base height
         ViewUtils.measureView(
@@ -123,24 +123,24 @@ class SearchBar @JvmOverloads constructor(
             LayoutParams.WRAP_CONTENT,
         )
 
-        mSuggestionAdapter = SuggestionAdapter(inflater)
-        mListView.adapter = mSuggestionAdapter
+        suggestionAdapter = SuggestionAdapter(inflater)
+        listView.adapter = suggestionAdapter
         val decoration = LinearDividerItemDecoration(
             LinearDividerItemDecoration.VERTICAL,
             context.theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dp2pix(context, 1f),
+            LayoutUtils.dpToPx(context, 1f),
         )
         decoration.setShowLastDivider(false)
-        mListView.addItemDecoration(decoration)
-        mListView.layoutManager = LinearLayoutManager(context)
+        listView.addItemDecoration(decoration)
+        listView.layoutManager = LinearLayoutManager(context)
     }
 
     private fun addListHeader() {
-        mListHeader.visibility = VISIBLE
+        listHeader.visibility = VISIBLE
     }
 
     private fun removeListHeader() {
-        mListHeader.visibility = GONE
+        listHeader.visibility = GONE
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -151,25 +151,25 @@ class SearchBar @JvmOverloads constructor(
             suggestionLock.withLock {
                 val newList = mergedSuggestionFlow().toList()
                 withUIContext {
-                    mSuggestionList.clear()
-                    mSuggestionList.addAll(newList)
-                    if (mSuggestionList.isEmpty()) {
+                    suggestionList.clear()
+                    suggestionList.addAll(newList)
+                    if (suggestionList.isEmpty()) {
                         removeListHeader()
                     } else {
                         addListHeader()
                     }
-                    mSuggestionAdapter.notifyDataSetChanged()
+                    suggestionAdapter.notifyDataSetChanged()
                 }
             }
         }
         if (scrollToTop) {
-            mListView.scrollToPosition(0)
+            listView.scrollToPosition(0)
         }
     }
 
     private fun mergedSuggestionFlow(): Flow<Suggestion> = flow {
-        val text = mEditText.text.toString()
-        mSuggestionProvider?.run { providerSuggestions(text)?.forEach { emit(it) } }
+        val text = editText.text.toString()
+        suggestionProvider?.run { providerSuggestions(text)?.forEach { emit(it) } }
         searchDatabase.getSuggestions(text, 128).forEach { emit(KeywordSuggestion(it!!)) }
         EhTagDatabase.takeIf { it.isInitialized() }?.run {
             if (text.isNotEmpty() && !text.endsWith(" ")) {
@@ -186,68 +186,68 @@ class SearchBar @JvmOverloads constructor(
     }
 
     fun setAllowEmptySearch(allowEmptySearch: Boolean) {
-        mAllowEmptySearch = allowEmptySearch
+        this.allowEmptySearch = allowEmptySearch
     }
 
     fun setEditTextHint(hint: CharSequence) {
-        mEditText.hint = hint
+        editText.hint = hint
     }
 
     fun setHelper(helper: Helper) {
-        mHelper = helper
+        this.helper = helper
     }
 
     fun setOnStateChangeListener(listener: OnStateChangeListener) {
-        mOnStateChangeListener = listener
+        this.onStateChangeListener = listener
     }
 
     fun setSuggestionProvider(suggestionProvider: SuggestionProvider) {
-        mSuggestionProvider = suggestionProvider
+        this.suggestionProvider = suggestionProvider
     }
 
     fun setText(text: String) {
-        mEditText.setText(text)
+        editText.setText(text)
     }
 
     fun cursorToEnd() {
-        mEditText.setSelection(mEditText.length())
+        editText.setSelection(editText.length())
     }
 
     fun setTitle(title: String) {
-        mTitleTextView.text = title
+        titleTextView.text = title
     }
 
     fun setLeftDrawable(drawable: Drawable) {
-        mMenuButton.setImageDrawable(drawable)
+        menuButton.setImageDrawable(drawable)
     }
 
     fun setRightDrawable(drawable: Drawable) {
-        mActionButton.setImageDrawable(drawable)
+        actionButton.setImageDrawable(drawable)
     }
 
     fun applySearch() {
-        val query = mEditText.text.toString().replace(Regex("\\p{Cntrl}"), "").trim { it <= ' ' }
-        if (!mAllowEmptySearch && query.isEmpty()) {
+        val query = editText.text.toString().replace(Regex("\\p{Cntrl}"), "").trim { it <= ' ' }
+        if (!allowEmptySearch && query.isEmpty()) {
             return
         }
         // Put it into db
         searchDatabase.addQuery(query)
         // Callback
-        mHelper?.onApplySearch(query)
+        helper?.onApplySearch(query)
     }
 
     override fun onClick(v: View) {
-        if (v === mTitleTextView) {
-            mHelper?.onClickTitle()
-        } else if (v === mMenuButton) {
-            mHelper?.onClickLeftIcon()
-        } else if (v === mActionButton) {
-            mHelper?.onClickRightIcon()
+        if (v === titleTextView) {
+            helper?.onClickTitle()
+        } else if (v === menuButton) {
+            helper?.onClickLeftIcon()
+        } else if (v === actionButton) {
+            helper?.onClickRightIcon()
         }
     }
 
     override fun onEditorAction(v: TextView, actionId: Int, event: KeyEvent?): Boolean {
-        if (v === mEditText) {
+        if (v === editText) {
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_NULL) {
                 applySearch()
                 return true
@@ -256,35 +256,35 @@ class SearchBar @JvmOverloads constructor(
         return false
     }
 
-    fun getState(): Int = mState
+    fun getState(): Int = state
 
     fun setState(state: Int, animation: Boolean = true) {
-        if (mState != state) {
-            val oldState = mState
-            mState = state
+        if (this.state != state) {
+            val oldState = this.state
+            this.state = state
             when (oldState) {
                 STATE_NORMAL -> {
-                    mViewTransition.showView(1, animation)
-                    mEditText.requestFocus()
+                    viewTransition.showView(1, animation)
+                    editText.requestFocus()
                     if (state == STATE_SEARCH_LIST) {
                         showImeAndSuggestionsList(animation)
                     }
-                    mOnStateChangeListener?.onStateChange(this, state, oldState, animation)
+                    onStateChangeListener?.onStateChange(this, state, oldState, animation)
                 }
                 STATE_SEARCH -> {
                     if (state == STATE_NORMAL) {
-                        mViewTransition.showView(0, animation)
+                        viewTransition.showView(0, animation)
                     } else if (state == STATE_SEARCH_LIST) {
                         showImeAndSuggestionsList(animation)
                     }
-                    mOnStateChangeListener?.onStateChange(this, state, oldState, animation)
+                    onStateChangeListener?.onStateChange(this, state, oldState, animation)
                 }
                 STATE_SEARCH_LIST -> {
                     hideImeAndSuggestionsList(animation)
                     if (state == STATE_NORMAL) {
-                        mViewTransition.showView(0, animation)
+                        viewTransition.showView(0, animation)
                     }
-                    mOnStateChangeListener?.onStateChange(this, state, oldState, animation)
+                    onStateChangeListener?.onStateChange(this, state, oldState, animation)
                 }
             }
         }
@@ -294,28 +294,28 @@ class SearchBar @JvmOverloads constructor(
     private fun showImeAndSuggestionsList(animation: Boolean) {
         // Show ime
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.showSoftInput(mEditText, 0)
+        imm.showSoftInput(editText, 0)
         // update suggestion for show suggestions list
         updateSuggestions()
         // Show suggestions list
         if (animation) {
             val oa = ObjectAnimator.ofFloat(this, "progress", 1f)
             oa.duration = ANIMATE_TIME
-            oa.interpolator = AnimationUtils.FAST_SLOW_INTERPOLATOR
-            oa.addListener(object : SimpleAnimatorListener() {
+            oa.interpolator = AnimationUtils.fastSlowInterpolator
+            oa.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationStart(animation: Animator) {
-                    mListContainer.visibility = VISIBLE
-                    mInAnimation = true
+                    listContainer.visibility = VISIBLE
+                    inAnimation = true
                 }
 
                 override fun onAnimationEnd(animation: Animator) {
-                    mInAnimation = false
+                    inAnimation = false
                 }
             })
             oa.setAutoCancel(true)
             oa.start()
         } else {
-            mListContainer.visibility = VISIBLE
+            listContainer.visibility = VISIBLE
             progress = 1f
         }
     }
@@ -328,50 +328,50 @@ class SearchBar @JvmOverloads constructor(
         if (animation) {
             val oa = ObjectAnimator.ofFloat(this, "progress", 0f)
             oa.duration = ANIMATE_TIME
-            oa.interpolator = AnimationUtils.SLOW_FAST_INTERPOLATOR
-            oa.addListener(object : SimpleAnimatorListener() {
+            oa.interpolator = AnimationUtils.slowFastInterpolator
+            oa.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationStart(animation: Animator) {
-                    mInAnimation = true
+                    inAnimation = true
                 }
 
                 override fun onAnimationEnd(animation: Animator) {
-                    mListContainer.visibility = GONE
-                    mInAnimation = false
+                    listContainer.visibility = GONE
+                    inAnimation = false
                 }
             })
             oa.setAutoCancel(true)
             oa.start()
         } else {
             progress = 0f
-            mListContainer.visibility = GONE
+            listContainer.visibility = GONE
         }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (mListContainer.isVisible && (!mInAnimation || mHeight == 0)) {
-            mWidth = right - left
-            mHeight = bottom - top
+        if (listContainer.isVisible && (!inAnimation || height == 0)) {
+            width = right - left
+            height = bottom - top
         }
     }
 
-    override fun getProgress(): Float = mProgress
+    override fun getProgress(): Float = progress
 
     @Keep
     override fun setProgress(progress: Float) {
-        mProgress = progress
+        this.progress = progress
         invalidate()
     }
 
-    fun getEditText(): SearchEditText = mEditText
+    fun getEditText(): SearchEditText = editText
 
     override fun draw(canvas: Canvas) {
-        if (mInAnimation && mHeight != 0) {
+        if (inAnimation && height != 0) {
             canvas.withSave {
-                val bottom = MathUtils.lerp(measuredHeight, mHeight, mProgress)
-                mRect.set(0, 0, mWidth, bottom)
-                setClipBounds(mRect)
-                canvas.clipRect(mRect)
+                val bottom = MathUtils.lerp(measuredHeight, height, progress)
+                rect.set(0, 0, width, bottom)
+                setClipBounds(rect)
+                canvas.clipRect(rect)
                 super.draw(canvas)
             }
         } else {
@@ -393,21 +393,21 @@ class SearchBar @JvmOverloads constructor(
     }
 
     override fun onClick() {
-        mHelper?.onSearchEditTextClick()
+        helper?.onSearchEditTextClick()
     }
 
     override fun onBackPressed() {
-        mHelper?.onSearchEditTextBackPressed()
+        helper?.onSearchEditTextBackPressed()
     }
 
     override fun onReceiveContent(uri: Uri?) {
-        mHelper?.onReceiveContent(uri)
+        helper?.onReceiveContent(uri)
     }
 
     override fun onSaveInstanceState(): Parcelable {
         val state = Bundle()
         state.putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
-        state.putInt(STATE_KEY_STATE, mState)
+        state.putInt(STATE_KEY_STATE, this.state)
         return state
     }
 
@@ -458,12 +458,12 @@ class SearchBar @JvmOverloads constructor(
     }
 
     private inner class SuggestionAdapter(
-        private val mInflater: LayoutInflater,
+        private val inflater: LayoutInflater,
     ) : RecyclerView.Adapter<SuggestionHolder>() {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SuggestionHolder = SuggestionHolder(mInflater.inflate(R.layout.item_simple_list_2, parent, false))
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SuggestionHolder = SuggestionHolder(inflater.inflate(R.layout.item_simple_list_2, parent, false))
 
         override fun onBindViewHolder(holder: SuggestionHolder, position: Int) {
-            val suggestion = mSuggestionList.getOrNull(position) ?: return
+            val suggestion = suggestionList.getOrNull(position) ?: return
             val text1 = suggestion.getText(holder.text1)
             val text2 = suggestion.getText(holder.text2)
             holder.text1.text = text1
@@ -478,56 +478,56 @@ class SearchBar @JvmOverloads constructor(
             holder.itemView.setOnClickListener {
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    mSuggestionList.getOrNull(pos)?.onClick()
+                    suggestionList.getOrNull(pos)?.onClick()
                 }
             }
             holder.itemView.setOnLongClickListener {
                 val pos = holder.bindingAdapterPosition
-                mSuggestionList.getOrNull(pos)?.onLongClick() ?: false
+                suggestionList.getOrNull(pos)?.onLongClick() ?: false
             }
         }
 
         override fun getItemId(position: Int): Long = position.toLong()
 
-        override fun getItemCount(): Int = mSuggestionList.size
+        override fun getItemCount(): Int = suggestionList.size
     }
 
     inner class TagSuggestion(
-        private var mHint: String?,
-        private var mKeyword: String,
+        private var hint: String?,
+        private var keyword: String,
     ) : Suggestion() {
         override fun getText(textView: TextView): CharSequence? = if (textView.id == android.R.id.text1) {
-            mKeyword
+            keyword
         } else {
-            mHint
+            hint
         }
 
         override fun onClick() {
-            val editable = mEditText.text as Editable
+            val editable = editText.text as Editable
             val keywords = editable.toString().substringBeforeLast(" ", "")
-            val keyword = wrapTagKeyword(mKeyword)
+            val keyword = wrapTagKeyword(keyword)
             val newKeywords = if (keywords.isNotEmpty()) "$keywords $keyword" else keyword
-            mEditText.setText(newKeywords)
-            mEditText.setSelection(newKeywords.length)
+            editText.setText(newKeywords)
+            editText.setSelection(newKeywords.length)
         }
     }
 
     inner class KeywordSuggestion(
-        private val mKeyword: String,
+        private val keyword: String,
     ) : Suggestion() {
         override fun getText(textView: TextView): CharSequence? = if (textView.id == android.R.id.text1) {
-            mKeyword
+            keyword
         } else {
             null
         }
 
         override fun onClick() {
-            mEditText.setText(mKeyword)
-            mEditText.setSelection(mEditText.length())
+            editText.setText(keyword)
+            editText.setSelection(editText.length())
         }
 
         override fun onLongClick(): Boolean {
-            searchDatabase.deleteQuery(mKeyword)
+            searchDatabase.deleteQuery(keyword)
             updateSuggestions(false)
             return true
         }

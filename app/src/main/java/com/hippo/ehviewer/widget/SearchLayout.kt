@@ -62,35 +62,35 @@ class SearchLayout @JvmOverloads constructor(
     View.OnClickListener,
     ImageSearchLayout.Helper,
     OnTabSelectedListener {
-    private var mInflater: LayoutInflater? = null
+    private var inflater: LayoutInflater? = null
 
     @SearchMode
-    private var mSearchMode = SEARCH_MODE_NORMAL
-    private var mEnableAdvance = false
-    private var mNormalView: View? = null
-    private var mCategoryTable: CategoryTable? = null
-    private var mNormalSearchMode: RadioGridGroup? = null
-    private var mNormalSearchModeHelp: ImageView? = null
+    private var searchMode = SEARCH_MODE_NORMAL
+    private var enableAdvance = false
+    private var normalView: View? = null
+    private var categoryTable: CategoryTable? = null
+    private var normalSearchMode: RadioGridGroup? = null
+    private var normalSearchModeHelp: ImageView? = null
 
     @SuppressLint("UseSwitchCompatOrMaterialCode")
-    private var mEnableAdvanceSwitch: Switch? = null
-    private var mAdvanceView: View? = null
-    private var mTableAdvanceSearch: AdvanceSearchTable? = null
-    private var mImageView: ImageSearchLayout? = null
-    private var mActionView: View? = null
-    private var mAction: TabLayout? = null
-    private var mLayoutManager: LinearLayoutManager? = null
-    private var mAdapter: SearchAdapter? = null
-    private var mHelper: Helper? = null
+    private var enableAdvanceSwitch: Switch? = null
+    private var advanceView: View? = null
+    private var tableAdvanceSearch: AdvanceSearchTable? = null
+    private var imageView: ImageSearchLayout? = null
+    private var actionView: View? = null
+    private var action: TabLayout? = null
+    private var layoutManager: LinearLayoutManager? = null
+    private var adapter: SearchAdapter? = null
+    private var helper: Helper? = null
 
     init {
         val resources = context.resources
-        mInflater = LayoutInflater.from(context)
-        mLayoutManager = SearchLayoutManager(context)
-        mAdapter = SearchAdapter()
-        mAdapter!!.setHasStableIds(true)
-        setLayoutManager(mLayoutManager)
-        setAdapter(mAdapter)
+        inflater = LayoutInflater.from(context)
+        layoutManager = SearchLayoutManager(context)
+        adapter = SearchAdapter()
+        adapter!!.setHasStableIds(true)
+        setLayoutManager(layoutManager)
+        setAdapter(adapter)
         setHasFixedSize(true)
         setClipToPadding(false)
         (itemAnimator as DefaultItemAnimator?)!!.supportsChangeAnimations = false
@@ -108,102 +108,102 @@ class SearchLayout @JvmOverloads constructor(
         decoration.applyPaddings(this)
 
         // Create normal view
-        val normalView = mInflater!!.inflate(R.layout.search_normal, null)
-        mNormalView = normalView
-        mCategoryTable = normalView.findViewById(R.id.search_category_table)
-        mNormalSearchMode = normalView.findViewById(R.id.normal_search_mode)
-        mNormalSearchModeHelp = normalView.findViewById(R.id.normal_search_mode_help)
-        mEnableAdvanceSwitch = normalView.findViewById(R.id.search_enable_advance)
-        mNormalSearchModeHelp!!.setOnClickListener(this)
-        mEnableAdvanceSwitch!!.setOnCheckedChangeListener(this)
-        mEnableAdvanceSwitch!!.setSwitchPadding(resources.getDimensionPixelSize(R.dimen.switch_padding))
+        val inflatedNormalView = inflater!!.inflate(R.layout.search_normal, null)
+        normalView = inflatedNormalView
+        categoryTable = inflatedNormalView.findViewById(R.id.search_category_table)
+        normalSearchMode = inflatedNormalView.findViewById(R.id.normal_search_mode)
+        normalSearchModeHelp = inflatedNormalView.findViewById(R.id.normal_search_mode_help)
+        enableAdvanceSwitch = inflatedNormalView.findViewById(R.id.search_enable_advance)
+        normalSearchModeHelp!!.setOnClickListener(this)
+        enableAdvanceSwitch!!.setOnCheckedChangeListener(this)
+        enableAdvanceSwitch!!.setSwitchPadding(resources.getDimensionPixelSize(R.dimen.switch_padding))
 
         // Create advance view
-        mAdvanceView = mInflater!!.inflate(R.layout.search_advance, null)
-        mTableAdvanceSearch = mAdvanceView!!.findViewById(R.id.search_advance_search_table)
+        advanceView = inflater!!.inflate(R.layout.search_advance, null)
+        tableAdvanceSearch = advanceView!!.findViewById(R.id.search_advance_search_table)
 
         // Create image view
-        mImageView = mInflater!!.inflate(R.layout.search_image, null) as ImageSearchLayout
-        mImageView!!.setHelper(this)
+        imageView = inflater!!.inflate(R.layout.search_image, null) as ImageSearchLayout
+        imageView!!.setHelper(this)
 
         // Create action view
-        mActionView = mInflater!!.inflate(R.layout.search_action, null)
-        mActionView!!.setLayoutParams(
+        actionView = inflater!!.inflate(R.layout.search_action, null)
+        actionView!!.setLayoutParams(
             LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT,
             ),
         )
-        mAction = mActionView!!.findViewById(R.id.action)
-        mAction!!.addOnTabSelectedListener(this)
+        action = actionView!!.findViewById(R.id.action)
+        action!!.addOnTabSelectedListener(this)
     }
 
     fun setHelper(helper: Helper?) {
-        mHelper = helper
+        this.helper = helper
     }
 
     fun scrollSearchContainerToTop() {
-        mLayoutManager!!.scrollToPositionWithOffset(0, 0)
+        layoutManager!!.scrollToPositionWithOffset(0, 0)
     }
 
     fun setImageUri(imageUri: Uri?) {
-        mImageView!!.setImageUri(imageUri)
+        imageView!!.setImageUri(imageUri)
     }
 
     fun setNormalSearchMode(id: Int) {
-        mNormalSearchMode!!.check(id)
+        normalSearchMode!!.check(id)
     }
 
     override fun onSelectImage() {
-        if (mHelper != null) {
-            mHelper!!.onSelectImage()
+        if (helper != null) {
+            helper!!.onSelectImage()
         }
     }
 
     override fun dispatchSaveInstanceState(container: SparseArray<Parcelable>) {
         super.dispatchSaveInstanceState(container)
-        mNormalView!!.saveHierarchyState(container)
-        mAdvanceView!!.saveHierarchyState(container)
-        mImageView!!.saveHierarchyState(container)
-        mActionView!!.saveHierarchyState(container)
+        normalView!!.saveHierarchyState(container)
+        advanceView!!.saveHierarchyState(container)
+        imageView!!.saveHierarchyState(container)
+        actionView!!.saveHierarchyState(container)
     }
 
     override fun dispatchRestoreInstanceState(container: SparseArray<Parcelable>) {
         super.dispatchRestoreInstanceState(container)
-        mNormalView!!.restoreHierarchyState(container)
-        mAdvanceView!!.restoreHierarchyState(container)
-        mImageView!!.restoreHierarchyState(container)
-        mActionView!!.restoreHierarchyState(container)
+        normalView!!.restoreHierarchyState(container)
+        advanceView!!.restoreHierarchyState(container)
+        imageView!!.restoreHierarchyState(container)
+        actionView!!.restoreHierarchyState(container)
     }
 
     override fun onSaveInstanceState(): Parcelable {
         val state = Bundle()
         state.putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
-        state.putInt(STATE_KEY_SEARCH_MODE, mSearchMode)
-        state.putBoolean(STATE_KEY_ENABLE_ADVANCE, mEnableAdvance)
+        state.putInt(STATE_KEY_SEARCH_MODE, searchMode)
+        state.putBoolean(STATE_KEY_ENABLE_ADVANCE, enableAdvance)
         return state
     }
 
     override fun onRestoreInstanceState(state: Parcelable) {
         if (state is Bundle) {
             super.onRestoreInstanceState(state.getParcelableCompat(STATE_KEY_SUPER)!!)
-            mSearchMode = state.getInt(STATE_KEY_SEARCH_MODE)
-            mEnableAdvance = state.getBoolean(STATE_KEY_ENABLE_ADVANCE)
+            searchMode = state.getInt(STATE_KEY_SEARCH_MODE)
+            enableAdvance = state.getBoolean(STATE_KEY_ENABLE_ADVANCE)
         }
     }
 
     override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
-        if (buttonView === mEnableAdvanceSwitch) {
+        if (buttonView === enableAdvanceSwitch) {
             post {
-                mEnableAdvance = isChecked
-                if (mSearchMode == SEARCH_MODE_NORMAL) {
-                    if (mEnableAdvance) {
-                        mAdapter!!.notifyItemInserted(1)
+                enableAdvance = isChecked
+                if (searchMode == SEARCH_MODE_NORMAL) {
+                    if (enableAdvance) {
+                        adapter!!.notifyItemInserted(1)
                     } else {
-                        mAdapter!!.notifyItemRemoved(1)
+                        adapter!!.notifyItemRemoved(1)
                     }
-                    if (mHelper != null) {
-                        mHelper!!.onChangeSearchMode()
+                    if (helper != null) {
+                        helper!!.onChangeSearchMode()
                     }
                 }
             }
@@ -212,9 +212,9 @@ class SearchLayout @JvmOverloads constructor(
 
     fun formatListUrlBuilder(urlBuilder: ListUrlBuilder, query: String?) {
         urlBuilder.reset()
-        when (mSearchMode) {
+        when (searchMode) {
             SEARCH_MODE_NORMAL -> {
-                val nsMode = mNormalSearchMode!!.checkedRadioButtonId
+                val nsMode = normalSearchMode!!.checkedRadioButtonId
                 when (nsMode) {
                     R.id.search_subscription_search -> {
                         urlBuilder.mode = ListUrlBuilder.MODE_SUBSCRIPTION
@@ -230,12 +230,12 @@ class SearchLayout @JvmOverloads constructor(
                     }
                 }
                 urlBuilder.keyword = query
-                urlBuilder.category = mCategoryTable!!.category
-                if (mEnableAdvance) {
-                    urlBuilder.advanceSearch = mTableAdvanceSearch!!.advanceSearch
-                    urlBuilder.minRating = mTableAdvanceSearch!!.minRating
-                    val pageFrom = mTableAdvanceSearch!!.pageFrom
-                    val pageTo = mTableAdvanceSearch!!.pageTo
+                urlBuilder.category = categoryTable!!.category
+                if (enableAdvance) {
+                    urlBuilder.advanceSearch = tableAdvanceSearch!!.advanceSearch
+                    urlBuilder.minRating = tableAdvanceSearch!!.minRating
+                    val pageFrom = tableAdvanceSearch!!.pageFrom
+                    val pageTo = tableAdvanceSearch!!.pageTo
                     if (pageFrom != -1 && pageFrom > 1000) {
                         throw EhException(getString(R.string.search_sp_err0))
                     } else if (pageTo != -1 && pageTo < 10) {
@@ -251,13 +251,13 @@ class SearchLayout @JvmOverloads constructor(
             }
             SEARCH_MODE_IMAGE -> {
                 urlBuilder.mode = ListUrlBuilder.MODE_IMAGE_SEARCH
-                mImageView!!.formatListUrlBuilder(urlBuilder)
+                imageView!!.formatListUrlBuilder(urlBuilder)
             }
         }
     }
 
     override fun onClick(v: View) {
-        if (mNormalSearchModeHelp === v) {
+        if (normalSearchModeHelp === v) {
             AlertDialog.Builder(context)
                 .setMessage(R.string.search_tip)
                 .show()
@@ -269,13 +269,13 @@ class SearchLayout @JvmOverloads constructor(
     }
 
     fun setSearchMode(@SearchMode mode: Int) {
-        val oldItemCount = mAdapter!!.getItemCount()
-        mSearchMode = mode
-        val newItemCount = mAdapter!!.getItemCount()
-        mAdapter!!.notifyItemRangeRemoved(0, oldItemCount - 1)
-        mAdapter!!.notifyItemRangeInserted(0, newItemCount - 1)
-        if (mHelper != null) {
-            mHelper!!.onChangeSearchMode()
+        val oldItemCount = adapter!!.getItemCount()
+        searchMode = mode
+        val newItemCount = adapter!!.getItemCount()
+        adapter!!.notifyItemRangeRemoved(0, oldItemCount - 1)
+        adapter!!.notifyItemRangeInserted(0, newItemCount - 1)
+        if (helper != null) {
+            helper!!.onChangeSearchMode()
         }
     }
 
@@ -302,16 +302,16 @@ class SearchLayout @JvmOverloads constructor(
 
     private inner class SearchAdapter : Adapter<SimpleHolder>() {
         override fun getItemCount(): Int {
-            var count = SEARCH_ITEM_COUNT_ARRAY[mSearchMode]
-            if (mSearchMode == SEARCH_MODE_NORMAL && !mEnableAdvance) {
+            var count = SEARCH_ITEM_COUNT_ARRAY[searchMode]
+            if (searchMode == SEARCH_MODE_NORMAL && !enableAdvance) {
                 count--
             }
             return count
         }
 
         override fun getItemViewType(position: Int): Int {
-            var type = SEARCH_ITEM_TYPE[mSearchMode][position]
-            if (mSearchMode == SEARCH_MODE_NORMAL && position == 1 && !mEnableAdvance) {
+            var type = SEARCH_ITEM_TYPE[searchMode][position]
+            if (searchMode == SEARCH_MODE_NORMAL && position == 1 && !enableAdvance) {
                 type = ITEM_TYPE_ACTION
             }
             return type
@@ -320,27 +320,27 @@ class SearchLayout @JvmOverloads constructor(
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SimpleHolder {
             val view: View?
             if (viewType == ITEM_TYPE_ACTION) {
-                ViewUtils.removeFromParent(mActionView)
-                view = mActionView
+                ViewUtils.removeFromParent(actionView)
+                view = actionView
             } else {
-                view = mInflater!!.inflate(R.layout.search_category, parent, false)
+                view = inflater!!.inflate(R.layout.search_category, parent, false)
                 val title = view.findViewById<TextView>(R.id.category_title)
                 val content = view.findViewById<FrameLayout>(R.id.category_content)
                 when (viewType) {
                     ITEM_TYPE_NORMAL -> {
                         title.setText(R.string.search_normal)
-                        ViewUtils.removeFromParent(mNormalView)
-                        content.addView(mNormalView)
+                        ViewUtils.removeFromParent(normalView)
+                        content.addView(normalView)
                     }
                     ITEM_TYPE_NORMAL_ADVANCE -> {
                         title.setText(R.string.search_advance)
-                        ViewUtils.removeFromParent(mAdvanceView)
-                        content.addView(mAdvanceView)
+                        ViewUtils.removeFromParent(advanceView)
+                        content.addView(advanceView)
                     }
                     ITEM_TYPE_IMAGE -> {
                         title.setText(R.string.search_image)
-                        ViewUtils.removeFromParent(mImageView)
-                        content.addView(mImageView)
+                        ViewUtils.removeFromParent(imageView)
+                        content.addView(imageView)
                     }
                 }
             }
@@ -349,13 +349,13 @@ class SearchLayout @JvmOverloads constructor(
 
         override fun onBindViewHolder(holder: SimpleHolder, position: Int) {
             if (holder.itemViewType == ITEM_TYPE_ACTION) {
-                mAction!!.selectTab(mAction!!.getTabAt(mSearchMode))
+                action!!.selectTab(action!!.getTabAt(searchMode))
             }
         }
 
         override fun getItemId(position: Int): Long {
-            var type = SEARCH_ITEM_TYPE[mSearchMode][position]
-            if (mSearchMode == SEARCH_MODE_NORMAL && position == 1 && !mEnableAdvance) {
+            var type = SEARCH_ITEM_TYPE[searchMode][position]
+            if (searchMode == SEARCH_MODE_NORMAL && position == 1 && !enableAdvance) {
                 type = ITEM_TYPE_ACTION
             }
             return type.toLong()

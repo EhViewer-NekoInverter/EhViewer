@@ -23,7 +23,7 @@ import android.graphics.Bitmap
 
 external fun nativeTexImage(
     bitmap: Bitmap,
-    init: Boolean,
+    initialize: Boolean,
     offsetX: Int,
     offsetY: Int,
     width: Int,

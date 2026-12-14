@@ -22,14 +22,14 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
-import android.text.TextUtils
 import android.view.textclassifier.TextClassifier
+import androidx.core.content.ContextCompat
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.SettingsActivity
 import com.hippo.ehviewer.ui.scene.BaseScene
 
-fun Context.getClipboardManager(): ClipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+fun Context.getClipboardManager(): ClipboardManager = requireNotNull(ContextCompat.getSystemService(this, ClipboardManager::class.java))
 
 fun Context.addTextToClipboard(text: CharSequence?, isSensitive: Boolean) {
     getClipboardManager().apply {
@@ -50,23 +50,20 @@ fun Context.addTextToClipboard(text: CharSequence?, isSensitive: Boolean) {
     }
 }
 
-fun ClipboardManager.getTextFromClipboard(context: Context): String? {
-    val item = primaryClip?.getItemAt(0)
-    val string = item?.coerceToText(context).toString()
-    return if (!TextUtils.isEmpty(string)) string else null
-}
+fun ClipboardManager.getTextFromClipboard(context: Context): String? = primaryClip
+    ?.getItemAt(0)
+    ?.coerceToText(context)
+    ?.toString()
+    ?.takeIf(String::isNotEmpty)
 
 fun ClipboardManager.getUrlFromClipboard(context: Context): String? {
-    if (isAtLeastS && primaryClipDescription?.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE) {
-        if ((
-                primaryClipDescription?.getConfidenceScore(TextClassifier.TYPE_URL)
-                    ?.let { it <= 0 }
-                ) == true
-        ) {
+    primaryClipDescription
+        ?.takeIf {
+            isAtLeastS && it.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE
+        }
+        ?.takeIf { it.getConfidenceScore(TextClassifier.TYPE_URL) <= 0 }
+        ?.let {
             return null
         }
-    }
-    val item = primaryClip?.getItemAt(0)
-    val string = item?.coerceToText(context).toString()
-    return if (!TextUtils.isEmpty(string)) string else null
+    return getTextFromClipboard(context)
 }

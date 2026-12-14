@@ -25,7 +25,6 @@ import com.hippo.glview.view.GLView
 import com.hippo.glview.widget.GLProgressView
 import com.hippo.glview.widget.GLTextureView
 import com.hippo.yorozuya.AnimationUtils
-import com.hippo.yorozuya.AssertUtils
 import com.hippo.yorozuya.MathUtils
 import java.util.Arrays
 import java.util.BitSet
@@ -99,7 +98,7 @@ internal class PagerLayoutManager(
             val adapter = onDetach()
             onAttach(adapter)
             setCurrentIndex(index)
-            mGalleryView.requestFill()
+            galleryView.requestFill()
         }
     }
 
@@ -144,7 +143,7 @@ internal class PagerLayoutManager(
     fun getPairSize(index: Int): Int = DoublePagePairing.pairSize(doublePageMode, doublePageOffset, detectedSpreads, adapter!!.size(), index)
 
     private fun cancelAllAnimations(): Boolean {
-        val running = smoothScroller.isRunning() || pageFling.isRunning() || smoothScaler.isRunning()
+        val running = smoothScroller.isRunning || pageFling.isRunning || smoothScaler.isRunning
         smoothScroller.cancel()
         pageFling.cancel()
         smoothScaler.cancel()
@@ -157,7 +156,7 @@ internal class PagerLayoutManager(
         removeErrorView()
         removeAllPages()
         resetParameters()
-        mGalleryView.requestFill()
+        galleryView.requestFill()
     }
 
     fun setMode(mode: Int) {
@@ -179,7 +178,7 @@ internal class PagerLayoutManager(
         if (doublePageMode && adapter != null) {
             cancelAllAnimations()
             resetPairTransform()
-            mGalleryView.requestFill()
+            galleryView.requestFill()
         }
     }
 
@@ -190,26 +189,26 @@ internal class PagerLayoutManager(
         if (doublePageMode && adapter != null) {
             cancelAllAnimations()
             resetPairTransform()
-            mGalleryView.requestFill()
+            galleryView.requestFill()
         }
     }
 
     override fun onAttach(iterator: GalleryView.Adapter) {
-        AssertUtils.assertNull("The PagerLayoutManager is attached", adapter)
+        check(adapter == null) { "The PagerLayoutManager is attached" }
         adapter = iterator
         detectedSpreads.clear()
         resetParameters()
     }
 
     private fun removeProgress() {
-        progress?.let { mGalleryView.removeComponent(it) }
+        progress?.let { galleryView.removeComponent(it) }
         progress = null
     }
 
     private fun removeErrorView() {
         errorView?.let {
-            mGalleryView.removeComponent(it)
-            mGalleryView.releaseErrorView(it)
+            galleryView.removeComponent(it)
+            galleryView.releaseErrorView(it)
             errorView = null
             errorStr = null
         }
@@ -218,11 +217,11 @@ internal class PagerLayoutManager(
     private fun removePage(page: GalleryPageView) {
         page.removeOnLoadedListener(this)
         page.getImageView().disableCustomPlace()
-        mGalleryView.removeComponent(page)
+        galleryView.removeComponent(page)
         page.setVisibility(GLView.VISIBLE)
         page.setPagePosition(0)
         adapter!!.unbind(page)
-        mGalleryView.releasePage(page)
+        galleryView.releasePage(page)
     }
 
     private fun removeAllPages() {
@@ -243,7 +242,7 @@ internal class PagerLayoutManager(
     }
 
     override fun onDetach(): GalleryView.Adapter {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         cancelAllAnimations()
         removeProgress()
         removeErrorView()
@@ -256,7 +255,7 @@ internal class PagerLayoutManager(
     private fun leftPage(): GalleryPageView? = if (mode == MODE_LEFT_TO_RIGHT) previous else next
     private fun rightPage(): GalleryPageView? = if (mode == MODE_LEFT_TO_RIGHT) next else previous
 
-    private fun obtainPage(): GalleryPageView = mGalleryView.obtainPage().also {
+    private fun obtainPage(): GalleryPageView = galleryView.obtainPage().also {
         it.setVisibility(GLView.VISIBLE)
         it.setPagePosition(0)
         it.addOnLoadedListener(this)
@@ -279,11 +278,11 @@ internal class PagerLayoutManager(
                     val newStart = if (requested >= 0) getPairStart(requested) else GalleryPageView.INVALID_INDEX
                     val newSize = if (newStart >= 0) getPairSize(newStart) else 1
                     if (oldStart != newStart || oldSize != newSize) pendingCurrentPairReset = true
-                    mGalleryView.notifyPageStructureChanged()
+                    galleryView.notifyPageStructureChanged()
                 }
             }
         }
-        mGalleryView.requestFill()
+        galleryView.requestFill()
     }
 
     private fun layoutPage(page: GalleryPageView, widthSpec: Int, heightSpec: Int, left: Int, right: Int, bottom: Int) {
@@ -309,7 +308,7 @@ internal class PagerLayoutManager(
         val primaryTexture = primaryView.getImageTexture()
         val secondaryTexture = secondaryView?.getImageTexture()
         DoublePageGeometry.layout(
-            pairLayoutValues, mGalleryView.getWidth(), mGalleryView.getHeight(),
+            pairLayoutValues, galleryView.getWidth(), galleryView.getHeight(),
             primaryTexture?.getWidth() ?: 0, primaryTexture?.getHeight() ?: 0,
             secondaryTexture?.getWidth() ?: 0, secondaryTexture?.getHeight() ?: 0,
             rtl, scaleMode, startPosition, fixedScale, interval,
@@ -381,8 +380,8 @@ internal class PagerLayoutManager(
 
     private fun constrainPairPosition(): Boolean {
         if (!getMappedPairBounds(tempRectF)) return false
-        val fixX = DoublePageGeometry.correction(tempRectF.left, tempRectF.right, mGalleryView.getWidth().toFloat())
-        val fixY = DoublePageGeometry.correction(tempRectF.top, tempRectF.bottom, mGalleryView.getHeight().toFloat())
+        val fixX = DoublePageGeometry.correction(tempRectF.left, tempRectF.right, galleryView.getWidth().toFloat())
+        val fixY = DoublePageGeometry.correction(tempRectF.top, tempRectF.bottom, galleryView.getHeight().toFloat())
         if (fixX == 0f && fixY == 0f) return false
         pairMatrix.postTranslate(fixX, fixY)
         return true
@@ -420,14 +419,14 @@ internal class PagerLayoutManager(
                 applyPagePosition(primary, 0)
                 secondary.setVisibility(GLView.VISIBLE)
                 applyPagePosition(secondary, if (rtl) 3 else 4)
-                mGalleryView.bringComponentToFront(secondary)
+                galleryView.bringComponentToFront(secondary)
             }
             !pLoaded && sLoaded -> {
                 primary.setVisibility(GLView.VISIBLE)
                 applyPagePosition(primary, if (rtl) 4 else 3)
                 secondary.setVisibility(GLView.VISIBLE)
                 applyPagePosition(secondary, 0)
-                mGalleryView.bringComponentToFront(primary)
+                galleryView.bringComponentToFront(primary)
             }
             else -> {
                 primary.setVisibility(GLView.VISIBLE)
@@ -448,9 +447,9 @@ internal class PagerLayoutManager(
     }
 
     override fun onFill() {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         val adapter = adapter!!
-        val gallery = mGalleryView
+        val gallery = galleryView
         if (pendingPairRebind) {
             val size = adapter.size()
             val requested = if (size > 0) getRequestedIndex(size) else GalleryPageView.INVALID_INDEX
@@ -679,7 +678,7 @@ internal class PagerLayoutManager(
     override fun onUp() {
         if (current == null) return
         if (offset != 0) {
-            val width = mGalleryView.getWidth()
+            val width = galleryView.getWidth()
             val dx = when {
                 offset >= interval && leftPage() != null -> offset - width - interval
                 offset <= -interval && rightPage() != null -> offset + width + interval
@@ -711,11 +710,11 @@ internal class PagerLayoutManager(
                 val prevIndex = getPairStart(index - 1)
                 if (prevIndex >= 0) {
                     previous = obtainPage()
-                    mGalleryView.addComponent(previous!!)
+                    galleryView.addComponent(previous!!)
                     adapter!!.bind(previous!!, prevIndex)
                     if (getPairSize(prevIndex) > 1) {
                         previousSecondary = obtainPage()
-                        mGalleryView.addComponent(previousSecondary!!)
+                        galleryView.addComponent(previousSecondary!!)
                         adapter!!.bind(previousSecondary!!, prevIndex + 1)
                     }
                 }
@@ -729,7 +728,7 @@ internal class PagerLayoutManager(
             previous = null
             if (index > 0) {
                 previous = obtainPage()
-                mGalleryView.addComponent(previous!!)
+                galleryView.addComponent(previous!!)
                 adapter!!.bind(previous!!, index - 1)
             }
         }
@@ -755,11 +754,11 @@ internal class PagerLayoutManager(
             if (index + getPairSize(index) < size) {
                 val nextIndex = index + getPairSize(index)
                 next = obtainPage()
-                mGalleryView.addComponent(next!!)
+                galleryView.addComponent(next!!)
                 adapter.bind(next!!, nextIndex)
                 if (nextIndex + 1 < size && getPairSize(nextIndex) > 1) {
                     nextSecondary = obtainPage()
-                    mGalleryView.addComponent(nextSecondary!!)
+                    galleryView.addComponent(nextSecondary!!)
                     adapter.bind(nextSecondary!!, nextIndex + 1)
                 }
             }
@@ -772,7 +771,7 @@ internal class PagerLayoutManager(
             next = null
             if (index < size - 1) {
                 next = obtainPage()
-                mGalleryView.addComponent(next!!)
+                galleryView.addComponent(next!!)
                 adapter.bind(next!!, index + 1)
             }
         }
@@ -789,7 +788,7 @@ internal class PagerLayoutManager(
     private fun scrollBetweenPages(dx: Int): Int {
         val left = leftPage()
         val right = rightPage()
-        val width = mGalleryView.getWidth()
+        val width = galleryView.getWidth()
         val remain: Int
         if (dx < 0) {
             val limit = if (left == null) 0 else width + interval
@@ -821,7 +820,7 @@ internal class PagerLayoutManager(
         var canImageScroll = true
         var remainX = dx.toInt()
         var remainY = dy.toInt()
-        if (mGalleryView.isFirstScroll()) {
+        if (galleryView.isFirstScroll()) {
             canScrollBetweenPages = Math.abs(dx) > Math.abs(dy) * 1.5
         }
         while (remainX != 0 || remainY != 0) {
@@ -830,8 +829,8 @@ internal class PagerLayoutManager(
                     if (getMappedPairBounds(tempRectF)) {
                         pairMatrix.postTranslate((-remainX).toFloat(), (-remainY).toFloat())
                         getMappedPairBounds(tempRectF)
-                        val width = mGalleryView.getWidth()
-                        val height = mGalleryView.getHeight()
+                        val width = galleryView.getWidth()
+                        val height = galleryView.getHeight()
                         val fixX = DoublePageGeometry.correction(tempRectF.left, tempRectF.right, width.toFloat())
                         val fixY = DoublePageGeometry.correction(tempRectF.top, tempRectF.bottom, height.toFloat())
                         val overflowsX = tempRectF.width() > width
@@ -865,7 +864,7 @@ internal class PagerLayoutManager(
                 remainY = 0
             }
         }
-        if (needFill) mGalleryView.requestFill()
+        if (needFill) galleryView.requestFill()
     }
 
     override fun onScroll(dx: Float, dy: Float, totalX: Float, totalY: Float, x: Float, y: Float) {
@@ -876,8 +875,8 @@ internal class PagerLayoutManager(
         val current = current ?: return
         if (offset != 0) return
         if (doublePageMode) {
-            val width = mGalleryView.getWidth()
-            val height = mGalleryView.getHeight()
+            val width = galleryView.getWidth()
+            val height = galleryView.getHeight()
             if (!getMappedPairBounds(tempRectF) || !DoublePageGeometry.hasScrollableBounds(
                     tempRectF.left,
                     tempRectF.top,
@@ -950,19 +949,19 @@ internal class PagerLayoutManager(
         var invalidate = smoothScroller.calculate(time)
         invalidate = pageFling.calculate(time) or invalidate
         invalidate = smoothScaler.calculate(time) or invalidate
-        if (invalidate) mGalleryView.requestFill()
+        if (invalidate) galleryView.requestFill()
         return invalidate
     }
 
     override fun onDataChanged() {
-        AssertUtils.assertNotNull("The PagerLayoutManager is not attached", adapter)
+        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         cancelAllAnimations()
         removeProgress()
         removeErrorView()
         removeAllPages()
         detectedSpreads.clear()
         resetParameters()
-        mGalleryView.requestFill()
+        galleryView.requestFill()
     }
 
     override fun onPageLeft() {
@@ -1002,7 +1001,7 @@ internal class PagerLayoutManager(
     override fun getCurrentIndex(): Int = current?.getIndex() ?: GalleryPageView.INVALID_INDEX
 
     override fun setCurrentIndex(index: Int) {
-        val gallery = mGalleryView
+        val gallery = galleryView
         val size = adapter!!.size()
         if (size <= 0 || index < 0 || index >= size) return
         requestedIndex = index
@@ -1057,8 +1056,8 @@ internal class PagerLayoutManager(
             pairMatrix.getValues(matrixValues)
             val currentScale = matrixValues[Matrix.MSCALE_X]
             if (baseRectPrimary.isEmpty && baseRectSecondary.isEmpty) return
-            val width = mGalleryView.getWidth()
-            val height = mGalleryView.getHeight()
+            val width = galleryView.getWidth()
+            val height = galleryView.getHeight()
             tempRectF.set(baseRectPrimary)
             if (tempRectF.isEmpty) {
                 tempRectF.set(baseRectSecondary)
@@ -1123,15 +1122,15 @@ internal class PagerLayoutManager(
         private var lastX = 0
 
         init {
-            setInterpolator(SMOOTH_SCROLLER_INTERPOLATOR)
+            interpolator = SMOOTH_SCROLLER_INTERPOLATOR
         }
 
         fun startSmoothScroll(dx: Int, duration: Int) {
             this.dx = dx
             lastX = 0
-            setDuration(duration.toLong())
+            this.duration = duration.toLong()
             start()
-            mGalleryView.invalidate()
+            galleryView.invalidate()
         }
 
         override fun onCalculate(progress: Float) {
@@ -1143,7 +1142,7 @@ internal class PagerLayoutManager(
                 if (offsetX == oldOffsetX) {
                     break
                 } else {
-                    mGalleryView.requestFill()
+                    galleryView.requestFill()
                 }
             }
             lastX = x
@@ -1180,9 +1179,9 @@ internal class PagerLayoutManager(
                 dy = maxY
             }
             if (dx == 0 && dy == 0) return
-            setDuration(Math.max(durationX, durationY).toLong())
+            duration = Math.max(durationX, durationY).toLong()
             start()
-            mGalleryView.invalidate()
+            galleryView.invalidate()
         }
 
         override fun onCalculate(progress: Float) {
@@ -1211,7 +1210,7 @@ internal class PagerLayoutManager(
         private var target: GalleryPageView? = null
 
         init {
-            setInterpolator(AnimationUtils.FAST_SLOW_INTERPOLATOR)
+            interpolator = AnimationUtils.fastSlowInterpolator
         }
 
         fun startSmoothScaler(focusX: Float, focusY: Float, startScale: Float, endScale: Float, duration: Int, target: GalleryPageView?) {
@@ -1221,9 +1220,9 @@ internal class PagerLayoutManager(
             this.endScale = endScale
             lastScale = startScale
             this.target = target
-            setDuration(duration.toLong())
+            this.duration = duration.toLong()
             start()
-            mGalleryView.invalidate()
+            galleryView.invalidate()
         }
 
         override fun onCalculate(progress: Float) {

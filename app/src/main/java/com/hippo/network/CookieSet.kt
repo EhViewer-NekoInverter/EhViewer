@@ -19,7 +19,7 @@ import okhttp3.Cookie
 import okhttp3.HttpUrl
 
 internal class CookieSet {
-    private val map: MutableMap<Key, Cookie> = HashMap()
+    private val map = mutableMapOf<Key, Cookie>()
 
     /**
      * Adds a cookie to this `CookieSet`.
@@ -41,8 +41,7 @@ internal class CookieSet {
     operator fun get(url: HttpUrl, accepted: MutableList<Cookie>, expired: MutableList<Cookie>) {
         val now = System.currentTimeMillis()
         val iterator = map.entries.iterator()
-        while (iterator.hasNext()) {
-            val cookie = iterator.next().value
+        iterator.forEach { (_, cookie) ->
             if (cookie.expiresAt <= now) {
                 iterator.remove()
                 expired.add(cookie)
@@ -53,6 +52,7 @@ internal class CookieSet {
     }
 
     fun get(name: String, domain: String, path: String) = map[Key(name, domain, path)]
+
     internal data class Key(
         val name: String,
         val domain: String,

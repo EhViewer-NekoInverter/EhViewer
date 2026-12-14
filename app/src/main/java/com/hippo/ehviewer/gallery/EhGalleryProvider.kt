@@ -15,6 +15,8 @@
  */
 package com.hippo.ehviewer.gallery
 
+import com.hippo.ehviewer.GetText
+import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.obtainSpiderQueen
@@ -25,84 +27,77 @@ import com.hippo.unifile.UniFile
 import com.hippo.yorozuya.SimpleHandler
 import java.util.Locale
 
-class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
+class EhGalleryProvider(private val galleryInfo: GalleryInfo) :
     GalleryProvider2(),
     OnSpiderListener {
-    private lateinit var mSpiderQueen: SpiderQueen
+    private lateinit var spiderQueen: SpiderQueen
+
     override fun start() {
-        mSpiderQueen = obtainSpiderQueen(mGalleryInfo, SpiderQueen.MODE_READ)
-        mSpiderQueen.addOnSpiderListener(this)
+        spiderQueen = obtainSpiderQueen(galleryInfo, SpiderQueen.MODE_READ)
+        spiderQueen.addOnSpiderListener(this)
     }
 
     override fun stop() {
         super.stop()
-        mSpiderQueen.removeOnSpiderListener(this)
-        // Activity recreate may called, so wait 3000s
-        SimpleHandler.getInstance().postDelayed(ReleaseTask(mSpiderQueen), 3000)
+        spiderQueen.removeOnSpiderListener(this)
+        // Activity recreation may happen soon, so keep the shared queen briefly.
+        SimpleHandler.instance.postDelayed(ReleaseTask(spiderQueen), 3000)
     }
 
     override val startPage
-        get() = mSpiderQueen.startPage
+        get() = spiderQueen.startPage
 
-    override fun getImageFilename(index: Int): String = String.format(
+    override fun getImageFilename(index: Int): String = "%d-%s-%08d".format(
         Locale.US,
-        "%d-%s-%08d",
-        mGalleryInfo.gid,
-        mGalleryInfo.token,
+        galleryInfo.gid,
+        galleryInfo.token,
         index + 1,
     )
 
     override fun getImageFilenameWithExtension(index: Int): String {
-        val extension = mSpiderQueen.getExtension(index)
+        val extension = spiderQueen.getExtension(index)
         if (extension != null) {
-            return String.format(
+            return "%d-%s-%08d.%s".format(
                 Locale.US,
-                "%d-%s-%08d.%s",
-                mGalleryInfo.gid,
-                mGalleryInfo.token,
+                galleryInfo.gid,
+                galleryInfo.token,
                 index + 1,
                 extension,
             )
         }
-        return String.format(
-            Locale.US,
-            "%d-%s-%08d",
-            mGalleryInfo.gid,
-            mGalleryInfo.token,
-            index + 1,
-        )
+        return getImageFilename(index)
     }
 
-    override fun save(index: Int, file: UniFile): Boolean = mSpiderQueen.save(index, file)
+    override fun save(index: Int, file: UniFile): Boolean = spiderQueen.save(index, file)
 
-    override fun save(index: Int, dir: UniFile, filename: String): UniFile? = mSpiderQueen.save(index, dir, filename)
+    override fun save(index: Int, dir: UniFile, filename: String): UniFile? = spiderQueen.save(index, dir, filename)
 
-    override suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile? = mSpiderQueen.downloadOriginal(index, dir, filename)
+    override suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile? = spiderQueen.downloadOriginal(index, dir, filename)
 
     override fun putStartPage(page: Int) {
-        mSpiderQueen.putStartPage(page)
+        spiderQueen.putStartPage(page)
     }
 
     override val size: Int
-        get() = mSpiderQueen.size
+        get() = spiderQueen.size
 
     override fun onRequest(index: Int) {
         notifyPageWait(index)
-        mSpiderQueen.request(index)
+        spiderQueen.request(index)
     }
 
     override fun onForceRequest(index: Int) {
         notifyPageWait(index)
-        mSpiderQueen.forceRequest(index)
+        spiderQueen.forceRequest(index)
     }
 
-    override suspend fun awaitReady(): Boolean = mSpiderQueen.awaitReady()
+    override suspend fun awaitReady(): Boolean = spiderQueen.awaitReady()
 
     override val isReady: Boolean
-        get() = mSpiderQueen.isReady
+        get() = spiderQueen.isReady
 
     override fun onCancelRequest(index: Int) {
-        mSpiderQueen.cancelRequest(index)
+        spiderQueen.cancelRequest(index)
     }
 
     override fun onGetPages(pages: Int) {}
@@ -134,7 +129,8 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
 
     override fun onFinish(finished: Int, downloaded: Int, total: Int) {}
     override fun onGetImageSuccess(index: Int, image: Image?) {
-        notifyPageSucceed(index, image!!)
+        image?.let { notifyPageSucceed(index, it) }
+            ?: notifyPageFailed(index, GetText.getString(R.string.error_decoding_failed))
     }
 
     override fun onGetImageFailure(index: Int, error: String?) {
@@ -142,13 +138,13 @@ class EhGalleryProvider(private val mGalleryInfo: GalleryInfo) :
     }
 
     override fun preloadPages(pages: List<Int>, pair: Pair<Int, Int>) {
-        mSpiderQueen.preloadPages(pages, pair)
+        spiderQueen.preloadPages(pages, pair)
     }
 
-    private class ReleaseTask(private var mSpiderQueen: SpiderQueen?) : Runnable {
+    private class ReleaseTask(private var spiderQueen: SpiderQueen?) : Runnable {
         override fun run() {
-            mSpiderQueen?.let { releaseSpiderQueen(it, SpiderQueen.MODE_READ) }
-            mSpiderQueen = null
+            spiderQueen?.let { releaseSpiderQueen(it, SpiderQueen.MODE_READ) }
+            spiderQueen = null
         }
     }
 }

@@ -20,12 +20,9 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
 object JsoupUtils {
-    @JvmStatic
     fun getElementByClass(doc: Document, className: String): Element? = doc.getElementsByClass(className).firstOrNull()
 
-    @JvmStatic
     fun getElementByClass(element: Element, className: String): Element? = element.getElementsByClass(className).firstOrNull()
 
-    @JvmStatic
     fun getElementByTag(element: Element, tagName: String): Element? = element.getElementsByTag(tagName).firstOrNull()
 }

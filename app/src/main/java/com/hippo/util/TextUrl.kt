@@ -19,21 +19,19 @@ package com.hippo.util
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.URLSpan
-import java.util.regex.Pattern
 
 object TextUrl {
-    private val urlPattern = Pattern.compile("(http|https)://[a-z0-9A-Z%-]+(\\.[a-z0-9A-Z%-]+)+(:\\d{1,5})?(/[a-zA-Z0-9-_~:#@!&',;=%/*.?+$\\[\\]()]+)?/?")
+    private val urlPattern =
+        Regex("""(http|https)://[a-z0-9A-Z%-]+(\.[a-z0-9A-Z%-]+)+(:\d{1,5})?(/[a-zA-Z0-9-_~:#@!&',;=%/*.?+$\[\]()]+)?/?""")
 
-    @JvmStatic
     fun handleTextUrl(content: CharSequence): CharSequence {
-        val matcher = urlPattern.matcher(content)
         var spannable: Spannable? = null
-        while (matcher.find()) {
+        for (match in urlPattern.findAll(content)) {
             val text = spannable ?: (content as? Spannable ?: SpannableString(content)).also { spannable = it }
-            val start = matcher.start()
-            val end = matcher.end()
+            val start = match.range.first
+            val end = match.range.last + 1
             if (text.getSpans(start, end, URLSpan::class.java).isNotEmpty()) continue
-            text.setSpan(URLSpan(matcher.group(0)), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(URLSpan(match.value), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return spannable ?: content
     }

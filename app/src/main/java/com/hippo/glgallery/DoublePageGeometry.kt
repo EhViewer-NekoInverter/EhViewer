@@ -24,7 +24,6 @@ internal object DoublePageGeometry {
     private const val SCALE_MIN = 0.1f
     private const val SCALE_MAX = 10.0f
 
-    @JvmStatic
     fun layout(
         out: FloatArray,
         viewportWidth: Int,
@@ -98,7 +97,6 @@ internal object DoublePageGeometry {
         return if (end) viewport - content else 0f
     }
 
-    @JvmStatic
     fun correction(start: Float, end: Float, viewport: Float): Float {
         val size = end - start
         if (size <= viewport) return (viewport - size) / 2 - start
@@ -107,7 +105,6 @@ internal object DoublePageGeometry {
         return 0f
     }
 
-    @JvmStatic
     fun hasScrollableBounds(
         left: Float,
         top: Float,

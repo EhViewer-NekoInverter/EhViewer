@@ -27,9 +27,10 @@ import com.hippo.ehviewer.download.DownloadService
 class ShortcutsActivity : AppCompatActivity() {
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val action: String? = intent?.action
-        if (action != null && (action == DownloadService.ACTION_START_ALL || action == DownloadService.ACTION_STOP_ALL)) {
-            ContextCompat.startForegroundService(
+        when (val action = intent.action) {
+            DownloadService.ACTION_START_ALL,
+            DownloadService.ACTION_STOP_ALL,
+            -> ContextCompat.startForegroundService(
                 this,
                 Intent(this, DownloadService::class.java).setAction(action),
             )

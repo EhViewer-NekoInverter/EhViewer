@@ -35,8 +35,8 @@ class SeekBarPanel @JvmOverloads constructor(
     attrs,
     defStyle,
 ) {
-    private val mLocation = IntArray(2)
-    private var mSeekBar: SeekBar? = null
+    private val location = IntArray(2)
+    private var seekBar: SeekBar? = null
 
     init {
         val initialLeft = paddingLeft
@@ -57,19 +57,19 @@ class SeekBarPanel @JvmOverloads constructor(
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        mSeekBar = ViewUtils.`$$`(this, R.id.seek_bar) as SeekBar
+        seekBar = ViewUtils.requireViewById(this, R.id.seek_bar) as SeekBar
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (mSeekBar == null) {
+        if (seekBar == null) {
             return super.onTouchEvent(event)
         } else {
-            ViewUtils.getLocationInAncestor(mSeekBar!!, mLocation, this)
-            val offsetX = -mLocation[0].toFloat()
-            val offsetY = -mLocation[1].toFloat()
+            ViewUtils.locationInAncestor(seekBar!!, location, this)
+            val offsetX = -location[0].toFloat()
+            val offsetY = -location[1].toFloat()
             event.offsetLocation(offsetX, offsetY)
-            mSeekBar!!.onTouchEvent(event)
+            seekBar!!.onTouchEvent(event)
             event.offsetLocation(-offsetX, -offsetY)
             return true
         }

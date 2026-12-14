@@ -18,43 +18,45 @@ package com.hippo.ehviewer.client.data
 import com.hippo.ehviewer.client.getLargePreviewKey
 import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.widget.LoadImageView
-import com.hippo.yorozuya.collect.IntList
 
-class LargePreviewSet(
-    private val mPositionList: IntList = IntList(),
-    private val mImageUrlList: ArrayList<String> = arrayListOf(),
-    private val mPageUrlList: ArrayList<String> = arrayListOf(),
-    private val mSha1List: ArrayList<String> = arrayListOf(),
-) : PreviewSet() {
+class LargePreviewSet : PreviewSet() {
+    private val items = mutableListOf<PreviewItem>()
+
     fun addItem(index: Int, imageUrl: String, pageUrl: String, sha1: String) {
-        mPositionList.add(index)
-        mImageUrlList.add(imageUrl)
-        mPageUrlList.add(pageUrl)
-        mSha1List.add(sha1)
+        items.add(PreviewItem(index, imageUrl, pageUrl, sha1))
     }
 
-    override fun size(): Int = mImageUrlList.size
+    override val size: Int
+        get() = items.size
 
-    override fun getPosition(index: Int): Int = mPositionList[index]
+    override fun positionAt(index: Int): Int = items[index].position
 
-    override fun getPageUrlAt(index: Int): String = mPageUrlList[index]
+    override fun pageUrlAt(index: Int): String = items[index].pageUrl
 
-    override fun getSha1At(index: Int): String = mSha1List[index]
+    override fun sha1At(index: Int): String = items[index].sha1
 
-    override fun getGalleryPreview(gid: Long, index: Int): GalleryPreview {
-        val galleryPreview = GalleryPreview()
-        galleryPreview.position = mPositionList[index]
-        galleryPreview.imageKey = getLargePreviewKey(gid, galleryPreview.position)
-        galleryPreview.imageUrl = mImageUrlList[index]
-        galleryPreview.pageUrl = mPageUrlList[index]
-        return galleryPreview
+    override fun galleryPreview(gid: Long, index: Int): GalleryPreview = items[index].let {
+        GalleryPreview(
+            imageKey = getLargePreviewKey(gid, it.position),
+            imageUrl = it.imageUrl,
+            pageUrl = it.pageUrl,
+            position = it.position,
+        )
     }
 
     override fun load(view: LoadImageView, gid: Long, index: Int) {
+        val item = items[index]
         view.resetClip()
         view.load(
-            getLargePreviewKey(gid, mPositionList[index]),
-            mImageUrlList[index].thumbUrl,
+            getLargePreviewKey(gid, item.position),
+            item.imageUrl.thumbUrl,
         )
     }
+
+    private data class PreviewItem(
+        val position: Int,
+        val imageUrl: String,
+        val pageUrl: String,
+        val sha1: String,
+    )
 }

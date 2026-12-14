@@ -23,30 +23,28 @@ import kotlin.math.max
 
 open class GLLinearLayout : GLView() {
     private val tempList = ArrayList<GLView>()
-    private var interval = 0
-    private var orientation = VERTICAL
-
-    open fun setInterval(interval: Int) {
-        if (this.interval != interval) {
-            this.interval = interval
-            requestLayout()
+    open var interval = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
         }
-    }
-
-    open fun setOrientation(@OrientationMode orientation: Int) {
-        if (this.orientation != orientation) {
-            this.orientation = orientation
-            requestLayout()
+    open var orientation = VERTICAL
+        set(@OrientationMode value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
         }
-    }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val layoutWidthSpec = MeasureSpec.makeMeasureSpec(
-            MeasureSpec.getSize(widthSpec) - mPaddings.left - mPaddings.right,
+            MeasureSpec.getSize(widthSpec) - paddingsRect.left - paddingsRect.right,
             MeasureSpec.getMode(widthSpec),
         )
         val layoutHeightSpec = MeasureSpec.makeMeasureSpec(
-            MeasureSpec.getSize(heightSpec) - mPaddings.top - mPaddings.bottom,
+            MeasureSpec.getSize(heightSpec) - paddingsRect.top - paddingsRect.bottom,
             MeasureSpec.getMode(heightSpec),
         )
 
@@ -161,7 +159,6 @@ open class GLLinearLayout : GLView() {
     annotation class OrientationMode
 
     open class LayoutParams : GravityLayoutParams {
-        @JvmField
         var weight = 0f
 
         constructor(source: GLView.LayoutParams) : super(source) {

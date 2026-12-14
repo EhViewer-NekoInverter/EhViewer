@@ -35,10 +35,8 @@ object DoublePageMode {
     const val ALWAYS = 1
     const val LANDSCAPE = 2
 
-    @JvmStatic
     fun sanitize(mode: Int): Int = if (mode in NEVER..LANDSCAPE) mode else NEVER
 
-    @JvmStatic
     fun isEnabled(mode: Int, orientation: Int): Boolean = mode == ALWAYS || (mode == LANDSCAPE && orientation == Configuration.ORIENTATION_LANDSCAPE)
 }
 
@@ -303,7 +301,6 @@ object Settings {
         sSettingsPre.edit { putBoolean(key, value) }
     }
 
-    @JvmStatic
     fun getInt(key: String, defValue: Int): Int = try {
         sSettingsPre.getInt(key, defValue)
     } catch (e: ClassCastException) {
@@ -311,7 +308,6 @@ object Settings {
         defValue
     }
 
-    @JvmStatic
     fun putInt(key: String, value: Int) {
         sSettingsPre.edit { putInt(key, value) }
     }
@@ -354,7 +350,7 @@ object Settings {
     }
 
     private fun getIntFromStr(key: String, defValue: Int): Int = try {
-        NumberUtils.parseIntSafely(
+        NumberUtils.parseIntOr(
             sSettingsPre.getString(key, defValue.toString()),
             defValue,
         )
@@ -374,8 +370,9 @@ object Settings {
 
     val locale: Locale
         get() {
-            return if (appLanguage != null && appLanguage != "system") {
-                Locale.forLanguageTag(appLanguage!!)
+            val language = appLanguage
+            return if (language != null && language != "system") {
+                Locale.forLanguageTag(language)
             } else {
                 Locale.getDefault()
             }
@@ -589,7 +586,7 @@ object Settings {
             builder.encodedQuery(getString(KEY_DOWNLOAD_SAVE_QUERY, null))
             builder.encodedFragment(getString(KEY_DOWNLOAD_SAVE_FRAGMENT, null))
             dir = UniFile.fromUri(application, builder.build())
-            return dir ?: UniFile.fromFile(AppConfig.getDefaultDownloadDir())
+            return dir ?: AppConfig.defaultDownloadDir?.let(UniFile::fromFile)
         }
     fun putDownloadLocation(location: UniFile) {
         val uri = location.uri
@@ -669,8 +666,8 @@ object Settings {
         putInt(KEY_PROXY_PORT, value)
     }
 
-    val userAgent: String?
-        get() = getString(KEY_USER_AGENT, CHROME_USER_AGENT)
+    val userAgent: String
+        get() = getString(KEY_USER_AGENT, CHROME_USER_AGENT) ?: CHROME_USER_AGENT
     fun putUserAgent(value: String?) {
         putString(KEY_USER_AGENT, value)
     }
@@ -683,16 +680,16 @@ object Settings {
 
     var favCat: Array<String>
         get() = arrayOf(
-            sSettingsPre.getString(KEY_FAV_CAT_0, DEFAULT_FAV_CAT_0)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_1, DEFAULT_FAV_CAT_1)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_2, DEFAULT_FAV_CAT_2)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_3, DEFAULT_FAV_CAT_3)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_4, DEFAULT_FAV_CAT_4)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_5, DEFAULT_FAV_CAT_5)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_6, DEFAULT_FAV_CAT_6)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_7, DEFAULT_FAV_CAT_7)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_8, DEFAULT_FAV_CAT_8)!!,
-            sSettingsPre.getString(KEY_FAV_CAT_9, DEFAULT_FAV_CAT_9)!!,
+            sSettingsPre.getString(KEY_FAV_CAT_0, DEFAULT_FAV_CAT_0) ?: DEFAULT_FAV_CAT_0,
+            sSettingsPre.getString(KEY_FAV_CAT_1, DEFAULT_FAV_CAT_1) ?: DEFAULT_FAV_CAT_1,
+            sSettingsPre.getString(KEY_FAV_CAT_2, DEFAULT_FAV_CAT_2) ?: DEFAULT_FAV_CAT_2,
+            sSettingsPre.getString(KEY_FAV_CAT_3, DEFAULT_FAV_CAT_3) ?: DEFAULT_FAV_CAT_3,
+            sSettingsPre.getString(KEY_FAV_CAT_4, DEFAULT_FAV_CAT_4) ?: DEFAULT_FAV_CAT_4,
+            sSettingsPre.getString(KEY_FAV_CAT_5, DEFAULT_FAV_CAT_5) ?: DEFAULT_FAV_CAT_5,
+            sSettingsPre.getString(KEY_FAV_CAT_6, DEFAULT_FAV_CAT_6) ?: DEFAULT_FAV_CAT_6,
+            sSettingsPre.getString(KEY_FAV_CAT_7, DEFAULT_FAV_CAT_7) ?: DEFAULT_FAV_CAT_7,
+            sSettingsPre.getString(KEY_FAV_CAT_8, DEFAULT_FAV_CAT_8) ?: DEFAULT_FAV_CAT_8,
+            sSettingsPre.getString(KEY_FAV_CAT_9, DEFAULT_FAV_CAT_9) ?: DEFAULT_FAV_CAT_9,
         )
         set(value) {
             check(value.size == 10)

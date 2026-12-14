@@ -33,79 +33,79 @@ import kotlin.math.roundToInt
  * @param context used to get the configuration for the drawable from
  */
 class AddDeleteDrawable(context: Context, color: Int) : Drawable() {
-    private val mPaint = Paint()
-    private val mPath = Path()
-    private val mSize: Int
-    private var mProgress = 0f
-    private var mAutoUpdateMirror = false
-    private var mVerticalMirror = false
+    private val paint = Paint()
+    private val path = Path()
+    private val size: Int
+    private var progressValue = 0f
+    private var autoUpdateMirror = false
+    private var verticalMirror = false
 
     init {
         val resources = context.resources
-        mSize = resources.getDimensionPixelSize(R.dimen.add_size)
+        size = resources.getDimensionPixelSize(R.dimen.add_size)
         val barThickness = resources.getDimension(R.dimen.add_thickness).roundToInt().toFloat()
-        mPaint.setColor(color)
-        mPaint.style = Paint.Style.STROKE
-        mPaint.strokeJoin = Paint.Join.MITER
-        mPaint.strokeCap = Paint.Cap.BUTT
-        mPaint.strokeWidth = barThickness
-        val halfSize = (mSize / 2).toFloat()
-        mPath.moveTo(0f, -halfSize)
-        mPath.lineTo(0f, halfSize)
-        mPath.moveTo(-halfSize, 0f)
-        mPath.lineTo(halfSize, 0f)
+        paint.color = color
+        paint.style = Paint.Style.STROKE
+        paint.strokeJoin = Paint.Join.MITER
+        paint.strokeCap = Paint.Cap.BUTT
+        paint.strokeWidth = barThickness
+        val halfSize = (size / 2).toFloat()
+        path.moveTo(0f, -halfSize)
+        path.lineTo(0f, halfSize)
+        path.moveTo(-halfSize, 0f)
+        path.lineTo(halfSize, 0f)
     }
 
     override fun draw(canvas: Canvas) {
         val bounds = getBounds()
-        val canvasRotate: Float = if (mVerticalMirror) {
-            MathUtils.lerp(270f, 135f, mProgress)
+        val canvasRotate: Float = if (verticalMirror) {
+            MathUtils.lerp(270f, 135f, progressValue)
         } else {
-            MathUtils.lerp(0f, 135f, mProgress)
+            MathUtils.lerp(0f, 135f, progressValue)
         }
         canvas.withTranslation(bounds.centerX().toFloat(), bounds.centerY().toFloat()) {
             rotate(canvasRotate)
-            drawPath(mPath, mPaint)
+            drawPath(path, paint)
         }
     }
 
     fun setColor(color: Int) {
-        mPaint.setColor(color)
+        paint.color = color
         invalidateSelf()
     }
 
     override fun setAlpha(alpha: Int) {
-        mPaint.setAlpha(alpha)
+        paint.alpha = alpha
     }
 
     override fun setColorFilter(cf: ColorFilter?) {
-        mPaint.setColorFilter(cf)
+        paint.colorFilter = cf
     }
 
-    override fun getIntrinsicHeight(): Int = mSize * 6 / 5
+    override fun getIntrinsicHeight(): Int = size * 6 / 5
 
-    override fun getIntrinsicWidth(): Int = mSize * 6 / 5
+    override fun getIntrinsicWidth(): Int = size * 6 / 5
 
     /**
      * If set, canvas is flipped when progress reached to end and going back to start.
      */
     private fun setVerticalMirror(verticalMirror: Boolean) {
-        mVerticalMirror = verticalMirror
+        this.verticalMirror = verticalMirror
     }
 
     @get:Keep
     @set:Keep
     var progress: Float
-        get() = mProgress
+        get() = progressValue
         set(progress) {
-            if (mAutoUpdateMirror) {
+            if (autoUpdateMirror) {
                 if (progress == 1f) {
                     setVerticalMirror(true)
                 } else if (progress == 0f) {
                     setVerticalMirror(false)
                 }
             }
-            mProgress = progress
+            progressValue = progress
             invalidateSelf()
         }
 
@@ -118,15 +118,16 @@ class AddDeleteDrawable(context: Context, color: Int) : Drawable() {
     }
 
     private fun setShape(delete: Boolean, duration: Long) {
-        if (!(!delete && mProgress == 0f || delete && mProgress == 1f)) {
+        if (!(!delete && progressValue == 0f || delete && progressValue == 1f)) {
             val endProgress = if (delete) 1f else 0f
             if (duration <= 0) {
                 progress = endProgress
             } else {
-                val oa = ObjectAnimator.ofFloat(this, "progress", endProgress)
-                oa.setDuration(duration)
-                oa.setAutoCancel(true)
-                oa.start()
+                ObjectAnimator.ofFloat(this, "progress", endProgress).apply {
+                    this.duration = duration
+                    setAutoCancel(true)
+                    start()
+                }
             }
         }
     }

@@ -25,7 +25,7 @@ import androidx.room.Query
 @Dao
 interface BookmarksDao : BasicDao<BookmarkInfo> {
     @Insert
-    override fun insert(t: BookmarkInfo): Long
+    override fun insert(entity: BookmarkInfo): Long
 
     @Delete
     fun delete(bookmark: BookmarkInfo)

@@ -17,15 +17,14 @@
 package com.hippo.yorozuya
 
 open class Pool<T>(private val maxSize: Int) {
-    private val items: ArrayList<T>
+    private val items = ArrayList<T>(maxSize)
 
     init {
         check(maxSize > 0) { "Pool size must > 0, it is $maxSize" }
-        items = ArrayList(maxSize)
     }
 
-    open fun push(item: T?) {
-        if (item != null && items.size < maxSize) items.add(item)
+    open fun push(item: T) {
+        if (items.size < maxSize) items.add(item)
     }
 
     open fun pop(): T? = if (items.isEmpty()) null else items.removeAt(items.lastIndex)
@@ -33,7 +32,7 @@ open class Pool<T>(private val maxSize: Int) {
 
 open class ConcurrentPool<T>(size: Int) : Pool<T>(size) {
     @Synchronized
-    override fun push(item: T?) {
+    override fun push(item: T) {
         super.push(item)
     }
 

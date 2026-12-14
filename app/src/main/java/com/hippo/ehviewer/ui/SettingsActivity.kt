@@ -45,9 +45,10 @@ class SettingsActivity : EhActivity() {
     }
 
     fun showTip(message: CharSequence?, length: Int) {
+        if (message == null) return
         Snackbar.make(
             findViewById(R.id.snackbar),
-            message!!,
+            message,
             if (length == BaseScene.LENGTH_LONG) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT,
         ).show()
     }
