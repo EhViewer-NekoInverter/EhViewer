@@ -29,7 +29,7 @@ import com.hippo.ehviewer.R
 class IndicatingListView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0,
+    defStyleAttr: Int = android.R.attr.listViewStyle,
 ) : ListView(context, attrs, defStyleAttr) {
     private val paint = Paint()
     private val temp = Rect()
