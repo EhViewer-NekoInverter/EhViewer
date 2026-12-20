@@ -51,7 +51,7 @@ open class CheckTextView @JvmOverloads constructor(
                 foregroundGravity,
             )
             getDrawable(R.styleable.CheckTextView_android_foreground)?.let {
-                foreground = it
+                setForeground(it)
             }
             foregroundInPadding = getBoolean(
                 R.styleable.CheckTextView_foregroundInsidePadding,
