@@ -15,9 +15,6 @@
  */
 package com.hippo.ehviewer.ui.scene
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorManager
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -29,32 +26,25 @@ import com.hippo.ehviewer.Settings
 import com.hippo.widget.lockpattern.LockPatternUtils
 import com.hippo.widget.lockpattern.LockPatternView
 import com.hippo.widget.lockpattern.LockPatternView.OnPatternListener
-import com.hippo.yorozuya.ViewUtils
 import java.util.concurrent.Executors
 
 class SecurityScene :
     SolidScene(),
     OnPatternListener {
-    private var mPatternView: LockPatternView? = null
-    private var mSensorManager: SensorManager? = null
-    private var mAccelerometer: Sensor? = null
-    private var promptInfo: BiometricPrompt.PromptInfo? = null
-    private var biometricPrompt: BiometricPrompt? = null
+    private var patternView: LockPatternView? = null
+    private lateinit var promptInfo: BiometricPrompt.PromptInfo
+    private lateinit var biometricPrompt: BiometricPrompt
     private var canAuthenticate = false
-    private var mRetryTimes = 0
+    private var retryTimes = 0
 
     override fun needShowLeftDrawer(): Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val context = requireContext()
-        mSensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        mAccelerometer = mSensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-
-        mRetryTimes = savedInstanceState?.getInt(KEY_RETRY_TIMES) ?: MAX_RETRY_TIMES
+        retryTimes = savedInstanceState?.getInt(KEY_RETRY_TIMES) ?: MAX_RETRY_TIMES
 
         canAuthenticate = Settings.enableFingerprint &&
-            BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+            BiometricManager.from(requireContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
         biometricPrompt = BiometricPrompt(
             this,
             Executors.newSingleThreadExecutor(),
@@ -72,12 +62,6 @@ class SecurityScene :
             .build()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        mSensorManager = null
-        mAccelerometer = null
-    }
-
     override fun onResume() {
         super.onResume()
         if (canAuthenticate) {
@@ -86,27 +70,28 @@ class SecurityScene :
     }
 
     private fun startBiometricPrompt() {
-        biometricPrompt!!.authenticate(promptInfo!!)
+        biometricPrompt.authenticate(promptInfo)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(KEY_RETRY_TIMES, mRetryTimes)
+        outState.putInt(KEY_RETRY_TIMES, retryTimes)
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val view = inflater.inflate(R.layout.scene_security, container, false)
         if (canAuthenticate) {
             view.setOnClickListener { startBiometricPrompt() }
         }
-        mPatternView = ViewUtils.requireViewById(view, R.id.pattern_view) as LockPatternView
-        mPatternView!!.setOnPatternListener(this)
+        patternView = view.findViewById<LockPatternView>(R.id.pattern_view).apply {
+            setOnPatternListener(this@SecurityScene)
+        }
         return view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        mPatternView = null
+        patternView = null
     }
 
     override fun onPatternStart() {}
@@ -114,19 +99,15 @@ class SecurityScene :
     override fun onPatternCellAdded(pattern: List<LockPatternView.Cell>) {}
 
     override fun onPatternDetected(pattern: List<LockPatternView.Cell>) {
-        val activity = mainActivity
-        if (null == activity || null == mPatternView) {
-            return
-        }
-        val enteredPatter = LockPatternUtils.patternToString(pattern)
-        val targetPatter = Settings.security
-        if (enteredPatter == targetPatter) {
+        mainActivity ?: return
+        val view = patternView ?: return
+        if (LockPatternUtils.patternToString(pattern) == Settings.security) {
             startSceneForCheckStep(CHECK_STEP_SECURITY, arguments)
             finish()
         } else {
-            mPatternView!!.setDisplayMode(LockPatternView.DisplayMode.Wrong)
-            mRetryTimes--
-            if (mRetryTimes <= 0) {
+            view.setDisplayMode(LockPatternView.DisplayMode.Wrong)
+            retryTimes--
+            if (retryTimes <= 0) {
                 finish()
             }
         }

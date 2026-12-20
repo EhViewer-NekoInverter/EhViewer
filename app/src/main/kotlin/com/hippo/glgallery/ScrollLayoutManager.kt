@@ -25,6 +25,9 @@ import com.hippo.glview.widget.GLTextureView
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.MathUtils
 import java.util.LinkedList
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sign
 
 internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, private var interval: Int) :
     GalleryView.LayoutManager(galleryView) {
@@ -147,7 +150,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             (bounds.bottom > 0 && bounds.bottom <= height) || (bounds.top < 0 && bounds.bottom > height)
     }
 
-    private fun getReservation(): Float = Math.max(RESERVATION, ((1 + 2 * RESERVATION) * scale - 1) / 2)
+    private fun getReservation(): Float = max(RESERVATION, ((1 + 2 * RESERVATION) * scale - 1) / 2)
 
     private fun fillPages(initialIndex: Int, initialOffset: Int) {
         var startIndex = initialIndex
@@ -266,7 +269,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 page = getOrCreate(pageIndex)
                 pages.addFirst(page)
                 page.measure(widthSpec, heightSpec)
-                val offset = Math.min(height - pagesBottom, page.getMeasuredHeight())
+                val offset = min(height - pagesBottom, page.getMeasuredHeight())
                 for (p in pages) p.offsetTopAndBottom(offset)
                 val bottom = pagesTop - interval + offset
                 page.layout(offsetX, bottom - page.getMeasuredHeight(), offsetX + pageWidth, bottom)
@@ -416,7 +419,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 val bottom = bottomStateBottom
                 val hasNext = bottomStateHasNext
                 var limit = if (hasNext) (height * (1 + reservation)).toInt() - interval else height
-                limit = Math.min(bottom, limit)
+                limit = min(bottom, limit)
                 if (bottom - remainY >= limit) {
                     offsetY -= remainY
                     remainY = 0
@@ -534,10 +537,10 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                         Log.e(TAG, "Can't find previous page when paging left and offsetY == 0")
                         offsetY += height / 2
                     } else {
-                        offsetY += Math.min(maxOffset, -previous.bounds().top)
+                        offsetY += min(maxOffset, -previous.bounds().top)
                     }
                 } else {
-                    offsetY += Math.min(maxOffset, -top)
+                    offsetY += min(maxOffset, -top)
                 }
             }
             galleryView.requestFill()
@@ -571,10 +574,10 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                         Log.e(TAG, "Can't find previous page when paging left and offsetY == 0")
                         offsetY -= height / 2
                     } else {
-                        offsetY -= Math.min(maxOffset, next.bounds().bottom - height)
+                        offsetY -= min(maxOffset, next.bounds().bottom - height)
                     }
                 } else {
-                    offsetY -= Math.min(maxOffset, bottom - height)
+                    offsetY -= min(maxOffset, bottom - height)
                 }
             }
             galleryView.requestFill()
@@ -634,8 +637,8 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         private var lastY = 0
 
         fun startFling(velocityX: Int, minX: Int, maxX: Int, velocityY: Int, minY: Int, maxY: Int) {
-            dx = (getSplineFlingDistance(velocityX) * Math.signum(velocityX.toFloat())).toInt()
-            dy = (getSplineFlingDistance(velocityY) * Math.signum(velocityY.toFloat())).toInt()
+            dx = (getSplineFlingDistance(velocityX) * sign(velocityX.toFloat())).toInt()
+            dy = (getSplineFlingDistance(velocityY) * sign(velocityY.toFloat())).toInt()
             lastX = 0
             lastY = 0
             var durationX = getSplineFlingDuration(velocityX)
@@ -657,7 +660,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 dy = maxY
             }
             if (dx == 0 && dy == 0) return
-            duration = Math.max(durationX, durationY).toLong()
+            duration = max(durationX, durationY).toLong()
             start()
             galleryView.invalidate()
         }

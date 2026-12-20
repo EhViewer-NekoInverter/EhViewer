@@ -26,6 +26,7 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.view.isVisible
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhCookieStore
@@ -46,8 +47,7 @@ class MyTagsFragment : BaseFragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.activity_webview, container, false)
-        webView = view.findViewById(R.id.webview)
-        webView!!.run {
+        webView = view.findViewById<WebView>(R.id.webview).apply {
             setBackgroundColor(requireActivity().theme.resolveColor(android.R.attr.colorBackground))
             setDefaultSettings()
             webViewClient = MyTagsWebViewClient()
@@ -59,8 +59,8 @@ class MyTagsFragment : BaseFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        progress!!.visibility = View.VISIBLE
-        webView!!.loadUrl(url)
+        progress?.isVisible = true
+        webView?.loadUrl(url)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,20 +78,19 @@ class MyTagsFragment : BaseFragment() {
         }
     }
 
-    override fun getFragmentTitle(): Int = R.string.my_tags
+    override val fragmentTitle: Int
+        get() = R.string.my_tags
 
     private inner class MyTagsWebViewClient : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            // Never load other urls
-            return !request.url.toString().startsWith(this@MyTagsFragment.url)
-        }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = // Never load other urls
+            !request.url.toString().startsWith(this@MyTagsFragment.url)
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            progress!!.visibility = View.VISIBLE
+            progress?.isVisible = true
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            progress!!.visibility = View.GONE
+            progress?.isVisible = false
         }
     }
 }

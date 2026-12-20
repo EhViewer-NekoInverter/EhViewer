@@ -36,7 +36,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import rikka.core.res.resolveColor
 
 class WebViewSignInScene : SolidScene() {
-    private var mWebView: WebView? = null
+    private var webView: WebView? = null
 
     override fun needShowLeftDrawer(): Boolean = false
 
@@ -57,32 +57,22 @@ class WebViewSignInScene : SolidScene() {
             webViewClient = LoginWebViewClient()
             webChromeClient = DialogWebChromeClient(context)
             loadUrl(EhUrl.URL_SIGN_IN)
-            mWebView = this
+            webView = this
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        mWebView?.destroy()
-        mWebView = null
+        webView?.destroy()
+        webView = null
     }
 
     private inner class LoginWebViewClient : WebViewClient() {
-        fun parseCookies(url: HttpUrl?, cookieStrings: String?): List<Cookie> {
-            if (cookieStrings == null) {
-                return emptyList()
-            }
-            var cookies: MutableList<Cookie>? = null
-            val pieces =
-                cookieStrings.split(";".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-            for (piece in pieces) {
-                val cookie = Cookie.parse(url!!, piece) ?: continue
-                if (cookies == null) {
-                    cookies = ArrayList()
-                }
-                cookies.add(cookie)
-            }
-            return cookies ?: emptyList()
+        private fun parseCookies(url: HttpUrl, cookieStrings: String?): List<Cookie> {
+            cookieStrings ?: return emptyList()
+            return cookieStrings.split(';')
+                .filter { it.isNotEmpty() }
+                .mapNotNull { Cookie.parse(url, it) }
         }
 
         private suspend fun addCookie(domain: String, cookie: Cookie) {
@@ -101,16 +91,9 @@ class WebViewSignInScene : SolidScene() {
             val httpUrl = url.toHttpUrlOrNull() ?: return
             val cookieString = CookieManager.getInstance().getCookie(EhUrl.HOST_E)
             val cookies = parseCookies(httpUrl, cookieString)
-            var getId = false
-            var getHash = false
-            for (cookie in cookies) {
-                if (EhCookieStore.KEY_IPB_MEMBER_ID == cookie.name) {
-                    getId = true
-                } else if (EhCookieStore.KEY_IPB_PASS_HASH == cookie.name) {
-                    getHash = true
-                }
-            }
-            if (getId && getHash) {
+            val hasId = cookies.any { it.name == EhCookieStore.KEY_IPB_MEMBER_ID }
+            val hasHash = cookies.any { it.name == EhCookieStore.KEY_IPB_PASS_HASH }
+            if (hasId && hasHash) {
                 viewLifecycleOwner.lifecycleScope.launchIO {
                     EhUtils.signOut()
                     cookies.forEach {

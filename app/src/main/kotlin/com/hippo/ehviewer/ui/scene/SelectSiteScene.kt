@@ -24,14 +24,8 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUrl
-import com.hippo.yorozuya.ViewUtils
 
-class SelectSiteScene :
-    SolidScene(),
-    View.OnClickListener {
-    private var mButtonGroup: MaterialButtonToggleGroup? = null
-    private var mOk: View? = null
-
+class SelectSiteScene : SolidScene() {
     override fun needShowLeftDrawer(): Boolean = false
 
     override fun onCreateView(
@@ -40,26 +34,15 @@ class SelectSiteScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_select_site, container, false)
-        mButtonGroup = ViewUtils.requireViewById(view, R.id.button_group) as MaterialButtonToggleGroup
-        (ViewUtils.requireViewById(view, R.id.site_ex) as MaterialButton).isChecked = true
-        mOk = ViewUtils.requireViewById(view, R.id.ok)
-        mOk!!.setOnClickListener(this)
-        return view
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        mButtonGroup = null
-        mOk = null
-    }
-
-    override fun onClick(v: View) {
-        val id = mButtonGroup?.checkedButtonId ?: return
-        if (v == mOk) {
+        val buttonGroup = view.findViewById<MaterialButtonToggleGroup>(R.id.button_group)
+        view.findViewById<MaterialButton>(R.id.site_ex).isChecked = true
+        view.findViewById<View>(R.id.ok).setOnClickListener {
+            val id = buttonGroup.checkedButtonId
             Settings.putSelectSite(false)
             Settings.putGallerySite(if (id == R.id.site_ex) EhUrl.SITE_EX else EhUrl.SITE_E)
             startSceneForCheckStep(CHECK_STEP_SELECT_SITE, arguments)
             finish()
         }
+        return view
     }
 }

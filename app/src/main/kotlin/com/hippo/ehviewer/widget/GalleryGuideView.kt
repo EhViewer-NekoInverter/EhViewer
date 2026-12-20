@@ -33,7 +33,7 @@ class GalleryGuideView(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : ViewGroup(context, attrs, defStyleAttr), View.OnClickListener {
+) : ViewGroup(context, attrs, defStyleAttr) {
     private val points = FloatArray(3 * 4)
     private val bgColor = context.theme.resolveColor(R.attr.guideBackgroundColor)
     private val paint = Paint().apply {
@@ -49,7 +49,15 @@ class GalleryGuideView(
     private var longClickText: TextView? = null
 
     init {
-        setOnClickListener(this)
+        setOnClickListener {
+            if (step == 0) {
+                step++
+                bind()
+            } else {
+                Settings.putGuideGallery(false)
+                ViewUtils.removeFromParent(this)
+            }
+        }
         setWillNotDraw(false)
         bind()
     }
@@ -82,12 +90,12 @@ class GalleryGuideView(
             val third = MeasureSpec.makeMeasureSpec(width / 3, MeasureSpec.EXACTLY)
             val fullHeight = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
             val halfHeight = MeasureSpec.makeMeasureSpec(height / 2, MeasureSpec.EXACTLY)
-            leftText!!.measure(third, fullHeight)
-            rightText!!.measure(third, fullHeight)
-            menuText!!.measure(third, halfHeight)
-            progressText!!.measure(third, halfHeight)
+            leftText?.measure(third, fullHeight)
+            rightText?.measure(third, fullHeight)
+            menuText?.measure(third, halfHeight)
+            progressText?.measure(third, halfHeight)
         } else {
-            longClickText!!.measure(
+            longClickText?.measure(
                 MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
             )
@@ -99,12 +107,12 @@ class GalleryGuideView(
         val width = r - l
         val height = b - t
         if (step == 0) {
-            leftText!!.layout(0, 0, width / 3, height)
-            rightText!!.layout(width * 2 / 3, 0, width, height)
-            menuText!!.layout(width / 3, 0, width * 2 / 3, height / 2)
-            progressText!!.layout(width / 3, height / 2, width * 2 / 3, height)
+            leftText?.layout(0, 0, width / 3, height)
+            rightText?.layout(width * 2 / 3, 0, width, height)
+            menuText?.layout(width / 3, 0, width * 2 / 3, height / 2)
+            progressText?.layout(width / 3, height / 2, width * 2 / 3, height)
         } else {
-            longClickText!!.layout(0, 0, width, height)
+            longClickText?.layout(0, 0, width, height)
         }
     }
 
@@ -130,15 +138,5 @@ class GalleryGuideView(
         super.onDraw(canvas)
         canvas.drawColor(bgColor)
         if (step == 0) canvas.drawLines(points, paint)
-    }
-
-    override fun onClick(v: View) {
-        if (step == 0) {
-            step++
-            bind()
-        } else {
-            Settings.putGuideGallery(false)
-            ViewUtils.removeFromParent(this)
-        }
     }
 }

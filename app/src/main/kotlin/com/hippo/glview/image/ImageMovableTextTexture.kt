@@ -22,7 +22,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import com.hippo.glview.glrenderer.GLCanvas
 import com.hippo.image.Image
-import java.util.Arrays
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -41,12 +40,12 @@ open class ImageMovableTextTexture(
     open val maxWidth: Float
         get() = fallbackWidth
 
-    open fun getTextIndexes(text: String): IntArray = IntArray(text.length) { Arrays.binarySearch(characters, text[it]) }
+    open fun getTextIndexes(text: String): IntArray = IntArray(text.length) { characters.binarySearch(text[it]) }
 
     open fun getTextWidth(text: String): Float {
         var width = 0f
         for (char in text) {
-            val index = Arrays.binarySearch(characters, char)
+            val index = characters.binarySearch(char)
             width += if (index >= 0) widths[index] else fallbackWidth
         }
         return width
@@ -63,7 +62,7 @@ open class ImageMovableTextTexture(
     open fun drawText(canvas: GLCanvas, text: String, x: Int, y: Int) {
         var currentX = x
         for (char in text) {
-            val index = Arrays.binarySearch(characters, char)
+            val index = characters.binarySearch(char)
             if (index >= 0) {
                 drawSprite(canvas, index, currentX, y)
                 currentX += widths[index].toInt()

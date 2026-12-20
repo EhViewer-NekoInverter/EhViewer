@@ -22,6 +22,8 @@ import android.view.ViewConfiguration
 import android.view.animation.Interpolator
 import com.hippo.glview.anim.Animation
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 
 internal abstract class Fling(context: Context) : Animation() {
     private val physicalCoeff = SensorManager.GRAVITY_EARTH * 39.37f *
@@ -31,18 +33,18 @@ internal abstract class Fling(context: Context) : Animation() {
         interpolator = FLING_INTERPOLATOR
     }
 
-    private fun getSplineDeceleration(velocity: Int): Double = Math.log((INFLEXION * abs(velocity) / (FLING_FRICTION * physicalCoeff)).toDouble())
+    private fun getSplineDeceleration(velocity: Int): Double = ln((INFLEXION * abs(velocity) / (FLING_FRICTION * physicalCoeff)).toDouble())
 
     protected open fun getSplineFlingDuration(velocity: Int): Int {
         val deceleration = getSplineDeceleration(velocity)
         val decelMinusOne = DECELERATION_RATE - 1.0
-        return (1000.0 * Math.exp(deceleration / decelMinusOne)).toInt()
+        return (1000.0 * exp(deceleration / decelMinusOne)).toInt()
     }
 
     protected open fun getSplineFlingDistance(velocity: Int): Double {
         val deceleration = getSplineDeceleration(velocity)
         val decelMinusOne = DECELERATION_RATE - 1.0
-        return FLING_FRICTION * physicalCoeff * Math.exp(DECELERATION_RATE / decelMinusOne * deceleration)
+        return FLING_FRICTION * physicalCoeff * exp(DECELERATION_RATE / decelMinusOne * deceleration)
     }
 
     protected open fun adjustDuration(oldFinal: Int, newFinal: Int, duration: Int): Int {
@@ -61,7 +63,7 @@ internal abstract class Fling(context: Context) : Animation() {
     }
 
     companion object {
-        private val DECELERATION_RATE = (Math.log(0.78) / Math.log(0.9)).toFloat()
+        private val DECELERATION_RATE = (ln(0.78) / ln(0.9)).toFloat()
         private const val INFLEXION = 0.35f
         private const val START_TENSION = 0.5f
         private const val END_TENSION = 1.0f

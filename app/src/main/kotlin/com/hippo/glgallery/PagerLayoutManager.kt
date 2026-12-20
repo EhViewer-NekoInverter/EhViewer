@@ -26,8 +26,10 @@ import com.hippo.glview.widget.GLProgressView
 import com.hippo.glview.widget.GLTextureView
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.MathUtils
-import java.util.Arrays
 import java.util.BitSet
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sign
 
 internal class PagerLayoutManager(
     context: Context,
@@ -684,7 +686,7 @@ internal class PagerLayoutManager(
                 offset <= -interval && rightPage() != null -> offset + width + interval
                 else -> offset
             }
-            val pageDelta = 7 * Math.abs(offset).toFloat() / (width + interval)
+            val pageDelta = 7 * abs(offset).toFloat() / (width + interval)
             val duration = ((pageDelta + 1) * 100).toInt()
             smoothScroller.startSmoothScroll(dx, duration)
         }
@@ -821,7 +823,7 @@ internal class PagerLayoutManager(
         var remainX = dx.toInt()
         var remainY = dy.toInt()
         if (galleryView.isFirstScroll()) {
-            canScrollBetweenPages = Math.abs(dx) > Math.abs(dy) * 1.5
+            canScrollBetweenPages = abs(dx) > abs(dy) * 1.5
         }
         while (remainX != 0 || remainY != 0) {
             if (offset == 0 && canImageScroll) {
@@ -1068,21 +1070,21 @@ internal class PagerLayoutManager(
             val totalH = tempRectF.height()
             var fitW = if (totalW > 0) width.toFloat() / totalW else 1f
             var fitH = if (totalH > 0) height.toFloat() / totalH else 1f
-            if (Math.abs(fitW - 1f) < 0.05f) fitW = 1f
-            if (Math.abs(fitH - 1f) < 0.05f) fitH = 1f
-            val maxFit = Math.max(fitW, fitH)
+            if (abs(fitW - 1f) < 0.05f) fitW = 1f
+            if (abs(fitH - 1f) < 0.05f) fitH = 1f
+            val maxFit = max(fitW, fitH)
             val raw = floatArrayOf(
                 MathUtils.clamp(1f / pairBaseScale, SCALE_MIN / pairBaseScale, SCALE_MAX / pairBaseScale),
                 MathUtils.clamp(fitW, SCALE_MIN / pairBaseScale, SCALE_MAX / pairBaseScale),
                 MathUtils.clamp(fitH, SCALE_MIN / pairBaseScale, SCALE_MAX / pairBaseScale),
                 MathUtils.clamp(maxFit * 2, SCALE_MIN / pairBaseScale, SCALE_MAX / pairBaseScale),
             )
-            Arrays.sort(raw)
+            raw.sort()
             var count = 1
             for (i in 1 until 4) {
                 if (raw[i] - raw[count - 1] > 0.01f) raw[count++] = raw[i]
             }
-            val scales = Arrays.copyOf(raw, count)
+            val scales = raw.copyOf(count)
             var endScale = scales[0]
             for (value in scales) {
                 if (currentScale < value - 0.01f) {
@@ -1090,7 +1092,7 @@ internal class PagerLayoutManager(
                     break
                 }
             }
-            if (Math.abs(endScale - currentScale) < 0.01f) return
+            if (abs(endScale - currentScale) < 0.01f) return
             smoothScaler.startSmoothScaler(x, y, currentScale, endScale, 300, null)
             return
         }
@@ -1156,8 +1158,8 @@ internal class PagerLayoutManager(
         private var lastY = 0
 
         fun startFling(velocityX: Int, minX: Int, maxX: Int, velocityY: Int, minY: Int, maxY: Int) {
-            dx = (getSplineFlingDistance(velocityX) * Math.signum(velocityX.toFloat())).toInt()
-            dy = (getSplineFlingDistance(velocityY) * Math.signum(velocityY.toFloat())).toInt()
+            dx = (getSplineFlingDistance(velocityX) * sign(velocityX.toFloat())).toInt()
+            dy = (getSplineFlingDistance(velocityY) * sign(velocityY.toFloat())).toInt()
             lastX = 0
             lastY = 0
             var durationX = getSplineFlingDuration(velocityX)
@@ -1179,7 +1181,7 @@ internal class PagerLayoutManager(
                 dy = maxY
             }
             if (dx == 0 && dy == 0) return
-            duration = Math.max(durationX, durationY).toLong()
+            duration = max(durationX, durationY).toLong()
             start()
             galleryView.invalidate()
         }

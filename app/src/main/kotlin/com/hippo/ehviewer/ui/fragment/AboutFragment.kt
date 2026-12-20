@@ -25,7 +25,7 @@ class AboutFragment : BasePreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.about_settings)
         val author = findPreference<Preference>(KEY_AUTHOR)
-        author!!.summary = loadHtml(getString(R.string.settings_about_author_summary).replace('$', '@'))
+        author?.summary = loadHtml(getString(R.string.settings_about_author_summary).replace('$', '@'))
     }
 
     @get:StringRes

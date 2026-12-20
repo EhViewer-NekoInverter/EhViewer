@@ -18,7 +18,6 @@
 package com.hippo.ehviewer.ui.fragment
 
 import android.os.Bundle
-import android.text.TextUtils
 import androidx.annotation.StringRes
 import androidx.preference.Preference
 import com.hippo.ehviewer.R
@@ -31,12 +30,13 @@ class PrivacyFragment : BasePreferenceFragment() {
 
     override fun onStart() {
         super.onStart()
-        val patternProtection = findPreference<Preference>(KEY_PATTERN_PROTECTION)
-        patternProtection!!.summary = if (TextUtils.isEmpty(Settings.security)) {
-            getString(R.string.settings_privacy_pattern_protection_not_set)
-        } else {
-            getString(R.string.settings_privacy_pattern_protection_set)
-        }
+        findPreference<Preference>(KEY_PATTERN_PROTECTION)?.summary = getString(
+            if (Settings.security.isNullOrEmpty()) {
+                R.string.settings_privacy_pattern_protection_not_set
+            } else {
+                R.string.settings_privacy_pattern_protection_set
+            },
+        )
     }
 
     @get:StringRes

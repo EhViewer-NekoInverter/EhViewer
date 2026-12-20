@@ -228,7 +228,7 @@ class GalleryCommentsScene :
                             val oldSpans = text.getSpans<URLSpan>(start, end)
                             var oldUrl = "https://"
                             oldSpans.forEach {
-                                if (!TextUtils.isEmpty(it.url)) {
+                                if (!it.url.isNullOrEmpty()) {
                                     oldUrl = it.url
                                 }
                             }
@@ -244,7 +244,7 @@ class GalleryCommentsScene :
                             button?.setOnClickListener(
                                 View.OnClickListener {
                                     val url = builder.text.trim()
-                                    if (TextUtils.isEmpty(url)) {
+                                    if (url.isNullOrEmpty()) {
                                         builder.setError(getString(R.string.text_is_empty))
                                         return@OnClickListener
                                     } else {
@@ -457,7 +457,7 @@ class GalleryCommentsScene :
             menu.add(resources.getString(if (comment.voteDownEd) R.string.cancel_vote_down else R.string.vote_down))
             menuId.add(R.id.vote_down)
         }
-        if (!TextUtils.isEmpty(comment.voteState)) {
+        if (!comment.voteState.isNullOrEmpty()) {
             menu.add(resources.getString(R.string.check_vote_status))
             menuId.add(R.id.check_vote_status)
         }
@@ -661,7 +661,7 @@ class GalleryCommentsScene :
         } else if (mSendImage === v) {
             if (!mInAnimation) {
                 val comment = mEditText!!.text.toBBCode()
-                if (TextUtils.isEmpty(comment)) {
+                if (comment.isNullOrEmpty()) {
                     // Comment is empty
                     return
                 }

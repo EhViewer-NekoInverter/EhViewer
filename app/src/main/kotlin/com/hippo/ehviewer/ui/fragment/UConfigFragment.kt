@@ -30,6 +30,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.view.MenuProvider
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.hippo.ehviewer.R
@@ -56,8 +57,7 @@ class UConfigFragment : BaseFragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.activity_webview, container, false)
-        webView = view.findViewById(R.id.webview)
-        webView!!.run {
+        webView = view.findViewById<WebView>(R.id.webview).apply {
             setBackgroundColor(requireActivity().theme.resolveColor(android.R.attr.colorBackground))
             setDefaultSettings()
             webViewClient = UConfigWebViewClient()
@@ -69,8 +69,8 @@ class UConfigFragment : BaseFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        progress!!.visibility = View.VISIBLE
-        webView!!.loadUrl(url)
+        progress?.isVisible = true
+        webView?.loadUrl(url)
         showTip(R.string.apply_tip, BaseScene.LENGTH_LONG)
         requireActivity().addMenuProvider(
             object : MenuProvider {
@@ -123,13 +123,14 @@ class UConfigFragment : BaseFragment() {
         super.onDestroyView()
         webView?.destroy()
         webView = null
+        progress = null
 
         val cookiesString = CookieManager.getInstance().getCookie(url)
         if (!cookiesString.isNullOrEmpty()) {
             val hostUrl = EhUrl.host.toHttpUrl()
             launchIO {
                 EhCookieStore.deleteCookie(hostUrl, EhCookieStore.KEY_SETTINGS_PROFILE)
-                for (header in cookiesString.split(";".toRegex()).dropLastWhile { it.isEmpty() }) {
+                for (header in cookiesString.split(';').dropLastWhile { it.isEmpty() }) {
                     Cookie.parse(hostUrl, header)?.let {
                         if (it.name == EhCookieStore.KEY_CLOUDFLARE || it.name == EhCookieStore.KEY_SETTINGS_PROFILE) {
                             EhCookieStore.addCookie(longLive(it))
@@ -140,21 +141,20 @@ class UConfigFragment : BaseFragment() {
         }
     }
 
-    override fun getFragmentTitle(): Int = R.string.u_config
+    override val fragmentTitle: Int
+        get() = R.string.u_config
 
     private inner class UConfigWebViewClient : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            // Never load other urls
-            return true
-        }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = // Never load other urls
+            true
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            progress!!.visibility = View.VISIBLE
+            progress?.isVisible = true
             loaded = false
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            progress!!.visibility = View.GONE
+            progress?.isVisible = false
             loaded = true
         }
     }

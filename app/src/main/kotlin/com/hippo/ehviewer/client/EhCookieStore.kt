@@ -20,7 +20,6 @@ import com.hippo.ehviewer.EhApplication
 import com.hippo.network.CookieDatabase
 import com.hippo.network.CookieSet
 import com.hippo.util.launchIO
-import java.util.Collections
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -253,20 +252,11 @@ object EhCookieStore : CookieJar {
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val cookies = getCookies(url)
-        val checkTips = domainMatch(url, EhUrl.DOMAIN_E)
-        return if (checkTips) {
-            val result = ArrayList<Cookie>(cookies.size + 1)
-            // Add all but skip some
-            for (cookie in cookies) {
-                val name = cookie.name
-                if (KEY_CONTENT_WARNING == name) {
-                    continue
-                }
-                result.add(cookie)
+        return if (domainMatch(url, EhUrl.DOMAIN_E)) {
+            buildList(cookies.size + 1) {
+                cookies.filterTo(this) { it.name != KEY_CONTENT_WARNING }
+                add(tipsCookie)
             }
-            // Add some
-            result.add(tipsCookie)
-            Collections.unmodifiableList(result)
         } else {
             cookies
         }

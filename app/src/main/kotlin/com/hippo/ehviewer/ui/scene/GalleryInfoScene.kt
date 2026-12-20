@@ -34,13 +34,11 @@ import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.util.addTextToClipboard
 import com.hippo.util.getParcelableCompat
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.ViewUtils
 import rikka.core.res.resolveColor
 
 class GalleryInfoScene : ToolbarScene() {
-    private var mKeys: ArrayList<String> = arrayListOf()
-    private var mValues: ArrayList<String?> = arrayListOf()
-    private var mRecyclerView: RecyclerView? = null
+    private var entries: List<Pair<String, String?>> = emptyList()
+    private var recyclerView: RecyclerView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,68 +49,48 @@ class GalleryInfoScene : ToolbarScene() {
         }
     }
 
-    private fun handlerArgs(args: Bundle?) {
-        args?.getParcelableCompat<GalleryDetail>(KEY_GALLERY_DETAIL)?.let {
-            mKeys.add(getString(R.string.header_key))
-            mValues.add(getString(R.string.header_value))
-            mKeys.add(getString(R.string.key_gid))
-            mValues.add(it.gid.toString())
-            mKeys.add(getString(R.string.key_token))
-            mValues.add(it.token)
-            mKeys.add(getString(R.string.key_url))
-            mValues.add(EhUrl.getGalleryDetailUrl(it.gid, it.token))
-            mKeys.add(getString(R.string.key_title))
-            mValues.add(it.title)
-            mKeys.add(getString(R.string.key_title_jpn))
-            mValues.add(it.titleJpn)
-            mKeys.add(getString(R.string.key_thumb))
-            mValues.add(it.thumbUrl!!)
-            mKeys.add(getString(R.string.key_category))
-            mValues.add(EhUtils.getCategory(it.category))
-            mKeys.add(getString(R.string.key_uploader))
-            mValues.add(it.uploader)
-            mKeys.add(getString(R.string.key_posted))
-            mValues.add(it.posted)
-            mKeys.add(getString(R.string.key_parent))
-            mValues.add(it.parent)
-            mKeys.add(getString(R.string.key_visible))
-            mValues.add(it.visible)
-            mKeys.add(getString(R.string.key_language))
-            mValues.add(it.language)
-            mKeys.add(getString(R.string.key_pages))
-            mValues.add(it.pages.toString())
-            mKeys.add(getString(R.string.key_size))
-            mValues.add(it.size)
-            mKeys.add(getString(R.string.key_favorite_count))
-            mValues.add(it.favoriteCount.toString())
-            mKeys.add(getString(R.string.key_favorited))
-            mValues.add(java.lang.Boolean.toString(it.isFavorited))
-            mKeys.add(getString(R.string.key_favorite_name))
-            mValues.add(it.favoriteName)
-            mKeys.add(getString(R.string.key_rating_count))
-            mValues.add(it.ratingCount.toString())
-            mKeys.add(getString(R.string.key_rating))
-            mValues.add(it.rating.toString())
-            mKeys.add(getString(R.string.key_torrents))
-            mValues.add(it.torrentCount.toString())
-            mKeys.add(getString(R.string.key_torrent_url))
-            mValues.add(it.torrentUrl)
-        }
+    private fun handleArgs(args: Bundle?) {
+        val detail = args?.getParcelableCompat<GalleryDetail>(KEY_GALLERY_DETAIL) ?: return
+        entries = listOf(
+            getString(R.string.header_key) to getString(R.string.header_value),
+            getString(R.string.key_gid) to detail.gid.toString(),
+            getString(R.string.key_token) to detail.token,
+            getString(R.string.key_url) to EhUrl.getGalleryDetailUrl(detail.gid, detail.token),
+            getString(R.string.key_title) to detail.title,
+            getString(R.string.key_title_jpn) to detail.titleJpn,
+            getString(R.string.key_thumb) to detail.thumbUrl,
+            getString(R.string.key_category) to EhUtils.getCategory(detail.category),
+            getString(R.string.key_uploader) to detail.uploader,
+            getString(R.string.key_posted) to detail.posted,
+            getString(R.string.key_parent) to detail.parent,
+            getString(R.string.key_visible) to detail.visible,
+            getString(R.string.key_language) to detail.language,
+            getString(R.string.key_pages) to detail.pages.toString(),
+            getString(R.string.key_size) to detail.size,
+            getString(R.string.key_favorite_count) to detail.favoriteCount.toString(),
+            getString(R.string.key_favorited) to detail.isFavorited.toString(),
+            getString(R.string.key_favorite_name) to detail.favoriteName,
+            getString(R.string.key_rating_count) to detail.ratingCount.toString(),
+            getString(R.string.key_rating) to detail.rating.toString(),
+            getString(R.string.key_torrents) to detail.torrentCount.toString(),
+            getString(R.string.key_torrent_url) to detail.torrentUrl,
+        )
     }
 
     private fun onInit() {
-        handlerArgs(arguments)
+        handleArgs(arguments)
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mKeys = savedInstanceState.getStringArrayList(KEY_KEYS) as ArrayList<String>
-        mValues = savedInstanceState.getStringArrayList(KEY_VALUES) as ArrayList<String?>
+        val keys = savedInstanceState.getStringArrayList(KEY_KEYS).orEmpty()
+        val values = savedInstanceState.getStringArrayList(KEY_VALUES).orEmpty()
+        entries = keys.zip(values)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putStringArrayList(KEY_KEYS, mKeys)
-        outState.putStringArrayList(KEY_VALUES, mValues)
+        outState.putStringArrayList(KEY_KEYS, ArrayList(entries.map { it.first }))
+        outState.putStringArrayList(KEY_VALUES, ArrayList(entries.map { it.second }))
     }
 
     override fun onCreateViewWithToolbar(
@@ -122,20 +100,20 @@ class GalleryInfoScene : ToolbarScene() {
     ): View {
         val view = inflater.inflate(R.layout.scene_gallery_info, container, false)
         val context = requireContext()
-        mRecyclerView = ViewUtils.requireViewById(view, R.id.recycler_view) as EasyRecyclerView
-        val adapter = InfoAdapter()
-        mRecyclerView!!.adapter = adapter
-        mRecyclerView!!.layoutManager = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
-        val decoration = LinearDividerItemDecoration(
-            LinearDividerItemDecoration.VERTICAL,
-            theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dpToPx(context, 1f),
-        )
         val keylineMargin = context.resources.getDimensionPixelOffset(R.dimen.keyline_margin)
-        decoration.setPadding(keylineMargin)
-        mRecyclerView!!.addItemDecoration(decoration)
-        mRecyclerView!!.clipToPadding = false
-        mRecyclerView!!.setHasFixedSize(true)
+        recyclerView = view.findViewById<EasyRecyclerView>(R.id.recycler_view).apply {
+            adapter = InfoAdapter()
+            layoutManager = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
+            addItemDecoration(
+                LinearDividerItemDecoration(
+                    LinearDividerItemDecoration.VERTICAL,
+                    theme.resolveColor(R.attr.dividerColor),
+                    LayoutUtils.dpToPx(context, 1f),
+                ).apply { setPadding(keylineMargin) },
+            )
+            clipToPadding = false
+            setHasFixedSize(true)
+        }
         return view
     }
 
@@ -147,28 +125,24 @@ class GalleryInfoScene : ToolbarScene() {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mRecyclerView) {
-            mRecyclerView!!.stopScroll()
-            mRecyclerView = null
-        }
+        recyclerView?.stopScroll()
+        recyclerView = null
     }
 
     fun onItemClick(position: Int): Boolean {
-        val context = context
-        return if (null != context && 0 != position) {
-            if (position == INDEX_PARENT) {
-                UrlOpener.openUrl(context, mValues[position], true)
-            } else {
-                requireActivity().addTextToClipboard(mValues[position], false)
-                if (position == INDEX_URL) {
-                    // Save it to avoid detect the gallery
-                    Settings.putClipboardTextHashCode(mValues[position].hashCode())
-                }
-            }
-            true
+        val context = context ?: return false
+        if (position == 0) return false
+        val value = entries[position].second
+        if (position == INDEX_PARENT) {
+            UrlOpener.openUrl(context, value, true)
         } else {
-            false
+            requireActivity().addTextToClipboard(value, false)
+            if (position == INDEX_URL) {
+                // Save it to avoid detect the gallery
+                Settings.putClipboardTextHashCode(value.hashCode())
+            }
         }
+        return true
     }
 
     override fun onNavigationClick() {
@@ -181,16 +155,10 @@ class GalleryInfoScene : ToolbarScene() {
     }
 
     private inner class InfoAdapter : RecyclerView.Adapter<InfoHolder>() {
-        private val mInflater: LayoutInflater = layoutInflater
-
-        override fun getItemViewType(position: Int): Int = if (position == 0) {
-            TYPE_HEADER
-        } else {
-            TYPE_DATA
-        }
+        override fun getItemViewType(position: Int): Int = if (position == 0) TYPE_HEADER else TYPE_DATA
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): InfoHolder = InfoHolder(
-            mInflater.inflate(
+            layoutInflater.inflate(
                 if (viewType == TYPE_HEADER) R.layout.item_gallery_info_header else R.layout.item_gallery_info_data,
                 parent,
                 false,
@@ -198,13 +166,14 @@ class GalleryInfoScene : ToolbarScene() {
         )
 
         override fun onBindViewHolder(holder: InfoHolder, position: Int) {
-            holder.key.text = mKeys[position]
-            holder.value.text = mValues[position]
+            val (key, value) = entries[position]
+            holder.key.text = key
+            holder.value.text = value
             holder.itemView.isEnabled = position != 0
             holder.itemView.setOnClickListener { onItemClick(position) }
         }
 
-        override fun getItemCount(): Int = mKeys.size.coerceAtMost(mValues.size)
+        override fun getItemCount(): Int = entries.size
     }
 
     companion object {

@@ -38,6 +38,11 @@ import androidx.core.content.ContextCompat
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import com.hippo.ehviewer.R
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val cells = Array(3) { row -> Array(3) { column -> Cell.of(row, column) } }
@@ -137,14 +142,14 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
 
     private fun resolveMeasured(spec: Int, desired: Int): Int = when (MeasureSpec.getMode(spec)) {
         MeasureSpec.UNSPECIFIED -> desired
-        MeasureSpec.AT_MOST -> Math.max(MeasureSpec.getSize(spec), desired)
+        MeasureSpec.AT_MOST -> max(MeasureSpec.getSize(spec), desired)
         else -> MeasureSpec.getSize(spec)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = resolveMeasured(widthMeasureSpec, suggestedMinimumWidth)
         val height = resolveMeasured(heightMeasureSpec, suggestedMinimumHeight)
-        val size = Math.min(width, height)
+        val size = min(width, height)
         setMeasuredDimension(size, size)
     }
 
@@ -157,7 +162,7 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
             val last = pattern[pattern.size - 1]
             val dRow = cell.row - last.row
             val dColumn = cell.column - last.column
-            val divisor = gcd(Math.abs(dRow), Math.abs(dColumn))
+            val divisor = gcd(abs(dRow), abs(dColumn))
             if (divisor > 0) {
                 var fillRow = last.row
                 var fillColumn = last.column
@@ -312,24 +317,24 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
                 patternInProgress = true
                 listener?.onPatternStart()
             }
-            if (Math.abs(x - inProgressX) > 0f || Math.abs(y - inProgressY) > 0f) invalidateNow = true
+            if (abs(x - inProgressX) > 0f || abs(y - inProgressY) > 0f) invalidateNow = true
             if (patternInProgress && patternSize > 0) {
                 val last = pattern[patternSize - 1]
                 val lastX = centerX(last.column)
                 val lastY = centerY(last.row)
-                var left = Math.min(lastX, x) - radius
-                var right = Math.max(lastX, x) + radius
-                var top = Math.min(lastY, y) - radius
-                var bottom = Math.max(lastY, y) + radius
+                var left = min(lastX, x) - radius
+                var right = max(lastX, x) + radius
+                var top = min(lastY, y) - radius
+                var bottom = max(lastY, y) + radius
                 if (hit != null) {
                     val hitX = centerX(hit.column)
                     val hitY = centerY(hit.row)
-                    left = Math.min(hitX - squareWidth * 0.5f, left)
-                    right = Math.max(hitX + squareWidth * 0.5f, right)
-                    top = Math.min(hitY - squareHeight * 0.5f, top)
-                    bottom = Math.max(hitY + squareHeight * 0.5f, bottom)
+                    left = min(hitX - squareWidth * 0.5f, left)
+                    right = max(hitX + squareWidth * 0.5f, right)
+                    top = min(hitY - squareHeight * 0.5f, top)
+                    bottom = max(hitY + squareHeight * 0.5f, bottom)
                 }
-                tmpInvalidateRect.union(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom))
+                tmpInvalidateRect.union(left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt())
             }
         }
         inProgressX = event.x
@@ -425,8 +430,8 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
                 currentPath.lineTo(inProgressX, inProgressY)
                 val dx = inProgressX - lastX
                 val dy = inProgressY - lastY
-                val dist = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-                val alpha = Math.min(1f, Math.max(0f, (dist / squareWidth - 0.3f) * 4f))
+                val dist = sqrt(dx * dx + dy * dy)
+                val alpha = ((dist / squareWidth - 0.3f) * 4f).coerceIn(0f, 1f)
                 pathPaint.alpha = (alpha * 255f).toInt()
                 canvas.drawPath(currentPath, pathPaint)
             }

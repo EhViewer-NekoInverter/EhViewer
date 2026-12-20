@@ -18,17 +18,19 @@ package com.hippo.widget
 
 import android.content.Context
 import android.util.AttributeSet
+import kotlin.math.abs
+import kotlin.math.max
 
 internal fun suitableGridSpanCount(total: Int, single: Int): Int {
     val span = total / single
     if (span <= 0) return 1
     val span2 = span + 1
-    val deviation = Math.abs(1 - total.toFloat() / span / single.toFloat())
-    val deviation2 = Math.abs(1 - total.toFloat() / span2 / single.toFloat())
+    val deviation = abs(1 - total.toFloat() / span / single.toFloat())
+    val deviation2 = abs(1 - total.toFloat() / span2 / single.toFloat())
     return if (deviation < deviation2) span else span2
 }
 
-internal fun minGridSpanCount(total: Int, single: Int): Int = Math.max(1, total / single)
+internal fun minGridSpanCount(total: Int, single: Int): Int = max(1, total / single)
 
 open class SimpleGridAutoSpanLayout @JvmOverloads constructor(
     context: Context,

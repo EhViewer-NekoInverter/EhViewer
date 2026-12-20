@@ -27,24 +27,22 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.util.getParcelableCompat
 import com.hippo.widget.CheckTextView
-import com.hippo.yorozuya.NumberUtils
 
 class CategoryTable(
     context: Context,
     attrs: AttributeSet? = null,
-) : TableLayout(context, attrs),
-    View.OnLongClickListener {
-    private var doujinshi: CheckTextView
-    private var manga: CheckTextView
-    private var artistCG: CheckTextView
-    private var gameCG: CheckTextView
-    private var western: CheckTextView
-    private var nonH: CheckTextView
-    private var imageSets: CheckTextView
-    private var cosplay: CheckTextView
-    private var asianPorn: CheckTextView
-    private var misc: CheckTextView
-    private var options: Array<CheckTextView>
+) : TableLayout(context, attrs) {
+    private val doujinshi: CheckTextView
+    private val manga: CheckTextView
+    private val artistCG: CheckTextView
+    private val gameCG: CheckTextView
+    private val western: CheckTextView
+    private val nonH: CheckTextView
+    private val imageSets: CheckTextView
+    private val cosplay: CheckTextView
+    private val asianPorn: CheckTextView
+    private val misc: CheckTextView
+    private val entries: List<Pair<CheckTextView, Int>>
 
     init {
         LayoutInflater.from(context).inflate(R.layout.widget_category_table, this)
@@ -63,59 +61,38 @@ class CategoryTable(
         val row4 = getChildAt(4) as ViewGroup
         asianPorn = row4.getChildAt(0) as CheckTextView
         misc = row4.getChildAt(1) as CheckTextView
-        options = arrayOf(
-            doujinshi, manga, artistCG, gameCG, western, nonH, imageSets, cosplay, asianPorn, misc,
+        entries = listOf(
+            doujinshi to EhUtils.DOUJINSHI,
+            manga to EhUtils.MANGA,
+            artistCG to EhUtils.ARTIST_CG,
+            gameCG to EhUtils.GAME_CG,
+            western to EhUtils.WESTERN,
+            nonH to EhUtils.NON_H,
+            imageSets to EhUtils.IMAGE_SET,
+            cosplay to EhUtils.COSPLAY,
+            asianPorn to EhUtils.ASIAN_PORN,
+            misc to EhUtils.MISC,
         )
-        for (option in options) {
-            option.setOnLongClickListener(this)
-        }
-    }
-
-    override fun onLongClick(v: View): Boolean {
-        if (v is CheckTextView) {
-            val checked = v.isChecked
-            for (option in options) {
-                if (option !== v) {
-                    option.isChecked = !checked
+        entries.forEach { (option, _) ->
+            option.setOnLongClickListener { view ->
+                val checked = option.isChecked
+                entries.forEach { (other, _) ->
+                    if (other !== view) other.isChecked = !checked
                 }
+                true
             }
         }
-        return true
     }
 
     var category: Int
-        get() {
-            var category = 0
-            if (!doujinshi.isChecked) category = category or EhUtils.DOUJINSHI
-            if (!manga.isChecked) category = category or EhUtils.MANGA
-            if (!artistCG.isChecked) category = category or EhUtils.ARTIST_CG
-            if (!gameCG.isChecked) category = category or EhUtils.GAME_CG
-            if (!western.isChecked) category = category or EhUtils.WESTERN
-            if (!nonH.isChecked) category = category or EhUtils.NON_H
-            if (!imageSets.isChecked) category = category or EhUtils.IMAGE_SET
-            if (!cosplay.isChecked) category = category or EhUtils.COSPLAY
-            if (!asianPorn.isChecked) category = category or EhUtils.ASIAN_PORN
-            if (!misc.isChecked) category = category or EhUtils.MISC
-            return category
-        }
-        set(category) {
-            doujinshi.isChecked = !NumberUtils.isNonZero(category and EhUtils.DOUJINSHI)
-            manga.isChecked = !NumberUtils.isNonZero(category and EhUtils.MANGA)
-            artistCG.isChecked = !NumberUtils.isNonZero(category and EhUtils.ARTIST_CG)
-            gameCG.isChecked = !NumberUtils.isNonZero(category and EhUtils.GAME_CG)
-            western.isChecked = !NumberUtils.isNonZero(category and EhUtils.WESTERN)
-            nonH.isChecked = !NumberUtils.isNonZero(category and EhUtils.NON_H)
-            imageSets.isChecked = !NumberUtils.isNonZero(category and EhUtils.IMAGE_SET)
-            cosplay.isChecked = !NumberUtils.isNonZero(category and EhUtils.COSPLAY)
-            asianPorn.isChecked = !NumberUtils.isNonZero(category and EhUtils.ASIAN_PORN)
-            misc.isChecked = !NumberUtils.isNonZero(category and EhUtils.MISC)
+        get() = entries.fold(0) { acc, (box, flag) -> if (!box.isChecked) acc or flag else acc }
+        set(value) {
+            entries.forEach { (box, flag) -> box.isChecked = (value and flag) == 0 }
         }
 
-    override fun onSaveInstanceState(): Parcelable {
-        val bundle = Bundle()
-        bundle.putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
-        bundle.putInt(STATE_KEY_CATEGORY, category)
-        return bundle
+    override fun onSaveInstanceState(): Parcelable = Bundle().apply {
+        putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
+        putInt(STATE_KEY_CATEGORY, category)
     }
 
     override fun onRestoreInstanceState(state: Parcelable) {

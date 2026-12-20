@@ -73,21 +73,14 @@ class AdvanceSearchTable(
     }
 
     var advanceSearch: Int
-        get() {
-            var advanceSearch = 0
-            if (sh.isChecked) advanceSearch = advanceSearch or SH
-            if (sto.isChecked) advanceSearch = advanceSearch or STO
-            if (sfl.isChecked) advanceSearch = advanceSearch or SFL
-            if (sfu.isChecked) advanceSearch = advanceSearch or SFU
-            if (sft.isChecked) advanceSearch = advanceSearch or SFT
-            return advanceSearch
-        }
-        set(advanceSearch) {
-            sh.isChecked = NumberUtils.isNonZero(advanceSearch and SH)
-            sto.isChecked = NumberUtils.isNonZero(advanceSearch and STO)
-            sfl.isChecked = NumberUtils.isNonZero(advanceSearch and SFL)
-            sfu.isChecked = NumberUtils.isNonZero(advanceSearch and SFU)
-            sft.isChecked = NumberUtils.isNonZero(advanceSearch and SFT)
+        get() = listOf(sh to SH, sto to STO, sfl to SFL, sfu to SFU, sft to SFT)
+            .fold(0) { acc, (box, flag) -> if (box.isChecked) acc or flag else acc }
+        set(value) {
+            sh.isChecked = (value and SH) != 0
+            sto.isChecked = (value and STO) != 0
+            sfl.isChecked = (value and SFL) != 0
+            sfu.isChecked = (value and SFU) != 0
+            sft.isChecked = (value and SFT) != 0
         }
 
     var minRating: Int
@@ -143,14 +136,12 @@ class AdvanceSearchTable(
             }
         }
 
-    override fun onSaveInstanceState(): Parcelable {
-        val state = Bundle()
-        state.putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
-        state.putInt(STATE_KEY_ADVANCE_SEARCH, advanceSearch)
-        state.putInt(STATE_KEY_MIN_RATING, minRating)
-        state.putInt(STATE_KEY_PAGE_FROM, pageFrom)
-        state.putInt(STATE_KEY_PAGE_TO, pageTo)
-        return state
+    override fun onSaveInstanceState(): Parcelable = Bundle().apply {
+        putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
+        putInt(STATE_KEY_ADVANCE_SEARCH, advanceSearch)
+        putInt(STATE_KEY_MIN_RATING, minRating)
+        putInt(STATE_KEY_PAGE_FROM, pageFrom)
+        putInt(STATE_KEY_PAGE_TO, pageTo)
     }
 
     override fun onRestoreInstanceState(state: Parcelable) {

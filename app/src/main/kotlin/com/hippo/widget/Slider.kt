@@ -38,6 +38,10 @@ import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.SimpleHandler
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 class Slider @JvmOverloads constructor(
     context: Context,
@@ -141,7 +145,7 @@ class Slider @JvmOverloads constructor(
             interpolator = AnimationUtils.fastSlowInterpolator
             addUpdateListener {
                 drawPercent = it.animatedValue as Float
-                drawProgress = Math.round(MathUtils.lerp(start.toFloat(), end.toFloat(), drawPercent))
+                drawProgress = MathUtils.lerp(start.toFloat(), end.toFloat(), drawPercent).roundToInt()
                 updateBubblePosition()
                 bubble.setProgress(drawProgress)
                 invalidate()
@@ -161,7 +165,7 @@ class Slider @JvmOverloads constructor(
         val widths = FloatArray(CHARACTERS.size)
         paint.getTextWidths(CHARACTERS, 0, CHARACTERS.size, widths)
         charWidth = 0f
-        for (width in widths) charWidth = Math.max(charWidth, width)
+        for (width in widths) charWidth = max(charWidth, width)
         val fm = paint.fontMetrics
         charHeight = fm.bottom - fm.top
     }
@@ -169,8 +173,8 @@ class Slider @JvmOverloads constructor(
     private fun updateBubbleSize() {
         val oldWidth = bubbleWidth
         val oldHeight = bubbleHeight
-        bubbleWidth = Math.max(bubbleMinWidth.toFloat(), end.toString().length * charWidth + LayoutUtils.dpToPx(context, 8f)).toInt()
-        bubbleHeight = Math.max(bubbleMinHeight.toFloat(), charHeight + LayoutUtils.dpToPx(context, 8f)).toInt()
+        bubbleWidth = max(bubbleMinWidth.toFloat(), end.toString().length * charWidth + LayoutUtils.dpToPx(context, 8f)).toInt()
+        bubbleHeight = max(bubbleMinHeight.toFloat(), charHeight + LayoutUtils.dpToPx(context, 8f)).toInt()
         if (oldWidth != bubbleWidth && oldHeight != bubbleHeight) {
             val lp = bubble.layoutParams as RelativeLayout.LayoutParams
             lp.width = bubbleWidth
@@ -221,7 +225,7 @@ class Slider @JvmOverloads constructor(
         }
         animation.cancel()
         animation.setFloatValues(currentValue, percent)
-        animation.duration = Math.min(500, (50 * width * Math.abs(currentValue - percent)).toLong())
+        animation.duration = min(500, (50 * width * abs(currentValue - percent)).toLong())
         animation.start()
     }
 
@@ -232,7 +236,7 @@ class Slider @JvmOverloads constructor(
             val target = if (show) 1f else 0f
             bubbleScaleAnimation.setFloatValues(drawBubbleScale, target)
             bubbleScaleAnimation.interpolator = if (show) AnimationUtils.fastSlowInterpolator else AnimationUtils.slowFastInterpolator
-            bubbleScaleAnimation.duration = (300 * Math.abs(drawBubbleScale - target)).toLong()
+            bubbleScaleAnimation.duration = (300 * abs(drawBubbleScale - target)).toLong()
             bubbleScaleAnimation.start()
         }
     }
@@ -297,18 +301,16 @@ class Slider @JvmOverloads constructor(
             if (action == MotionEvent.ACTION_DOWN) listener?.onFingerDown()
             if (action == MotionEvent.ACTION_UP) listener?.onFingerUp()
             val x = event.x
-            var value = Math.round(
-                MathUtils.lerp(
-                    start.toFloat(),
-                    end.toFloat(),
-                    MathUtils.clamp(
-                        (if (reverse) width - paddingLeft - radius - x else x - radius - paddingLeft) /
-                            (width - radius - radius - paddingLeft - paddingRight),
-                        0f,
-                        1f,
-                    ),
+            var value = MathUtils.lerp(
+                start.toFloat(),
+                end.toFloat(),
+                MathUtils.clamp(
+                    (if (reverse) width - paddingLeft - radius - x else x - radius - paddingLeft) /
+                        (width - radius - radius - paddingLeft - paddingRight),
+                    0f,
+                    1f,
                 ),
-            )
+            ).roundToInt()
             var newPercent = MathUtils.delerp(start, end, value)
             if (action == MotionEvent.ACTION_CANCEL) {
                 value = progress

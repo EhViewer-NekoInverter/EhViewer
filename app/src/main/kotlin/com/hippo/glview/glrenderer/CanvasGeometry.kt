@@ -17,6 +17,7 @@
 package com.hippo.glview.glrenderer
 
 import com.hippo.yorozuya.MathUtils
+import kotlin.math.sin
 
 internal object CanvasGeometry {
     fun createBoxCoordinates(circleVertexCount: Int, circleOffset: Int, lastOffset: Int): FloatArray {
@@ -31,7 +32,7 @@ internal object CanvasGeometry {
         val offset = circleOffset * 2
         val n = circleVertexCount / 4
         for (i in 0..n) {
-            val value = Math.sin(MathUtils.radians(90f / n * i).toDouble()).toFloat() / 2
+            val value = sin(MathUtils.radians(90f / n * i)) / 2
             val positive = value + 0.5f
             val negative = -value + 0.5f
             coordinates[offset + i * 2 + 1] = positive

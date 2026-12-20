@@ -205,6 +205,6 @@ class DrawerArrowDrawable(context: Context, color: Int) : Drawable() {
 
     companion object {
         // The angle in degrees that the arrow head is inclined at.
-        private val ARROW_HEAD_ANGLE = Math.toRadians(45.0).toFloat()
+        private val ARROW_HEAD_ANGLE = MathUtils.radians(45f)
     }
 }

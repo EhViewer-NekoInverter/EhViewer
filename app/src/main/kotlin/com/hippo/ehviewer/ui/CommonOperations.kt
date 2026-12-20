@@ -18,7 +18,6 @@ package com.hippo.ehviewer.ui
 import android.app.Activity
 import android.content.DialogInterface
 import android.content.Intent
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import com.hippo.app.EditTextCheckBoxDialogBuilder
 import com.hippo.app.ListCheckBoxDialogBuilder
@@ -47,11 +46,11 @@ object CommonOperations {
         note: String,
         listener: EhClient.Callback<Unit>,
     ) {
-        val request = EhRequest()
-        request.setMethod(EhClient.METHOD_ADD_FAVORITES)
-        request.setArgs(galleryInfo.gid, galleryInfo.token, slot, note)
-        request.setCallback(listener)
-        request.enqueue(activity)
+        EhRequest().apply {
+            setMethod(EhClient.METHOD_ADD_FAVORITES)
+            setArgs(galleryInfo.gid, galleryInfo.token, slot, note)
+            setCallback(listener)
+        }.enqueue(activity)
     }
 
     private fun doAddToFavorites(
@@ -76,12 +75,13 @@ object CommonOperations {
                         activity.getString(R.string.favorite_note),
                         activity.getString(R.string.favorite_note_never_show),
                         Settings.neverAddFavNotes,
-                    )
-                    builder.setTitle(R.string.add_favorite_note_dialog_title)
-                    builder.setPositiveButton(android.R.string.ok, null)
+                    ).apply {
+                        setTitle(R.string.add_favorite_note_dialog_title)
+                        setPositiveButton(android.R.string.ok, null)
+                    }
                     val dialog = builder.show()
                     dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        val text = builder.text.trim { it <= ' ' }
+                        val text = builder.text.trim()
                         Settings.putNeverAddFavNotes(builder.isChecked)
                         dialog.dismiss()
                         doAddToFavorites(activity, galleryInfo, slot, text, listener)
@@ -89,9 +89,7 @@ object CommonOperations {
                     dialog.setOnCancelListener { listener.onCancel() }
                 }
             }
-            else -> {
-                listener.onFailure(Exception()) // TODO Add text
-            }
+            else -> listener.onFailure(Exception()) // TODO Add text
         }
     }
 
@@ -102,10 +100,12 @@ object CommonOperations {
         foreSelect: Boolean = false,
     ) {
         val slot = Settings.defaultFavSlot
-        val localFav = activity.getString(R.string.local_favorites)
-        val items = Settings.favCat.toMutableList().apply { add(0, localFav) }
+        val items = buildList {
+            add(activity.getString(R.string.local_favorites))
+            addAll(Settings.favCat)
+        }
         if (!foreSelect && slot in -1..9) {
-            val newFavoriteName = if (slot >= 0) items[slot + 1] else null
+            val newFavoriteName = items.getOrNull(slot + 1)?.takeIf { slot >= 0 }
             doAddToFavorites(
                 activity,
                 galleryInfo,
@@ -117,21 +117,19 @@ object CommonOperations {
             ListCheckBoxDialogBuilder(
                 activity,
                 items,
-                { builder: ListCheckBoxDialogBuilder?, _: AlertDialog?, position: Int ->
-                    val slot1 = position - 1
-                    val newFavoriteName = if (slot1 in 0..9) items[slot1 + 1] else null
+                { builder, _, position ->
+                    val selectedSlot = position - 1
+                    val newFavoriteName = items.getOrNull(position)?.takeIf { selectedSlot in 0..9 }
                     doAddToFavorites(
                         activity,
                         galleryInfo,
-                        slot1,
-                        DelegateFavoriteCallback(listener, galleryInfo, newFavoriteName, slot1),
+                        selectedSlot,
+                        DelegateFavoriteCallback(listener, galleryInfo, newFavoriteName, selectedSlot),
                         foreSelect,
                     )
-                    if (builder?.isChecked == true) {
-                        Settings.putDefaultFavSlot(slot1)
-                    } else {
-                        Settings.putDefaultFavSlot(Settings.INVALID_DEFAULT_FAV_SLOT)
-                    }
+                    Settings.putDefaultFavSlot(
+                        if (builder.isChecked) selectedSlot else Settings.INVALID_DEFAULT_FAV_SLOT,
+                    )
                 },
                 activity.getString(R.string.remember_favorite_collection),
                 slot != Settings.INVALID_DEFAULT_FAV_SLOT,
@@ -152,16 +150,14 @@ object CommonOperations {
         if (isLocal) {
             EhDB.updateHistoryFavSlot(galleryInfo.gid, -2)
             listener.onSuccess(Unit)
+        } else if (activity != null) {
+            EhRequest().apply {
+                setMethod(EhClient.METHOD_ADD_FAVORITES)
+                setArgs(galleryInfo.gid, galleryInfo.token, -1, "")
+                setCallback(DelegateFavoriteCallback(listener, galleryInfo, null, -2))
+            }.enqueue(activity)
         } else {
-            val request = EhRequest()
-            request.setMethod(EhClient.METHOD_ADD_FAVORITES)
-            request.setArgs(galleryInfo.gid, galleryInfo.token, -1, "")
-            request.setCallback(DelegateFavoriteCallback(listener, galleryInfo, null, -2))
-            if (activity != null) {
-                request.enqueue(activity)
-            } else {
-                listener.onFailure(IllegalStateException("Activity is detached"))
-            }
+            listener.onFailure(IllegalStateException("Activity is detached"))
         }
     }
 
@@ -185,25 +181,32 @@ object CommonOperations {
         galleryInfos: List<GalleryInfo>,
         forceDefault: Boolean,
     ) {
-        val toStart = LongList()
-        val toAdd: MutableList<GalleryInfo> = ArrayList()
-        for (gi in galleryInfos) {
-            if (DownloadManager.containDownloadInfo(gi.gid)) {
-                toStart.add(gi.gid)
-            } else {
-                toAdd.add(gi)
+        val (existing, toAdd) = galleryInfos.partition { DownloadManager.containDownloadInfo(it.gid) }
+        if (existing.isNotEmpty()) {
+            val toStart = LongList(existing.mapTo(mutableListOf()) { it.gid })
+            val intent = Intent(activity, DownloadService::class.java).apply {
+                action = DownloadService.ACTION_START_RANGE
+                putExtra(DownloadService.KEY_GID_LIST, toStart)
             }
-        }
-        if (!toStart.isEmpty()) {
-            val intent = Intent(activity, DownloadService::class.java)
-            intent.action = DownloadService.ACTION_START_RANGE
-            intent.putExtra(DownloadService.KEY_GID_LIST, toStart)
             ContextCompat.startForegroundService(activity, intent)
         }
         if (toAdd.isEmpty()) {
             activity.showTip(R.string.added_to_download_list, BaseScene.LENGTH_SHORT)
             return
         }
+
+        fun enqueueDownloads(label: String?) {
+            for (gi in toAdd) {
+                val intent = Intent(activity, DownloadService::class.java).apply {
+                    action = DownloadService.ACTION_START
+                    putExtra(DownloadService.KEY_LABEL, label)
+                    putExtra(DownloadService.KEY_GALLERY_INFO, gi)
+                }
+                ContextCompat.startForegroundService(activity, intent)
+            }
+            activity.showTip(R.string.added_to_download_list, BaseScene.LENGTH_SHORT)
+        }
+
         var justStart = forceDefault
         var label: String? = null
         // Get default download label
@@ -217,52 +220,27 @@ object CommonOperations {
             label = null
         }
         if (justStart) {
-            // Got default label
-            for (gi in toAdd) {
-                val intent = Intent(activity, DownloadService::class.java)
-                intent.action = DownloadService.ACTION_START
-                intent.putExtra(DownloadService.KEY_LABEL, label)
-                intent.putExtra(DownloadService.KEY_GALLERY_INFO, gi)
-                ContextCompat.startForegroundService(activity, intent)
-            }
-            // Notify
-            activity.showTip(R.string.added_to_download_list, BaseScene.LENGTH_SHORT)
+            enqueueDownloads(label)
         } else {
-            // Let use chose label
-            val list = DownloadManager.labelList
-            val items = mutableListOf<String>()
-            items.add(activity.getString(R.string.default_download_label_name))
-            items.addAll(list.mapNotNull { it.label })
+            val items = buildList {
+                add(activity.getString(R.string.default_download_label_name))
+                addAll(DownloadManager.labelList.mapNotNull { it.label })
+            }
             ListCheckBoxDialogBuilder(
                 activity,
                 items,
-                { builder: ListCheckBoxDialogBuilder?, _: AlertDialog?, position: Int ->
-                    var label1: String?
-                    if (position == 0) {
-                        label1 = null
-                    } else {
-                        label1 = items[position]
-                        if (!DownloadManager.containLabel(label1)) {
-                            label1 = null
-                        }
-                    }
-                    // Start download
-                    for (gi in toAdd) {
-                        val intent = Intent(activity, DownloadService::class.java)
-                        intent.action = DownloadService.ACTION_START
-                        intent.putExtra(DownloadService.KEY_LABEL, label1)
-                        intent.putExtra(DownloadService.KEY_GALLERY_INFO, gi)
-                        ContextCompat.startForegroundService(activity, intent)
+                { builder, _, position ->
+                    val selectedLabel = items[position].takeIf {
+                        position != 0 && DownloadManager.containLabel(it)
                     }
                     // Save settings
-                    if (builder?.isChecked == true) {
+                    if (builder.isChecked) {
                         Settings.putHasDefaultDownloadLabel(true)
-                        Settings.putDefaultDownloadLabel(label1)
+                        Settings.putDefaultDownloadLabel(selectedLabel)
                     } else {
                         Settings.putHasDefaultDownloadLabel(false)
                     }
-                    // Notify
-                    activity.showTip(R.string.added_to_download_list, BaseScene.LENGTH_SHORT)
+                    enqueueDownloads(selectedLabel)
                 },
                 activity.getString(R.string.remember_download_label),
                 false,
@@ -277,7 +255,7 @@ object CommonOperations {
         private val info: GalleryInfo,
         private val newFavoriteName: String?,
         private val slot: Int,
-    ) : EhClient.Callback<Unit> {
+    ) : EhClient.Callback<Unit> by delegate {
         override fun onSuccess(result: Unit) {
             EhDB.updateHistoryFavSlot(info.gid, slot)
             info.favoriteName = newFavoriteName
@@ -285,30 +263,21 @@ object CommonOperations {
             delegate.onSuccess(result)
             favouriteStatusRouter.modifyFavourites(info.gid, slot)
         }
-
-        override fun onFailure(e: Exception) {
-            delegate.onFailure(e)
-        }
-
-        override fun onCancel() {
-            delegate.onCancel()
-        }
     }
 }
 
 private fun removeNoMediaFile(downloadDir: UniFile) {
-    val noMedia = downloadDir.subFile(".nomedia") ?: return
-    noMedia.delete()
+    downloadDir.subFile(".nomedia")?.delete()
 }
 
 private fun ensureNoMediaFile(downloadDir: UniFile) {
-    downloadDir.createFile(".nomedia") ?: return
+    downloadDir.createFile(".nomedia")
 }
 
-private val lck = Mutex()
+private val noMediaMutex = Mutex()
 
 suspend fun keepNoMediaFileStatus() {
-    lck.withLock {
+    noMediaMutex.withLock {
         val downloadLocation = Settings.downloadLocation ?: return
         if (Settings.mediaScan) {
             removeNoMediaFile(downloadLocation)

@@ -28,23 +28,20 @@ import com.hippo.ehviewer.client.EhRequest
 import com.hippo.scene.Announcer
 import com.hippo.util.ExceptionUtils
 import com.hippo.view.ViewTransition
-import com.hippo.yorozuya.ViewUtils
 import kotlinx.coroutines.DelicateCoroutinesApi
 
 /**
  * Only show a progress with jobs in background
  */
-class ProgressScene :
-    BaseScene(),
-    View.OnClickListener {
-    private var mValid = false
-    private var mError: String? = null
-    private var mAction: String? = null
-    private var mGid: Long = 0
-    private var mPToken: String? = null
-    private var mPage = 0
-    private var mTip: TextView? = null
-    private var mViewTransition: ViewTransition? = null
+class ProgressScene : BaseScene() {
+    private var valid = false
+    private var error: String? = null
+    private var action: String? = null
+    private var gid: Long = 0
+    private var pToken: String? = null
+    private var page = 0
+    private var tip: TextView? = null
+    private var viewTransition: ViewTransition? = null
 
     override fun needShowLeftDrawer(): Boolean = false
 
@@ -59,142 +56,123 @@ class ProgressScene :
 
     @OptIn(DelicateCoroutinesApi::class)
     private fun doJobs(): Boolean {
-        val context = context
-        val activity = mainActivity
-        if (null == context || null == activity) {
-            return false
-        }
-        if (ACTION_GALLERY_TOKEN == mAction) {
-            if (mGid == -1L || mPToken == null || mPage == -1) {
-                return false
-            }
-            val request = EhRequest()
-                .setMethod(EhClient.METHOD_GET_GALLERY_TOKEN)
-                .setArgs(mGid, mPToken!!, mPage)
-                .setCallback(
-                    GetGalleryTokenListener(context),
-                )
-            request.enqueue()
+        val context = context ?: return false
+        mainActivity ?: return false
+        val token = pToken ?: return false
+        if (action == ACTION_GALLERY_TOKEN && gid != -1L && page != -1) {
+            EhRequest().apply {
+                setMethod(EhClient.METHOD_GET_GALLERY_TOKEN)
+                setArgs(gid, token, page)
+                setCallback(GetGalleryTokenListener(context))
+            }.enqueue()
             return true
         }
         return false
     }
 
     private fun handleArgs(args: Bundle?): Boolean {
-        if (args == null) {
-            return false
-        }
-        mAction = args.getString(KEY_ACTION)
-        if (ACTION_GALLERY_TOKEN == mAction) {
-            mGid = args.getLong(KEY_GID, -1)
-            mPToken = args.getString(KEY_PTOKEN, null)
-            mPage = args.getInt(KEY_PAGE, -1)
-            return mGid != -1L && mPToken != null && mPage != -1
+        args ?: return false
+        action = args.getString(KEY_ACTION)
+        if (action == ACTION_GALLERY_TOKEN) {
+            gid = args.getLong(KEY_GID, -1)
+            pToken = args.getString(KEY_PTOKEN, null)
+            page = args.getInt(KEY_PAGE, -1)
+            return gid != -1L && pToken != null && page != -1
         }
         return false
     }
 
     private fun onInit() {
-        mValid = handleArgs(arguments)
-        if (mValid) {
-            mValid = doJobs()
-        }
-        if (!mValid) {
-            mError = getString(R.string.error_something_wrong_happened)
+        valid = handleArgs(arguments) && doJobs()
+        if (!valid) {
+            error = getString(R.string.error_something_wrong_happened)
         }
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mValid = savedInstanceState.getBoolean(KEY_VALID)
-        mError = savedInstanceState.getString(KEY_ERROR)
-        mAction = savedInstanceState.getString(KEY_ACTION)
-        mGid = savedInstanceState.getLong(KEY_GID, -1)
-        mPToken = savedInstanceState.getString(KEY_PTOKEN, null)
-        mPage = savedInstanceState.getInt(KEY_PAGE, -1)
+        valid = savedInstanceState.getBoolean(KEY_VALID)
+        error = savedInstanceState.getString(KEY_ERROR)
+        action = savedInstanceState.getString(KEY_ACTION)
+        gid = savedInstanceState.getLong(KEY_GID, -1)
+        pToken = savedInstanceState.getString(KEY_PTOKEN, null)
+        page = savedInstanceState.getInt(KEY_PAGE, -1)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_VALID, mValid)
-        outState.putString(KEY_ERROR, mError)
-        outState.putString(KEY_ACTION, mAction)
-        outState.putLong(KEY_GID, mGid)
-        outState.putString(KEY_PTOKEN, mPToken)
-        outState.putInt(KEY_PAGE, mPage)
+        outState.apply {
+            putBoolean(KEY_VALID, valid)
+            putString(KEY_ERROR, error)
+            putString(KEY_ACTION, action)
+            putLong(KEY_GID, gid)
+            putString(KEY_PTOKEN, pToken)
+            putInt(KEY_PAGE, page)
+        }
     }
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View? {
+    ): View {
         val view = inflater.inflate(R.layout.scene_progress, container, false)
-        val progress = ViewUtils.requireViewById(view, R.id.progress)
-        mTip = ViewUtils.requireViewById(view, R.id.tip) as TextView
-        val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.big_sad_pandroid)
-        drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-        mTip!!.setCompoundDrawables(null, drawable, null, null)
-        mTip!!.setOnClickListener(this)
-        mTip!!.text = mError
-        mViewTransition = ViewTransition(progress, mTip)
-        if (mValid) {
-            mViewTransition!!.showView(0, false)
-        } else {
-            mViewTransition!!.showView(1, false)
+        val progress = view.findViewById<View>(R.id.progress)
+        val tipView = view.findViewById<TextView>(R.id.tip).apply {
+            ContextCompat.getDrawable(requireContext(), R.drawable.big_sad_pandroid)?.let { drawable ->
+                drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+                setCompoundDrawables(null, drawable, null, null)
+            }
+            setOnClickListener {
+                if (doJobs()) {
+                    valid = true
+                    viewTransition?.showView(0, true)
+                }
+            }
+            text = error
+        }
+        tip = tipView
+        viewTransition = ViewTransition(progress, tipView).apply {
+            showView(if (valid) 0 else 1, false)
         }
         return view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        mTip = null
-        mViewTransition = null
-    }
-
-    override fun onClick(v: View) {
-        if (mTip === v) {
-            if (doJobs()) {
-                mValid = true
-                // Show progress
-                if (null != mViewTransition) {
-                    mViewTransition!!.showView(0, true)
-                }
-            }
-        }
+        tip = null
+        viewTransition = null
     }
 
     private fun onGetGalleryTokenSuccess(result: String) {
-        val arg = Bundle()
-        arg.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
-        arg.putLong(GalleryDetailScene.KEY_GID, mGid)
-        arg.putString(GalleryDetailScene.KEY_TOKEN, result)
-        arg.putInt(GalleryDetailScene.KEY_PAGE, mPage)
-        startScene(Announcer(GalleryDetailScene::class.java, arg))
+        val args = Bundle().apply {
+            putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
+            putLong(GalleryDetailScene.KEY_GID, gid)
+            putString(GalleryDetailScene.KEY_TOKEN, result)
+            putInt(GalleryDetailScene.KEY_PAGE, page)
+        }
+        startScene(Announcer(GalleryDetailScene::class.java, args))
         finish()
     }
 
     private fun onGetGalleryTokenFailure(e: Exception) {
-        mValid = false
-        val context = context
-        if (null != context && null != mViewTransition && null != mTip) {
-            // Show tip
-            mError = ExceptionUtils.getReadableString(e)
-            mViewTransition!!.showView(1)
-            mTip!!.text = mError
-        }
+        valid = false
+        context ?: return
+        val transition = viewTransition ?: return
+        val tipView = tip ?: return
+        error = ExceptionUtils.getReadableString(e)
+        transition.showView(1)
+        tipView.text = error
     }
 
     private inner class GetGalleryTokenListener(
         context: Context,
     ) : EhCallback<ProgressScene, String>(context) {
         override fun onSuccess(result: String) {
-            val scene = this@ProgressScene
-            scene.onGetGalleryTokenSuccess(result)
+            onGetGalleryTokenSuccess(result)
         }
 
         override fun onFailure(e: Exception) {
-            val scene = this@ProgressScene
-            scene.onGetGalleryTokenFailure(e)
+            onGetGalleryTokenFailure(e)
         }
 
         override fun onCancel() {}

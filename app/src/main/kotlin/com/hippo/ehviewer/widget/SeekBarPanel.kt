@@ -57,21 +57,18 @@ class SeekBarPanel @JvmOverloads constructor(
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        seekBar = ViewUtils.requireViewById(this, R.id.seek_bar) as SeekBar
+        seekBar = findViewById(R.id.seek_bar)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (seekBar == null) {
-            return super.onTouchEvent(event)
-        } else {
-            ViewUtils.locationInAncestor(seekBar!!, location, this)
-            val offsetX = -location[0].toFloat()
-            val offsetY = -location[1].toFloat()
-            event.offsetLocation(offsetX, offsetY)
-            seekBar!!.onTouchEvent(event)
-            event.offsetLocation(-offsetX, -offsetY)
-            return true
-        }
+        val bar = seekBar ?: return super.onTouchEvent(event)
+        ViewUtils.locationInAncestor(bar, location, this)
+        val offsetX = -location[0].toFloat()
+        val offsetY = -location[1].toFloat()
+        event.offsetLocation(offsetX, offsetY)
+        bar.onTouchEvent(event)
+        event.offsetLocation(-offsetX, -offsetY)
+        return true
     }
 }

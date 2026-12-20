@@ -21,6 +21,7 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import com.hippo.ehviewer.R
+import kotlin.math.min
 
 open class MaxSizeContainer @JvmOverloads constructor(
     context: Context,
@@ -49,7 +50,7 @@ open class MaxSizeContainer @JvmOverloads constructor(
         var size = MeasureSpec.getSize(measureSpec)
         var mode = MeasureSpec.getMode(measureSpec)
         when (mode) {
-            MeasureSpec.AT_MOST -> size = Math.min(size, max)
+            MeasureSpec.AT_MOST -> size = min(size, max)
             MeasureSpec.UNSPECIFIED -> {
                 size = max
                 mode = MeasureSpec.AT_MOST
