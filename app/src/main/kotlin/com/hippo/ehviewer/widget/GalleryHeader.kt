@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.RequiresApi
 import androidx.core.view.DisplayCutoutCompat
+import androidx.core.view.children
 import com.hippo.ehviewer.R
 
 class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
@@ -33,9 +34,9 @@ class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context,
     private val location = IntArray(2)
     private var displayCutout: DisplayCutoutCompat? = null
     private var topInsets = 0
-    private var battery: View? = null
-    private var progress: View? = null
-    private var clock: View? = null
+    private lateinit var battery: View
+    private lateinit var progress: View
+    private lateinit var clock: View
     private var lastX = 0
     private var lastY = 0
 
@@ -62,21 +63,21 @@ class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context,
 
     private fun placeChild(rect: Rect, view: View, width: Int, paddingLeft: Int, paddingRight: Int) {
         val lp = view.layoutParams as MarginLayoutParams
-        val left = when {
-            view === battery -> paddingLeft + lp.leftMargin
-            view === progress -> paddingLeft + (width - paddingLeft - paddingRight) / 2 - view.measuredWidth / 2
+        val left = when (view) {
+            battery -> paddingLeft + lp.leftMargin
+            progress -> paddingLeft + (width - paddingLeft - paddingRight) / 2 - view.measuredWidth / 2
             else -> width - paddingRight - lp.rightMargin - view.measuredWidth
         }
         rect.set(left, lp.topMargin + topInsets, left + view.measuredWidth, lp.topMargin + topInsets + view.measuredHeight)
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun offsetVertically(rect: Rect, view: View, width: Int): Boolean {
+    private fun offsetVertically(cutout: DisplayCutoutCompat, rect: Rect, view: View, width: Int): Boolean {
         var offset = 0
         placeChild(rect, view, width, 0, 0)
         rect.offset(lastX, lastY)
-        for (notch in displayCutout!!.boundingRects) {
-            if (Rect.intersects(notch, rect)) offset = Math.max(offset, notch.bottom - lastY)
+        for (notch in cutout.boundingRects) {
+            if (Rect.intersects(notch, rect)) offset = maxOf(offset, notch.bottom - lastY)
         }
         if (offset == 0) return false
         rect.offset(-lastX, -lastY)
@@ -85,23 +86,23 @@ class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context,
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun getOffsetLeft(rect: Rect, view: View, width: Int): Int {
+    private fun getOffsetLeft(cutout: DisplayCutoutCompat, rect: Rect, view: View, width: Int): Int {
         var offset = 0
         placeChild(rect, view, width, 0, 0)
         rect.offset(lastX, lastY)
-        for (notch in displayCutout!!.boundingRects) {
-            if (Rect.intersects(notch, rect)) offset = Math.max(offset, notch.right - lastX)
+        for (notch in cutout.boundingRects) {
+            if (Rect.intersects(notch, rect)) offset = maxOf(offset, notch.right - lastX)
         }
         return offset
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun getOffsetRight(rect: Rect, view: View, width: Int): Int {
+    private fun getOffsetRight(cutout: DisplayCutoutCompat, rect: Rect, view: View, width: Int): Int {
         var offset = 0
         placeChild(rect, view, width, 0, 0)
         rect.offset(lastX, lastY)
-        for (notch in displayCutout!!.boundingRects) {
-            if (Rect.intersects(notch, rect)) offset = Math.max(offset, lastX + width - notch.left)
+        for (notch in cutout.boundingRects) {
+            if (Rect.intersects(notch, rect)) offset = maxOf(offset, lastX + width - notch.left)
         }
         return offset
     }
@@ -110,23 +111,20 @@ class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context,
         check(MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY)
         val width = MeasureSpec.getSize(widthMeasureSpec)
         var height = 0
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
+        for (child in children) {
             measureChild(child, widthMeasureSpec, heightMeasureSpec)
             val lp = child.layoutParams as MarginLayoutParams
-            height = Math.max(height, child.measuredHeight + lp.topMargin + topInsets)
+            height = maxOf(height, child.measuredHeight + lp.topMargin + topInsets)
         }
-        val battery = battery!!
-        val progress = progress!!
-        val clock = clock!!
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && displayCutout != null) {
-            if (offsetVertically(progressRect, progress, width)) {
-                offsetVertically(batteryRect, battery, width)
-                offsetVertically(clockRect, clock, width)
-                height = Math.max(progressRect.bottom, Math.max(batteryRect.bottom, clockRect.bottom))
+        val cutout = displayCutout
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && cutout != null) {
+            if (offsetVertically(cutout, progressRect, progress, width)) {
+                offsetVertically(cutout, batteryRect, battery, width)
+                offsetVertically(cutout, clockRect, clock, width)
+                height = maxOf(progressRect.bottom, batteryRect.bottom, clockRect.bottom)
             } else {
-                val left = getOffsetLeft(batteryRect, battery, width)
-                val right = getOffsetRight(clockRect, clock, width)
+                val left = getOffsetLeft(cutout, batteryRect, battery, width)
+                val right = getOffsetRight(cutout, clockRect, clock, width)
                 placeChild(batteryRect, battery, width, left, right)
                 placeChild(progressRect, progress, width, left, right)
                 placeChild(clockRect, clock, width, left, right)
@@ -140,9 +138,9 @@ class GalleryHeader(context: Context, attrs: AttributeSet?) : ViewGroup(context,
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        battery!!.layout(batteryRect.left, batteryRect.top, batteryRect.right, batteryRect.bottom)
-        progress!!.layout(progressRect.left, progressRect.top, progressRect.right, progressRect.bottom)
-        clock!!.layout(clockRect.left, clockRect.top, clockRect.right, clockRect.bottom)
+        battery.layout(batteryRect.left, batteryRect.top, batteryRect.right, batteryRect.bottom)
+        progress.layout(progressRect.left, progressRect.top, progressRect.right, progressRect.bottom)
+        clock.layout(clockRect.left, clockRect.top, clockRect.right, clockRect.bottom)
         getLocationOnScreen(location)
         if (lastX != location[0] || lastY != location[1]) {
             lastX = location[0]

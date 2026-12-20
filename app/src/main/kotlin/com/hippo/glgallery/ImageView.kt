@@ -24,7 +24,8 @@ import com.hippo.glview.image.ImageTexture
 import com.hippo.glview.view.GLView
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.MathUtils
-import java.util.Arrays
+import kotlin.math.max
+import kotlin.math.min
 
 internal class ImageView : GLView(), ImageTexture.Callback {
     private val dst = RectF()
@@ -46,9 +47,9 @@ internal class ImageView : GLView(), ImageTexture.Callback {
     private var positionInRootDirty = true
     private var enableCustomPlace = false
 
-    override fun getSuggestedMinimumWidth(): Int = Math.max(super.getSuggestedMinimumWidth(), if (imageTexture == null) 0 else textureWidth)
+    override fun getSuggestedMinimumWidth(): Int = max(super.getSuggestedMinimumWidth(), if (imageTexture == null) 0 else textureWidth)
 
-    override fun getSuggestedMinimumHeight(): Int = Math.max(super.getSuggestedMinimumHeight(), if (imageTexture == null) 0 else textureHeight)
+    override fun getSuggestedMinimumHeight(): Int = max(super.getSuggestedMinimumHeight(), if (imageTexture == null) 0 else textureHeight)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         if (imageTexture == null) {
@@ -68,12 +69,12 @@ internal class ImageView : GLView(), ImageTexture.Callback {
                 heightSize
             } else {
                 val height = (widthSize / ratio).toInt()
-                if (heightMode == MeasureSpec.AT_MOST) Math.min(height, heightSize) else height
+                if (heightMode == MeasureSpec.AT_MOST) min(height, heightSize) else height
             }
         } else if (heightMode == MeasureSpec.EXACTLY) {
             measuredHeight = heightSize
             measuredWidth = (heightSize * ratio).toInt()
-            if (widthMode == MeasureSpec.AT_MOST) measuredWidth = Math.min(measuredWidth, widthSize)
+            if (widthMode == MeasureSpec.AT_MOST) measuredWidth = min(measuredWidth, widthSize)
         }
         if (measuredWidth == -1 || measuredHeight == -1) {
             super.onMeasure(widthSpec, heightSpec)
@@ -100,9 +101,9 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         scaleDefault[0] = 1f
         scaleDefault[1] = getWidth().toFloat() / textureWidth
         scaleDefault[2] = getHeight().toFloat() / textureHeight
-        scaleDefault[3] = Math.max(scaleDefault[1], scaleDefault[2]) * 2
+        scaleDefault[3] = max(scaleDefault[1], scaleDefault[2]) * 2
         for (i in 0..3) scaleDefault[i] = MathUtils.clamp(scaleDefault[i], SCALE_MIN, SCALE_MAX)
-        Arrays.sort(scaleDefault)
+        scaleDefault.sort()
     }
 
     fun getImageTexture(): ImageTexture? = imageTexture
@@ -117,8 +118,8 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         imageTexture = texture
         if (texture != null) {
             texture.textureCallback = this
-            textureWidth = Math.max(texture.getWidth(), 1)
-            textureHeight = Math.max(texture.getHeight(), 1)
+            textureWidth = max(texture.getWidth(), 1)
+            textureHeight = max(texture.getHeight(), 1)
             getValidRect(validRect)
             if (!validRect.isEmpty) {
                 startAnimation(alphaAnimation, true)
@@ -143,13 +144,13 @@ internal class ImageView : GLView(), ImageTexture.Callback {
     fun canFling(): Boolean = ensureScaleOffset() &&
         (dst.left < 0f || dst.top < 0f || dst.right > getWidth() || dst.bottom > getHeight())
 
-    fun getMaxDx(): Int = if (ensureScaleOffset()) Math.max(0, -dst.left.toInt()) else 0
+    fun getMaxDx(): Int = if (ensureScaleOffset()) max(0, -dst.left.toInt()) else 0
 
-    fun getMinDx(): Int = if (ensureScaleOffset()) Math.min(0, getWidth() - dst.right.toInt()) else 0
+    fun getMinDx(): Int = if (ensureScaleOffset()) min(0, getWidth() - dst.right.toInt()) else 0
 
-    fun getMaxDy(): Int = if (ensureScaleOffset()) Math.max(0, -dst.top.toInt()) else 0
+    fun getMaxDy(): Int = if (ensureScaleOffset()) max(0, -dst.top.toInt()) else 0
 
-    fun getMinDy(): Int = if (ensureScaleOffset()) Math.min(0, getHeight() - dst.bottom.toInt()) else 0
+    fun getMinDy(): Int = if (ensureScaleOffset()) min(0, getHeight() - dst.bottom.toInt()) else 0
 
     fun getScale(): Float = scale
 

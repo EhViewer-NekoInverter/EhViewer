@@ -435,8 +435,8 @@ class DownloadsScene :
         val dialog = builder.show()
         val button: View? = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
         button?.setOnClickListener {
-            val text = builder.text.trim { it <= ' ' }
-            if (TextUtils.isEmpty(text)) {
+            val text = builder.text.trim()
+            if (text.isEmpty()) {
                 builder.setError(getString(R.string.text_is_empty))
             } else {
                 builder.setError(null)
@@ -1185,7 +1185,7 @@ class DownloadsScene :
         override fun onClick(v: View) {
             context ?: return
             val text = mBuilder.text
-            if (TextUtils.isEmpty(text)) {
+            if (text.isEmpty()) {
                 mBuilder.setError(getString(R.string.label_text_is_empty))
             } else if (getString(R.string.download_all) == text || getString(R.string.default_download_label_name) == text) {
                 mBuilder.setError(getString(R.string.label_text_is_invalid))
@@ -1216,7 +1216,7 @@ class DownloadsScene :
         override fun onClick(v: View) {
             context ?: return
             val text = mBuilder.text
-            if (TextUtils.isEmpty(text)) {
+            if (text.isEmpty()) {
                 mBuilder.setError(getString(R.string.label_text_is_empty))
             } else if (getString(R.string.download_all) == text || getString(R.string.default_download_label_name) == text) {
                 mBuilder.setError(getString(R.string.label_text_is_invalid))
@@ -1324,12 +1324,12 @@ class DownloadsScene :
 
         private fun getAuthor(title: String): String {
             val matcher = PATTERN_AUTHOR.find(title) ?: return ""
-            return matcher.groupValues[1].trim { it <= ' ' }
+            return matcher.groupValues[1].trim()
         }
 
         private fun getName(title: String): String {
             val matcher = PATTERN_NAME.find(title) ?: return title
-            return matcher.groupValues[1].trim { it <= ' ' }
+            return matcher.groupValues[1].trim()
         }
     }
 }

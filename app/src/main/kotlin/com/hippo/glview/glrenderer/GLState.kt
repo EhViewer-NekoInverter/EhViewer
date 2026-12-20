@@ -19,6 +19,7 @@ package com.hippo.glview.glrenderer
 import android.graphics.Color
 import javax.microedition.khronos.opengles.GL10
 import javax.microedition.khronos.opengles.GL11
+import kotlin.math.roundToInt
 
 internal class GLState(private val gl: GL11, private val opaqueAlpha: Float) {
     private var texEnvMode = GL11.GL_REPLACE
@@ -70,10 +71,10 @@ internal class GLState(private val gl: GL11, private val opaqueAlpha: Float) {
         setTextureTarget(0)
         val prealpha = (color ushr 24) * alpha * 65535f / 255f / 255f
         gl.glColor4x(
-            Math.round(((color shr 16) and 0xff) * prealpha),
-            Math.round(((color shr 8) and 0xff) * prealpha),
-            Math.round((color and 0xff) * prealpha),
-            Math.round(255 * prealpha),
+            (((color shr 16) and 0xff) * prealpha).roundToInt(),
+            (((color shr 8) and 0xff) * prealpha).roundToInt(),
+            ((color and 0xff) * prealpha).roundToInt(),
+            (255 * prealpha).roundToInt(),
         )
     }
 

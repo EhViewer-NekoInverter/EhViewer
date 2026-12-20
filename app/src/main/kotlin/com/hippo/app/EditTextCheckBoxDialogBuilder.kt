@@ -20,12 +20,9 @@ package com.hippo.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.TextView
-import android.widget.TextView.OnEditorActionListener
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
@@ -37,10 +34,7 @@ class EditTextCheckBoxDialogBuilder(
     hint: String?,
     checkText: String?,
     checked: Boolean,
-) : AlertDialog.Builder(
-    context,
-),
-    OnEditorActionListener {
+) : AlertDialog.Builder(context) {
     private val checkBox: CheckBox
     val isChecked: Boolean
         get() = checkBox.isChecked
@@ -56,23 +50,26 @@ class EditTextCheckBoxDialogBuilder(
 
     override fun create(): AlertDialog = super.create().also { dialog = it }
 
-    override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean = dialog?.let {
-        it.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
-        true
-    } ?: false
-
     init {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_edittextcheckbox_builder, null)
         setView(view)
-        checkBox = view.findViewById(R.id.checkbox)
-        checkBox.text = checkText
-        checkBox.isChecked = checked
+        checkBox = view.findViewById<CheckBox>(R.id.checkbox).apply {
+            this.text = checkText
+            isChecked = checked
+        }
         view.setOnClickListener { checkBox.toggle() }
-        editText = view.findViewById(R.id.edit_text)
-        editText.setText(text)
-        editText.setSelection(editText.text.length)
-        editText.setOnEditorActionListener(this)
-        textInputLayout = view.findViewById(R.id.text_input_layout)
-        textInputLayout.hint = hint
+        editText = view.findViewById<EditText>(R.id.edit_text).apply {
+            setText(text)
+            setSelection(this.text.length)
+            setOnEditorActionListener { _, _, _ ->
+                dialog?.let {
+                    it.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
+                    true
+                } ?: false
+            }
+        }
+        textInputLayout = view.findViewById<TextInputLayout>(R.id.text_input_layout).apply {
+            this.hint = hint
+        }
     }
 }

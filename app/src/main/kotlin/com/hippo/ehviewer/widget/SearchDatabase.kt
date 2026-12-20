@@ -43,7 +43,7 @@ class SearchDatabase private constructor(context: Context) {
                 if (cursor.moveToFirst()) {
                     while (!cursor.isAfterLast) {
                         val suggestion = cursor.getString(queryIndex)
-                        if (!prefix!!.equals(suggestion)) queries.add(suggestion)
+                        if (prefix != suggestion) queries.add(suggestion)
                         cursor.moveToNext()
                     }
                 }
@@ -106,7 +106,6 @@ class SearchDatabase private constructor(context: Context) {
         private const val MAX_HISTORY = 100
         private var instance: SearchDatabase? = null
 
-        @JvmStatic
         fun getInstance(context: Context): SearchDatabase = instance ?: SearchDatabase(context.applicationContext)
             .also { instance = it }
     }

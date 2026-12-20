@@ -316,10 +316,8 @@ class GalleryPreviewsScene : ToolbarScene() {
         private var mDialog: Dialog? = null
         fun setDialog(dialog: AlertDialog) {
             mDialog = dialog
-            (ViewUtils.requireViewById(dialog, R.id.start) as TextView).text =
-                String.format(Locale.US, "%d", 1)
-            (ViewUtils.requireViewById(dialog, R.id.end) as TextView).text =
-                String.format(Locale.US, "%d", mPages)
+            (ViewUtils.requireViewById(dialog, R.id.start) as TextView).text = "1"
+            (ViewUtils.requireViewById(dialog, R.id.end) as TextView).text = mPages.toString()
             mSlider = ViewUtils.requireViewById(dialog, R.id.slider) as Slider
             mSlider!!.setRange(1, mPages)
             mSlider!!.progress = mCurrentPage + 1

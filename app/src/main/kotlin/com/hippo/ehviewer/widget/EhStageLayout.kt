@@ -33,36 +33,21 @@ class EhStageLayout @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyle: Int = 0,
-) : StageLayout(
-    context,
-    attrs,
-    defStyle,
-),
-    AttachedBehavior {
-    private var aboveSnackViewList: MutableList<View>? = null
+) : StageLayout(context, attrs, defStyle), AttachedBehavior {
+    private val aboveSnackViewList = mutableListOf<View>()
 
     fun addAboveSnackView(view: View) {
-        if (null == aboveSnackViewList) {
-            aboveSnackViewList = ArrayList()
-        }
-        aboveSnackViewList!!.add(view)
+        aboveSnackViewList.add(view)
     }
 
     fun removeAboveSnackView(view: View) {
-        if (null == aboveSnackViewList) {
-            return
-        }
-        aboveSnackViewList!!.remove(view)
+        aboveSnackViewList.remove(view)
     }
 
     val aboveSnackViewCount: Int
-        get() = if (null == aboveSnackViewList) 0 else aboveSnackViewList!!.size
+        get() = aboveSnackViewList.size
 
-    fun getAboveSnackViewAt(index: Int): View? = if (null == aboveSnackViewList || index < 0 || index >= aboveSnackViewList!!.size) {
-        null
-    } else {
-        aboveSnackViewList!![index]
-    }
+    fun getAboveSnackViewAt(index: Int): View? = aboveSnackViewList.getOrNull(index)
 
     override fun getBehavior(): Behavior = Behavior()
 
@@ -80,20 +65,16 @@ class EhStageLayout @JvmOverloads constructor(
             dependency: View,
         ): Boolean {
             for (i in 0 until child.aboveSnackViewCount) {
-                val view = child.getAboveSnackViewAt(i)
-                if (view != null) {
-                    val translationY = min(
-                        0.0,
-                        (
-                            dependency.translationY - dependency.height - LayoutUtils.dpToPx(
-                                view.context,
-                                8f,
-                            )
-                            ).toDouble(),
-                    ).toFloat()
-                    view.animate().setInterpolator(FastOutSlowInInterpolator())
-                        .translationY(translationY).setDuration(150).start()
-                }
+                val view = child.getAboveSnackViewAt(i) ?: continue
+                val translationY = min(
+                    0f,
+                    dependency.translationY - dependency.height - LayoutUtils.dpToPx(view.context, 8f),
+                )
+                view.animate()
+                    .setInterpolator(FastOutSlowInInterpolator())
+                    .translationY(translationY)
+                    .setDuration(150)
+                    .start()
             }
             return false
         }
@@ -104,8 +85,11 @@ class EhStageLayout @JvmOverloads constructor(
             dependency: View,
         ) {
             for (i in 0 until child.aboveSnackViewCount) {
-                child.getAboveSnackViewAt(i)?.animate()?.setInterpolator(FastOutSlowInInterpolator())?.translationY(0f)
-                    ?.setDuration(75)?.start()
+                child.getAboveSnackViewAt(i)?.animate()
+                    ?.setInterpolator(FastOutSlowInInterpolator())
+                    ?.translationY(0f)
+                    ?.setDuration(75)
+                    ?.start()
             }
         }
     }

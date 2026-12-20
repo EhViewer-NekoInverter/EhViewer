@@ -28,93 +28,71 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.isVisible
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.unifile.UniFile
 import com.hippo.unifile.openInputStream
 import com.hippo.unifile.sha1
-import com.hippo.yorozuya.ViewUtils
 import java.io.FileInputStream
 
 class ImageSearchLayout @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : LinearLayout(
-    context,
-    attrs,
-    defStyleAttr,
-),
-    View.OnClickListener {
-    private var preview: ImageView? = null
-    private var selectImage: View? = null
+) : LinearLayout(context, attrs, defStyleAttr) {
+    private val preview: ImageView
+    private val selectImage: View
     private var helper: Helper? = null
     private var imageUri: Uri? = null
 
     init {
         orientation = VERTICAL
-        setDividerDrawable(ContextCompat.getDrawable(context, R.drawable.spacer_keyline))
-        setShowDividers(SHOW_DIVIDER_MIDDLE)
-        setClipChildren(false)
+        dividerDrawable = ContextCompat.getDrawable(context, R.drawable.spacer_keyline)
+        showDividers = SHOW_DIVIDER_MIDDLE
+        clipChildren = false
         clipToPadding = false
         LayoutInflater.from(context).inflate(R.layout.widget_image_search, this)
-        preview = ViewUtils.requireViewById(this, R.id.preview) as ImageView
-        selectImage = ViewUtils.requireViewById(this, R.id.select_image)
-        selectImage!!.setOnClickListener(this)
+        preview = findViewById(R.id.preview)
+        selectImage = findViewById<View>(R.id.select_image).apply {
+            setOnClickListener { helper?.onSelectImage() }
+        }
     }
 
     fun setHelper(helper: Helper?) {
         this.helper = helper
     }
 
-    override fun onClick(v: View) {
-        if (v === selectImage) {
-            if (null != helper) {
-                helper!!.onSelectImage()
-            }
-        }
-    }
-
     fun setImageUri(imageUri: Uri?) {
-        if (null == imageUri) {
-            return
-        }
-        val context = context
+        imageUri ?: return
         UniFile.fromUri(context, imageUri)?.openInputStream().use {
             val bitmap = BitmapFactory.decodeStream(it) ?: return
             this.imageUri = imageUri
-            preview!!.setImageBitmap(bitmap)
-            preview!!.setVisibility(VISIBLE)
+            preview.setImageBitmap(bitmap)
+            preview.isVisible = true
         }
     }
 
     private fun setImagePath(imagePath: String?) {
-        if (null == imagePath) {
-            return
-        }
+        imagePath ?: return
         FileInputStream(imagePath).use {
             val bitmap = BitmapFactory.decodeStream(it) ?: return
             imageUri = imagePath.toUri()
-            preview!!.setImageBitmap(bitmap)
-            preview!!.setVisibility(VISIBLE)
+            preview.setImageBitmap(bitmap)
+            preview.isVisible = true
         }
     }
 
     fun formatListUrlBuilder(builder: ListUrlBuilder) {
-        if (null == imageUri) {
-            throw EhException(context.getString(R.string.select_image_first))
-        }
-        UniFile.fromUri(context, imageUri!!)?.sha1()?.let {
+        val uri = imageUri ?: throw EhException(context.getString(R.string.select_image_first))
+        UniFile.fromUri(context, uri)?.sha1()?.let {
             builder.hash = it
         }
     }
 
-    override fun onSaveInstanceState(): Parcelable {
-        val superState = super.onSaveInstanceState()
-        val ss = SavedState(superState)
-        ss.imagePath = imageUri.toString()
-        return ss
+    override fun onSaveInstanceState(): Parcelable = SavedState(super.onSaveInstanceState()).apply {
+        imagePath = imageUri?.toString()
     }
 
     override fun onRestoreInstanceState(state: Parcelable) {

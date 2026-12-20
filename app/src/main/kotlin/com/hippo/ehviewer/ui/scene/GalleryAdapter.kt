@@ -190,7 +190,7 @@ internal abstract class GalleryAdapter(
                 holder.thumb.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
                 holder.title.text = EhUtils.getSuitableTitle(gi)
                 holder.uploader!!.alpha = if (gi.disowned) .5f else 1f
-                if (TextUtils.isEmpty(gi.uploader)) {
+                if (gi.uploader.isNullOrEmpty()) {
                     holder.uploader.text = null
                     holder.uploader.visibility = View.GONE
                 } else {
@@ -213,7 +213,7 @@ internal abstract class GalleryAdapter(
                     holder.pages.text = gi.pages.toString() + "P"
                     holder.pages.visibility = View.VISIBLE
                 }
-                if (TextUtils.isEmpty(gi.simpleLanguage)) {
+                if (gi.simpleLanguage.isNullOrEmpty()) {
                     holder.simpleLanguage.text = null
                     holder.simpleLanguage.visibility = View.GONE
                 } else {

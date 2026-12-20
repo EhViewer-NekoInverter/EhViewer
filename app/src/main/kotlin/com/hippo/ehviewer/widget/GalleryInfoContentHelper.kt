@@ -30,14 +30,11 @@ abstract class GalleryInfoContentHelper : ContentHelper<GalleryInfo?>() {
     private val listener: FavouriteStatusRouter.Listener
 
     @SuppressLint("UseSparseArrays")
-    private var map: MutableMap<Long, GalleryInfo> = HashMap()
+    private var map: MutableMap<Long, GalleryInfo> = mutableMapOf()
 
     init {
-        listener = FavouriteStatusRouter.Listener { gid: Long, slot: Int ->
-            val info = map[gid]
-            if (info != null) {
-                info.favoriteSlot = slot
-            }
+        listener = FavouriteStatusRouter.Listener { gid, slot ->
+            map[gid]?.favoriteSlot = slot
         }
         EhApplication.favouriteStatusRouter.addListener(listener)
     }
@@ -47,17 +44,11 @@ abstract class GalleryInfoContentHelper : ContentHelper<GalleryInfo?>() {
     }
 
     override fun onAddData(data: List<GalleryInfo?>) {
-        for (info in data) {
-            info?.let {
-                map[info.gid] = info
-            }
-        }
+        data.filterNotNull().forEach { map[it.gid] = it }
     }
 
     override fun onRemoveData(data: List<GalleryInfo?>) {
-        for (info in data) {
-            info?.let { map.remove(info.gid) }
-        }
+        data.filterNotNull().forEach { map.remove(it.gid) }
     }
 
     override fun onClearData() {
@@ -66,10 +57,8 @@ abstract class GalleryInfoContentHelper : ContentHelper<GalleryInfo?>() {
 
     override fun saveInstanceState(superState: Parcelable?): Parcelable {
         val bundle = super.saveInstanceState(superState) as Bundle
-
         // TODO It's a bad design
-        val router = EhApplication.favouriteStatusRouter
-        val id = router.saveDataMap(map)
+        val id = EhApplication.favouriteStatusRouter.saveDataMap(map)
         bundle.putInt(KEY_DATA_MAP, id)
         return bundle
     }
@@ -78,11 +67,7 @@ abstract class GalleryInfoContentHelper : ContentHelper<GalleryInfo?>() {
         val bundle = state as Bundle
         val id = bundle.getInt(KEY_DATA_MAP, IntIdGenerator.INVALID_ID)
         if (id != IntIdGenerator.INVALID_ID) {
-            val router = EhApplication.favouriteStatusRouter
-            val map = router.restoreDataMap(id)
-            if (map != null) {
-                this.map = map
-            }
+            EhApplication.favouriteStatusRouter.restoreDataMap(id)?.let { map = it }
         }
         return super.restoreInstanceState(state)
     }

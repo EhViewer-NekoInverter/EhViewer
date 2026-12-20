@@ -432,7 +432,7 @@ class GalleryDetailScene :
                                 .show()
                             dialog.getButton(DialogInterface.BUTTON_POSITIVE)
                                 .setOnClickListener {
-                                    voteTag(builder.text.trim { it <= ' ' }, 1)
+                                    voteTag(builder.text.trim(), 1)
                                     dialog.dismiss()
                                 }
                             return true

@@ -46,68 +46,69 @@ class EhFragment : BasePreferenceFragment() {
         val listMode = findPreference<Preference>(Settings.KEY_LIST_MODE)
         val showTagTranslations = findPreference<Preference>(Settings.KEY_SHOW_TAG_TRANSLATIONS)
         val tagTranslationsSource = findPreference<Preference>(Settings.KEY_TAG_TRANSLATIONS_SOURCE)
-        detailSize = findPreference(Settings.KEY_DETAIL_SIZE)!!
-        listThumbSize = findPreference(Settings.KEY_LIST_THUMB_SIZE)!!
-        thumbSize = findPreference(Settings.KEY_THUMB_SIZE)!!
-        thumbShowTitle = findPreference(Settings.KEY_THUMB_SHOW_TITLE)!!
+        detailSize = requireNotNull(findPreference(Settings.KEY_DETAIL_SIZE))
+        listThumbSize = requireNotNull(findPreference(Settings.KEY_LIST_THUMB_SIZE))
+        thumbSize = requireNotNull(findPreference(Settings.KEY_THUMB_SIZE))
+        thumbShowTitle = requireNotNull(findPreference(Settings.KEY_THUMB_SHOW_TITLE))
 
-        gallerySite!!.onPreferenceChangeListener = this
-        theme!!.onPreferenceChangeListener = this
-        blackDarkTheme!!.onPreferenceChangeListener = this
-        listMode!!.onPreferenceChangeListener = this
-        showTagTranslations!!.onPreferenceChangeListener = this
+        gallerySite?.onPreferenceChangeListener = this
+        theme?.onPreferenceChangeListener = this
+        blackDarkTheme?.onPreferenceChangeListener = this
+        listMode?.onPreferenceChangeListener = this
+        showTagTranslations?.onPreferenceChangeListener = this
         detailSize.onPreferenceChangeListener = this
         listThumbSize.onPreferenceChangeListener = this
         thumbSize.onPreferenceChangeListener = this
         thumbShowTitle.onPreferenceChangeListener = this
         Settings.displayName?.let { account?.summary = it }
         if (!EhTagDatabase.isTranslatable(requireActivity())) {
-            if (!Settings.showTagTranslations) {
+            if (!Settings.showTagTranslations && showTagTranslations != null) {
                 preferenceScreen.removePreference(showTagTranslations)
             }
-            preferenceScreen.removePreference(tagTranslationsSource!!)
+            tagTranslationsSource?.let(preferenceScreen::removePreference)
         }
         if (!EhCookieStore.hasSignedIn()) {
-            Settings.SIGN_IN_REQUIRED.forEach {
-                val preference = findPreference<Preference>(it)
-                preferenceScreen.removePreference(preference!!)
+            Settings.SIGN_IN_REQUIRED.forEach { key ->
+                findPreference<Preference>(key)?.let(preferenceScreen::removePreference)
             }
         }
         updateListPreference(Settings.listMode)
     }
 
     override fun onPreferenceChange(preference: Preference, newValue: Any): Boolean {
-        val key = preference.key
-        if (Settings.KEY_THEME == key) {
-            AppCompatDelegate.setDefaultNightMode((newValue as String).toInt())
-            requireActivity().recreate()
-        } else if (Settings.KEY_BLACK_DARK_THEME == key) {
-            if (requireActivity().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES > 0) {
-                EhApplication.application.recreateAllActivity()
+        when (preference.key) {
+            Settings.KEY_THEME -> {
+                AppCompatDelegate.setDefaultNightMode((newValue as String).toInt())
+                requireActivity().recreate()
             }
-        } else if (Settings.KEY_GALLERY_SITE == key) {
-            requireActivity().setResult(Activity.RESULT_OK)
-            lifecycleScope.launchNonCancellable {
-                runCatching {
-                    EhEngine.getUConfig()
-                }.onFailure {
-                    Log.e("EhFragment", "Error", it)
+            Settings.KEY_BLACK_DARK_THEME -> {
+                if (requireActivity().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_YES > 0) {
+                    EhApplication.application.recreateAllActivity()
                 }
             }
-        } else if (Settings.KEY_LIST_MODE == key) {
-            updateListPreference((newValue as String).toInt())
-            requireActivity().setResult(Activity.RESULT_OK)
-        } else if (Settings.KEY_DETAIL_SIZE == key) {
-            requireActivity().setResult(Activity.RESULT_OK)
-        } else if (Settings.KEY_LIST_THUMB_SIZE == key) {
-            requireActivity().setResult(Activity.RESULT_OK)
-        } else if (Settings.KEY_THUMB_SIZE == key) {
-            requireActivity().setResult(Activity.RESULT_OK)
-        } else if (Settings.KEY_THUMB_SHOW_TITLE == key) {
-            requireActivity().setResult(Activity.RESULT_OK)
-        } else if (Settings.KEY_SHOW_TAG_TRANSLATIONS == key) {
-            if (java.lang.Boolean.TRUE == newValue) {
-                lifecycleScope.launchNonCancellable { EhTagDatabase.update(true) }
+            Settings.KEY_GALLERY_SITE -> {
+                requireActivity().setResult(Activity.RESULT_OK)
+                lifecycleScope.launchNonCancellable {
+                    runCatching {
+                        EhEngine.getUConfig()
+                    }.onFailure {
+                        Log.e("EhFragment", "Error", it)
+                    }
+                }
+            }
+            Settings.KEY_LIST_MODE -> {
+                updateListPreference((newValue as String).toInt())
+                requireActivity().setResult(Activity.RESULT_OK)
+            }
+            Settings.KEY_DETAIL_SIZE,
+            Settings.KEY_LIST_THUMB_SIZE,
+            Settings.KEY_THUMB_SIZE,
+            Settings.KEY_THUMB_SHOW_TITLE,
+            -> requireActivity().setResult(Activity.RESULT_OK)
+            Settings.KEY_SHOW_TAG_TRANSLATIONS -> {
+                if (newValue == true) {
+                    lifecycleScope.launchNonCancellable { EhTagDatabase.update(true) }
+                }
             }
         }
         return true

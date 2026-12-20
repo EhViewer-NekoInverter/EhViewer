@@ -362,12 +362,12 @@ class GalleryListScene :
         mSearchLayout!!.setNormalSearchMode(if (mode == MODE_SUBSCRIPTION) R.id.search_subscription_search else R.id.search_normal_search)
 
         // Update search edit text
-        if (!TextUtils.isEmpty(keyword) && null != mSearchBar && !mIsTopList) {
+        if (!keyword.isNullOrEmpty() && null != mSearchBar && !mIsTopList) {
             if (mode == ListUrlBuilder.MODE_TAG) {
-                keyword = wrapTagKeyword(keyword!!)
+                keyword = wrapTagKeyword(keyword)
             }
-            mSearchBar!!.setText(keyword!!)
-            mSearchBar!!.cursorToEnd()
+            mSearchBar?.setText(keyword)
+            mSearchBar?.cursorToEnd()
         }
 
         // Update title
@@ -376,7 +376,7 @@ class GalleryListScene :
 
         // Update nav checked item
         val checkedItemId: Int = when (mode) {
-            ListUrlBuilder.MODE_NORMAL -> if (EhUtils.NONE == category && TextUtils.isEmpty(keyword)) R.id.nav_homepage else 0
+            ListUrlBuilder.MODE_NORMAL -> if (EhUtils.NONE == category && keyword.isNullOrEmpty()) R.id.nav_homepage else 0
             MODE_SUBSCRIPTION -> R.id.nav_subscription
             MODE_WHATS_HOT -> R.id.nav_whats_hot
             MODE_TOPLIST -> R.id.nav_toplist
@@ -565,10 +565,10 @@ class GalleryListScene :
         val dialog = builder.show()
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             lifecycleScope.launchIO {
-                var text = builder.text.trim { it <= ' ' }
+                var text = builder.text.trim()
 
                 // Check name empty
-                if (TextUtils.isEmpty(text)) {
+                if (text.isEmpty()) {
                     withUIContext {
                         builder.setError(getString(R.string.name_is_empty))
                     }
@@ -733,7 +733,7 @@ class GalleryListScene :
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val text = builder.text.trim { it <= ' ' }
+                val text = builder.text.trim()
                 val goTo: Int = try {
                     text.toInt() - 1
                 } catch (_: NumberFormatException) {
@@ -753,7 +753,7 @@ class GalleryListScene :
             val yesterday = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY)
             val initialMillis = initial.toEpochMillis()
             val yesterdayMillis = yesterday.toEpochMillis()
-            val listValidators = ArrayList<DateValidator>()
+            val listValidators = mutableListOf<DateValidator>()
             listValidators.add(DateValidatorPointForward.from(initialMillis))
             listValidators.add(DateValidatorPointBackward.before(yesterdayMillis))
             val constraintsBuilder = CalendarConstraints.Builder()
@@ -785,8 +785,8 @@ class GalleryListScene :
             .setPositiveButton(android.R.string.ok, null)
             .show()
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            var text = builder.text.trim { it <= ' ' }
-            if (TextUtils.isEmpty(text)) text = "0"
+            var text = builder.text.trim()
+            if (text.isEmpty()) text = "0"
             val goTo: Int = try {
                 text.toInt() + 1
             } catch (_: NumberFormatException) {
@@ -1665,7 +1665,7 @@ class GalleryListScene :
             val category = urlBuilder.category
             return if (ListUrlBuilder.MODE_NORMAL == urlBuilder.mode &&
                 EhUtils.NONE == category &&
-                TextUtils.isEmpty(keyword) &&
+                keyword.isNullOrEmpty() &&
                 urlBuilder.advanceSearch == -1 &&
                 urlBuilder.minRating == -1 &&
                 urlBuilder.pageFrom == -1 &&
@@ -1674,7 +1674,7 @@ class GalleryListScene :
                 resources.getString(if (appName) R.string.app_name else R.string.homepage)
             } else if (MODE_SUBSCRIPTION == urlBuilder.mode &&
                 EhUtils.NONE == category &&
-                TextUtils.isEmpty(keyword) &&
+                keyword.isNullOrEmpty() &&
                 urlBuilder.advanceSearch == -1 &&
                 urlBuilder.minRating == -1 &&
                 urlBuilder.pageFrom == -1 &&
@@ -1691,7 +1691,7 @@ class GalleryListScene :
                     "15" -> resources.getString(R.string.toplist_yesterday)
                     else -> null
                 }
-            } else if (!TextUtils.isEmpty(keyword)) {
+            } else if (!keyword.isNullOrEmpty()) {
                 keyword
             } else if (MathUtils.hammingWeight(category) == 1) {
                 EhUtils.getCategory(category)

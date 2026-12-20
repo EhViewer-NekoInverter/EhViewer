@@ -33,7 +33,8 @@ import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 open class GLES20Canvas : GLCanvas {
     private val saveFlags = IntList()
@@ -311,8 +312,8 @@ open class GLES20Canvas : GLCanvas {
     }
 
     override fun fillSector(cx: Float, cy: Float, radiusX: Float, radiusY: Float, sweepAngle: Float, color: Int) {
-        val conjugateAngle = Math.abs(360 - MathUtils.positiveModulo(sweepAngle, 360f))
-        val conjugateCount = Math.round(COUNT_CIRCLE_VERTEX * conjugateAngle / 360)
+        val conjugateAngle = abs(360 - MathUtils.positiveModulo(sweepAngle, 360f))
+        val conjugateCount = (COUNT_CIRCLE_VERTEX * conjugateAngle / 360).roundToInt()
         if (conjugateCount == 0) {
             fillOval(cx, cy, radiusX, radiusY, color)
         } else if (conjugateCount < COUNT_CIRCLE_VERTEX) {
@@ -425,7 +426,7 @@ open class GLES20Canvas : GLCanvas {
         if (target.width() <= 0 || target.height() <= 0) return
         save(SAVE_FLAG_ALPHA)
         val currentAlpha = getAlpha()
-        val cappedRatio = Math.min(1f, Math.max(0f, ratio))
+        val cappedRatio = ratio.coerceIn(0f, 1f)
         setAlpha((1f - cappedRatio) * currentAlpha)
         drawTexture(from, src, target)
         if (Color.alpha(toColor) != 0) {
@@ -459,7 +460,7 @@ open class GLES20Canvas : GLCanvas {
     }
 
     override fun dumpStatisticsAndClear() {
-        val line = String.format(Locale.US, "MESH:%d, TEX_RECT:%d, FILL_RECT:%d, LINE:%d", countDrawMesh, countTextureRect, countFillRect, countDrawLine)
+        val line = "MESH:$countDrawMesh, TEX_RECT:$countTextureRect, FILL_RECT:$countFillRect, LINE:$countDrawLine"
         countDrawMesh = 0
         countTextureRect = 0
         countFillRect = 0
@@ -564,10 +565,10 @@ open class GLES20Canvas : GLCanvas {
         Matrix.scaleM(tempMatrix, 0, width.toFloat(), height.toFloat(), 1f)
         Matrix.multiplyMV(tempMatrix, MATRIX_SIZE, tempMatrix, 0, BOUNDS_COORDINATES, 0)
         Matrix.multiplyMV(tempMatrix, MATRIX_SIZE + 4, tempMatrix, 0, BOUNDS_COORDINATES, 4)
-        bounds.left = Math.round(tempMatrix[MATRIX_SIZE])
-        bounds.right = Math.round(tempMatrix[MATRIX_SIZE + 4])
-        bounds.top = Math.round(tempMatrix[MATRIX_SIZE + 1])
-        bounds.bottom = Math.round(tempMatrix[MATRIX_SIZE + 5])
+        bounds.left = tempMatrix[MATRIX_SIZE].roundToInt()
+        bounds.right = tempMatrix[MATRIX_SIZE + 4].roundToInt()
+        bounds.top = tempMatrix[MATRIX_SIZE + 1].roundToInt()
+        bounds.bottom = tempMatrix[MATRIX_SIZE + 5].roundToInt()
         bounds.sort()
     }
 

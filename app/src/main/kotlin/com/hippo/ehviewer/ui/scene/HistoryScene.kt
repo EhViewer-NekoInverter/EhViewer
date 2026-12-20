@@ -290,9 +290,10 @@ class HistoryScene : ToolbarScene() {
             ) { _: DialogInterface?, which: Int ->
                 when (which) {
                     0 -> {
-                        val intent = Intent(activity, GalleryActivity::class.java)
-                        intent.action = GalleryActivity.ACTION_EH
-                        intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, gi)
+                        val intent = Intent(activity, GalleryActivity::class.java).apply {
+                            action = GalleryActivity.ACTION_EH
+                            putExtra(GalleryActivity.KEY_GALLERY_INFO, gi)
+                        }
                         startActivity(intent)
                     }
                     1 -> if (downloaded) {
@@ -454,7 +455,7 @@ class HistoryScene : ToolbarScene() {
             holder.posted.text = gi.posted
             holder.pages.text = null
             holder.pages.visibility = View.GONE
-            if (TextUtils.isEmpty(gi.simpleLanguage)) {
+            if (gi.simpleLanguage.isNullOrEmpty()) {
                 holder.simpleLanguage.text = null
                 holder.simpleLanguage.visibility = View.GONE
             } else {

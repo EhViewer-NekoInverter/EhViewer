@@ -22,13 +22,13 @@ class MSQLiteBuilder {
     companion object {
         const val COLUMN_ID = "_id"
         private val javaTypeToSqliteType = mapOf(
-            java.lang.Boolean.TYPE to "INTEGER NOT NULL DEFAULT 0",
-            java.lang.Byte.TYPE to "INTEGER NOT NULL DEFAULT 0",
-            java.lang.Short.TYPE to "INTEGER NOT NULL DEFAULT 0",
-            java.lang.Integer.TYPE to "INTEGER NOT NULL DEFAULT 0",
-            java.lang.Long.TYPE to "INTEGER NOT NULL DEFAULT 0",
-            java.lang.Float.TYPE to "REAL NOT NULL DEFAULT 0",
-            java.lang.Double.TYPE to "REAL NOT NULL DEFAULT 0",
+            Boolean::class.javaPrimitiveType to "INTEGER NOT NULL DEFAULT 0",
+            Byte::class.javaPrimitiveType to "INTEGER NOT NULL DEFAULT 0",
+            Short::class.javaPrimitiveType to "INTEGER NOT NULL DEFAULT 0",
+            Int::class.javaPrimitiveType to "INTEGER NOT NULL DEFAULT 0",
+            Long::class.javaPrimitiveType to "INTEGER NOT NULL DEFAULT 0",
+            Float::class.javaPrimitiveType to "REAL NOT NULL DEFAULT 0",
+            Double::class.javaPrimitiveType to "REAL NOT NULL DEFAULT 0",
             String::class.java to "TEXT",
         )
 

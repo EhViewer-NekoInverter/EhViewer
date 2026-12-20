@@ -26,7 +26,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
-import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import com.hippo.ehviewer.AppConfig
@@ -46,8 +45,6 @@ import com.hippo.util.ReadableTime
 import com.hippo.util.isAtLeastS
 import com.hippo.util.launchIO
 import com.hippo.util.withUIContext
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -56,306 +53,230 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 @Suppress("BlockingMethodInNonBlockingContext")
 class AdvancedFragment : BasePreferenceFragment() {
-    private var exportLauncher = registerForActivityResult<String, Uri>(
+    private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                // grantUriPermission might throw RemoteException on MIUI
-                requireActivity().grantUriPermission(
-                    BuildConfig.APPLICATION_ID,
-                    uri,
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            } catch (e: Exception) {
-                ExceptionUtils.throwIfFatal(e)
-                Log.e(TAG, "Error", e)
-            }
-            try {
-                val alertDialog = AlertDialog.Builder(requireActivity())
-                    .setCancelable(false)
-                    .setView(R.layout.preference_dialog_task)
-                    .show()
-                lifecycleScope.launchIO {
-                    val success = EhDB.exportDB(requireActivity(), uri)
-                    withUIContext {
-                        if (alertDialog.isShowing) {
-                            alertDialog.dismiss()
-                        }
-                        showTip(
-                            if (success) {
-                                GetText.getString(
-                                    R.string.settings_advanced_export_data_to,
-                                    uri.toString(),
-                                )
-                            } else {
-                                GetText.getString(R.string.settings_advanced_export_data_failed)
-                            },
-                            BaseScene.LENGTH_SHORT,
-                        )
+    ) { uri ->
+        uri ?: return@registerForActivityResult
+        grantSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        try {
+            val alertDialog = AlertDialog.Builder(requireActivity())
+                .setCancelable(false)
+                .setView(R.layout.preference_dialog_task)
+                .show()
+            lifecycleScope.launchIO {
+                val success = EhDB.exportDB(requireActivity(), uri)
+                withUIContext {
+                    if (alertDialog.isShowing) {
+                        alertDialog.dismiss()
                     }
+                    showTip(
+                        if (success) {
+                            GetText.getString(R.string.settings_advanced_export_data_to, uri.toString())
+                        } else {
+                            GetText.getString(R.string.settings_advanced_export_data_failed)
+                        },
+                        BaseScene.LENGTH_SHORT,
+                    )
                 }
-            } catch (_: Exception) {
-                showTip(R.string.settings_advanced_export_data_failed, BaseScene.LENGTH_SHORT)
             }
+        } catch (_: Exception) {
+            showTip(R.string.settings_advanced_export_data_failed, BaseScene.LENGTH_SHORT)
         }
     }
-    private var dumpLogcatLauncher = registerForActivityResult<String, Uri>(
+
+    private val dumpLogcatLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                // grantUriPermission might throw RemoteException on MIUI
-                requireActivity().grantUriPermission(
-                    BuildConfig.APPLICATION_ID,
-                    uri,
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            } catch (e: Exception) {
-                ExceptionUtils.throwIfFatal(e)
-                Log.e(TAG, "Error", e)
+    ) { uri ->
+        uri ?: return@registerForActivityResult
+        grantSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        try {
+            val zipFile = File(AppConfig.externalTempDir, "logs.zip")
+            zipFile.delete()
+            val files = buildList {
+                AppConfig.externalParseErrorDir?.listFiles()?.let(::addAll)
+                AppConfig.externalCrashDir?.listFiles()?.let(::addAll)
             }
+            var finished = false
             try {
-                val zipFile = File(AppConfig.externalTempDir, "logs.zip")
-                if (zipFile.exists()) {
-                    zipFile.delete()
-                }
-                val files = ArrayList<File>()
-                AppConfig.externalParseErrorDir?.listFiles()?.let { files.addAll(it) }
-                AppConfig.externalCrashDir?.listFiles()?.let { files.addAll(it) }
-                var finished = false
-                var origin: BufferedInputStream? = null
-                var out: ZipOutputStream? = null
-                try {
-                    val dest = FileOutputStream(zipFile)
-                    out = ZipOutputStream(BufferedOutputStream(dest))
-                    val bytes = ByteArray(1024 * 64)
+                ZipOutputStream(FileOutputStream(zipFile).buffered()).use { out ->
                     for (file in files) {
-                        if (!file.isFile) {
-                            continue
-                        }
+                        if (!file.isFile) continue
                         try {
-                            val fi = FileInputStream(file)
-                            origin = BufferedInputStream(fi, bytes.size)
-                            val entry = ZipEntry(file.name)
-                            out.putNextEntry(entry)
-                            var count: Int
-                            while (origin.read(bytes, 0, bytes.size).also { count = it } != -1) {
-                                out.write(bytes, 0, count)
+                            FileInputStream(file).buffered().use { origin ->
+                                out.putNextEntry(ZipEntry(file.name))
+                                origin.copyTo(out)
                             }
-                            origin.close()
-                            origin = null
                         } catch (e: Exception) {
                             Log.e(TAG, "Error", e)
                         }
                     }
-                    val entry =
-                        ZipEntry("logcat-" + ReadableTime.getFilenamableTime() + ".txt")
-                    out.putNextEntry(entry)
+                    out.putNextEntry(ZipEntry("logcat-${ReadableTime.getFilenamableTime()}.txt"))
                     LogCat.save(out)
                     out.closeEntry()
-                    out.close()
-                    FileInputStream(zipFile).use { input ->
-                        requireActivity().contentResolver.openOutputStream(uri)?.use(input::copyTo)
-                    }
-                    finished = true
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error", e)
-                } finally {
-                    origin?.close()
-                    out?.close()
                 }
-                if (!finished) {
-                    finished = LogCat.save(requireActivity().contentResolver.openOutputStream(uri))
+                FileInputStream(zipFile).use { input ->
+                    requireActivity().contentResolver.openOutputStream(uri)?.use(input::copyTo)
                 }
-                showTip(
-                    if (finished) {
-                        getString(
-                            R.string.settings_advanced_dump_logcat_to,
-                            uri.toString(),
-                        )
-                    } else {
-                        getString(R.string.settings_advanced_dump_logcat_failed)
-                    },
-                    BaseScene.LENGTH_SHORT,
-                )
-            } catch (_: Exception) {
-                showTip(
-                    getString(R.string.settings_advanced_dump_logcat_failed),
-                    BaseScene.LENGTH_SHORT,
-                )
-            }
-        }
-    }
-    private var importDataLauncher = registerForActivityResult<Array<String>, Uri>(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                // grantUriPermission might throw RemoteException on MIUI
-                requireActivity().grantUriPermission(
-                    BuildConfig.APPLICATION_ID,
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
+                finished = true
             } catch (e: Exception) {
-                ExceptionUtils.throwIfFatal(e)
                 Log.e(TAG, "Error", e)
             }
-            try {
-                val alertDialog = AlertDialog.Builder(requireActivity())
-                    .setCancelable(false)
-                    .setView(R.layout.preference_dialog_task)
-                    .show()
-                lifecycleScope.launchIO {
-                    val error = EhDB.importDB(requireActivity(), uri)
-                    withUIContext {
-                        if (alertDialog.isShowing) {
-                            alertDialog.dismiss()
-                        }
-                        if (null == error) {
-                            showTip(
-                                getString(R.string.settings_advanced_import_data_successfully),
-                                BaseScene.LENGTH_SHORT,
-                            )
-                        } else {
-                            showTip(error, BaseScene.LENGTH_SHORT)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                showTip(e.localizedMessage, BaseScene.LENGTH_SHORT)
+            if (!finished) {
+                finished = LogCat.save(requireActivity().contentResolver.openOutputStream(uri))
             }
+            showTip(
+                if (finished) {
+                    getString(R.string.settings_advanced_dump_logcat_to, uri.toString())
+                } else {
+                    getString(R.string.settings_advanced_dump_logcat_failed)
+                },
+                BaseScene.LENGTH_SHORT,
+            )
+        } catch (_: Exception) {
+            showTip(
+                getString(R.string.settings_advanced_dump_logcat_failed),
+                BaseScene.LENGTH_SHORT,
+            )
         }
-    }
-    private var favTotal = 0
-    private var favIndex = 0
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        addPreferencesFromResource(R.xml.advanced_settings)
-        val dumpLogcat = findPreference<Preference>(KEY_DUMP_LOGCAT)
-        val appLanguage = findPreference<Preference>(AppSettings.KEY_APP_LANGUAGE)
-        val importData = findPreference<Preference>(KEY_IMPORT_DATA)
-        val exportData = findPreference<Preference>(KEY_EXPORT_DATA)
-        val backupFavorite = findPreference<Preference>(KEY_BACKUP_FAVORITE)
-        val openByDefault = findPreference<Preference>(KEY_OPEN_BY_DEFAULT)
-        if (isAtLeastS) {
-            openByDefault!!.onPreferenceClickListener = this
-        } else {
-            openByDefault!!.isVisible = false
-        }
-        dumpLogcat!!.onPreferenceClickListener = this
-        importData!!.onPreferenceClickListener = this
-        exportData!!.onPreferenceClickListener = this
-        backupFavorite!!.onPreferenceClickListener = this
-        appLanguage!!.onPreferenceChangeListener = this
     }
 
-    override fun onPreferenceClick(preference: Preference): Boolean {
-        val key = preference.key
-        if (KEY_DUMP_LOGCAT == key) {
-            try {
-                dumpLogcatLauncher.launch("log-" + ReadableTime.getFilenamableTime() + ".zip")
-            } catch (e: Throwable) {
-                ExceptionUtils.throwIfFatal(e)
-                showTip(R.string.error_cant_find_activity, BaseScene.LENGTH_SHORT)
+    private val importDataLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        uri ?: return@registerForActivityResult
+        grantSelfUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            val alertDialog = AlertDialog.Builder(requireActivity())
+                .setCancelable(false)
+                .setView(R.layout.preference_dialog_task)
+                .show()
+            lifecycleScope.launchIO {
+                val error = EhDB.importDB(requireActivity(), uri)
+                withUIContext {
+                    if (alertDialog.isShowing) {
+                        alertDialog.dismiss()
+                    }
+                    showTip(
+                        error ?: getString(R.string.settings_advanced_import_data_successfully),
+                        BaseScene.LENGTH_SHORT,
+                    )
+                }
             }
-            return true
-        } else if (KEY_IMPORT_DATA == key) {
-            try {
-                importDataLauncher.launch(arrayOf("*/*"))
-            } catch (e: Throwable) {
-                ExceptionUtils.throwIfFatal(e)
-                showTip(R.string.error_cant_find_activity, BaseScene.LENGTH_SHORT)
+        } catch (e: Exception) {
+            showTip(e.localizedMessage, BaseScene.LENGTH_SHORT)
+        }
+    }
+
+    private var favTotal = 0
+    private var favIndex = 0
+
+    private fun grantSelfUriPermission(uri: Uri, flags: Int) {
+        try {
+            // grantUriPermission might throw RemoteException on MIUI
+            requireActivity().grantUriPermission(BuildConfig.APPLICATION_ID, uri, flags)
+        } catch (e: Exception) {
+            ExceptionUtils.throwIfFatal(e)
+            Log.e(TAG, "Error", e)
+        }
+    }
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        addPreferencesFromResource(R.xml.advanced_settings)
+        findPreference<Preference>(KEY_OPEN_BY_DEFAULT)?.let {
+            if (isAtLeastS) {
+                it.onPreferenceClickListener = this
+            } else {
+                it.isVisible = false
             }
-            return true
-        } else if (KEY_EXPORT_DATA == key) {
-            try {
-                exportLauncher.launch(ReadableTime.getFilenamableTime() + ".db")
-            } catch (e: Throwable) {
-                ExceptionUtils.throwIfFatal(e)
-                showTip(R.string.error_cant_find_activity, BaseScene.LENGTH_SHORT)
-            }
-            return true
-        } else if (KEY_BACKUP_FAVORITE == key) {
+        }
+        findPreference<Preference>(KEY_DUMP_LOGCAT)?.onPreferenceClickListener = this
+        findPreference<Preference>(KEY_IMPORT_DATA)?.onPreferenceClickListener = this
+        findPreference<Preference>(KEY_EXPORT_DATA)?.onPreferenceClickListener = this
+        findPreference<Preference>(KEY_BACKUP_FAVORITE)?.onPreferenceClickListener = this
+        findPreference<Preference>(AppSettings.KEY_APP_LANGUAGE)?.onPreferenceChangeListener = this
+    }
+
+    override fun onPreferenceClick(preference: Preference): Boolean = when (preference.key) {
+        KEY_DUMP_LOGCAT -> {
+            launchSafely { dumpLogcatLauncher.launch("log-${ReadableTime.getFilenamableTime()}.zip") }
+            true
+        }
+        KEY_IMPORT_DATA -> {
+            launchSafely { importDataLauncher.launch(arrayOf("*/*")) }
+            true
+        }
+        KEY_EXPORT_DATA -> {
+            launchSafely { exportLauncher.launch("${ReadableTime.getFilenamableTime()}.db") }
+            true
+        }
+        KEY_BACKUP_FAVORITE -> {
             try {
                 backupFavorite()
             } catch (e: Exception) {
                 ExceptionUtils.throwIfFatal(e)
                 showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
             }
-            return true
-        } else if (KEY_OPEN_BY_DEFAULT == key) {
+            true
+        }
+        KEY_OPEN_BY_DEFAULT -> {
+            val uri = "package:${requireContext().packageName}".toUri()
             try {
                 @SuppressLint("InlinedApi")
-                val intent = Intent(
-                    Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
-                    "package:${requireContext().packageName}".toUri(),
-                )
-                startActivity(intent)
+                startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, uri))
             } catch (_: Throwable) {
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    "package:${requireContext().packageName}".toUri(),
-                )
-                startActivity(intent)
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
             }
-            return true
+            true
         }
-        return false
+        else -> false
+    }
+
+    private inline fun launchSafely(action: () -> Unit) {
+        try {
+            action()
+        } catch (e: Throwable) {
+            ExceptionUtils.throwIfFatal(e)
+            showTip(R.string.error_cant_find_activity, BaseScene.LENGTH_SHORT)
+        }
     }
 
     private fun backupFavorite() {
-        val mClient = EhClient
         val favListUrlBuilder = FavListUrlBuilder()
         favTotal = 0
         favIndex = 1
-        val request = EhRequest()
-        request.setMethod(EhClient.METHOD_GET_FAVORITES)
-        request.setCallback(object : EhClient.Callback<FavoritesParser.Result> {
-            override fun onSuccess(result: FavoritesParser.Result) {
-                try {
-                    if (result.galleryInfoList.isEmpty()) {
-                        showTip(
-                            R.string.settings_advanced_backup_favorite_nothing,
-                            BaseScene.LENGTH_SHORT,
-                        )
-                    } else {
+        val request = EhRequest().apply {
+            setMethod(EhClient.METHOD_GET_FAVORITES)
+            setCallback(object : EhClient.Callback<FavoritesParser.Result> {
+                override fun onSuccess(result: FavoritesParser.Result) {
+                    try {
+                        if (result.galleryInfoList.isEmpty()) {
+                            showTip(
+                                R.string.settings_advanced_backup_favorite_nothing,
+                                BaseScene.LENGTH_SHORT,
+                            )
+                            return
+                        }
                         if (favTotal == 0) {
-                            var totalFav = 0
-                            for (i in 0..9) {
-                                totalFav += result.countArray[i]
-                            }
-                            favTotal =
-                                ceil(totalFav.toDouble() / result.galleryInfoList.size).toInt()
+                            val totalFav = result.countArray.take(10).sum()
+                            favTotal = ceil(totalFav.toDouble() / result.galleryInfoList.size).toInt()
                         }
                         val status = "($favIndex/$favTotal)"
                         showTip(
-                            GetText.getString(
-                                R.string.settings_advanced_backup_favorite_start,
-                                status,
-                            ),
+                            GetText.getString(R.string.settings_advanced_backup_favorite_start, status),
                             BaseScene.LENGTH_SHORT,
                         )
                         Log.d("LocalFavorites", "now backup page $status")
                         EhDB.putLocalFavorites(result.galleryInfoList)
                         if (result.next != null) {
-                            try {
-                                runBlocking {
-                                    delay(AppSettings.downloadDelay.toLong())
-                                }
-                            } catch (e: InterruptedException) {
-                                Log.e(TAG, "Error", e)
-                            }
                             favIndex++
                             favListUrlBuilder.setIndex(result.next, true)
-                            request.setArgs(favListUrlBuilder.build())
+                            setArgs(favListUrlBuilder.build())
                             viewLifecycleOwner.lifecycleScope.launch {
-                                delay(100)
-                                request.enqueue(this@AdvancedFragment)
+                                delay(AppSettings.downloadDelay.toLong() + 100L)
+                                enqueue(this@AdvancedFragment)
                             }
                         } else {
                             showTip(
@@ -363,38 +284,37 @@ class AdvancedFragment : BasePreferenceFragment() {
                                 BaseScene.LENGTH_SHORT,
                             )
                         }
+                    } catch (_: Exception) {
+                        showTip(
+                            R.string.settings_advanced_backup_favorite_failed,
+                            BaseScene.LENGTH_SHORT,
+                        )
                     }
-                } catch (_: Exception) {
-                    showTip(
-                        R.string.settings_advanced_backup_favorite_failed,
-                        BaseScene.LENGTH_SHORT,
-                    )
                 }
-            }
 
-            override fun onFailure(e: Exception) {
-                showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
-            }
+                override fun onFailure(e: Exception) {
+                    showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
+                }
 
-            override fun onCancel() {
-                showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
-            }
-        })
-        request.setArgs(favListUrlBuilder.build())
-        mClient.enqueue(request, viewLifecycleOwner.lifecycle.coroutineScope)
+                override fun onCancel() {
+                    showTip(R.string.settings_advanced_backup_favorite_failed, BaseScene.LENGTH_SHORT)
+                }
+            })
+            setArgs(favListUrlBuilder.build())
+        }
+        request.enqueue(viewLifecycleOwner.lifecycleScope)
     }
 
     override fun onPreferenceChange(preference: Preference, newValue: Any): Boolean {
-        val key = preference.key
-        if (AppSettings.KEY_APP_LANGUAGE == key) {
-            if ("system" == newValue) {
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        if (preference.key != AppSettings.KEY_APP_LANGUAGE) return false
+        AppCompatDelegate.setApplicationLocales(
+            if (newValue == "system") {
+                LocaleListCompat.getEmptyLocaleList()
             } else {
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(newValue as String))
-            }
-            return true
-        }
-        return false
+                LocaleListCompat.forLanguageTags(newValue as String)
+            },
+        )
+        return true
     }
 
     override val fragmentTitle: Int

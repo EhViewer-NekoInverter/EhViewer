@@ -23,6 +23,7 @@ import android.view.ViewGroup
 import com.hippo.ehviewer.R
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.ViewUtils
+import kotlin.math.max
 
 open class SimpleGridLayout(
     context: Context,
@@ -72,7 +73,7 @@ open class SimpleGridLayout(
         val maxWidth = if (widthMode == MeasureSpec.UNSPECIFIED) 300 else MeasureSpec.getSize(widthMeasureSpec)
         val maxHeight = if (heightMode == MeasureSpec.UNSPECIFIED) ViewUtils.MAX_SIZE else MeasureSpec.getSize(heightMeasureSpec)
 
-        itemWidth = Math.max((maxWidth - paddingLeft - paddingRight - ((columnCount - 1) * itemMargin)) / columnCount, 1)
+        itemWidth = max((maxWidth - paddingLeft - paddingRight - ((columnCount - 1) * itemMargin)) / columnCount, 1)
         val childWidthSpec = MeasureSpec.makeMeasureSpec(itemWidth, MeasureSpec.EXACTLY)
         var measuredHeight = 0
         var rowHeight = 0
@@ -88,7 +89,7 @@ open class SimpleGridLayout(
                 rowHeight = 0
                 row++
             }
-            rowHeight = Math.max(rowHeight, child.measuredHeight)
+            rowHeight = max(rowHeight, child.measuredHeight)
             if (indexInRow == columnCount - 1 || index == count - 1) {
                 heights[row] = rowHeight
                 measuredHeight += rowHeight + itemMargin
@@ -96,7 +97,7 @@ open class SimpleGridLayout(
             indexInRow++
         }
         measuredHeight -= itemMargin
-        measuredHeight = Math.max(0, Math.min(measuredHeight + paddingTop + paddingBottom, maxHeight))
+        measuredHeight = (measuredHeight + paddingTop + paddingBottom).coerceIn(0, maxHeight)
         setMeasuredDimension(maxWidth, measuredHeight)
     }
 

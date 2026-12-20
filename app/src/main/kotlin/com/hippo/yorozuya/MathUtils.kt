@@ -16,12 +16,13 @@
 
 package com.hippo.yorozuya
 
+import kotlin.math.PI
 import kotlin.math.hypot
 
 object MathUtils {
     fun dist(x1: Float, y1: Float, x2: Float, y2: Float): Float = hypot(x2 - x1, y2 - y1)
 
-    fun radians(degrees: Float): Float = (degrees / 180f) * Math.PI.toFloat()
+    fun radians(degrees: Float): Float = (degrees / 180f) * PI.toFloat()
 
     fun lerp(start: Int, stop: Int, amount: Float): Int = start + ((stop - start) * amount).toInt()
 

@@ -38,7 +38,6 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.ParcelFileDescriptor.MODE_READ_ONLY
 import android.provider.MediaStore
-import android.text.TextUtils
 import android.util.Log
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -835,7 +834,7 @@ class GalleryActivity :
         var mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
             MimeTypeMap.getFileExtensionFromUrl(filename),
         )
-        if (TextUtils.isEmpty(mimeType)) {
+        if (mimeType.isNullOrEmpty()) {
             mimeType = "image/jpeg"
         }
         val uri = FileProvider.getUriForFile(
@@ -916,7 +915,7 @@ class GalleryActivity :
         var mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
             MimeTypeMap.getFileExtensionFromUrl(filename),
         )
-        if (TextUtils.isEmpty(mimeType)) {
+        if (mimeType.isNullOrEmpty()) {
             mimeType = "image/jpeg"
         }
         val realPath: String

@@ -226,7 +226,7 @@ class SearchBar(
     }
 
     fun applySearch() {
-        val query = editText.text.toString().replace(Regex("\\p{Cntrl}"), "").trim { it <= ' ' }
+        val query = editText.text.toString().replace(Regex("\\p{Cntrl}"), "").trim()
         if (!allowEmptySearch && query.isEmpty()) {
             return
         }
@@ -237,12 +237,10 @@ class SearchBar(
     }
 
     override fun onClick(v: View) {
-        if (v === titleTextView) {
-            helper?.onClickTitle()
-        } else if (v === menuButton) {
-            helper?.onClickLeftIcon()
-        } else if (v === actionButton) {
-            helper?.onClickRightIcon()
+        when (v) {
+            titleTextView -> helper?.onClickTitle()
+            menuButton -> helper?.onClickLeftIcon()
+            actionButton -> helper?.onClickRightIcon()
         }
     }
 
@@ -404,11 +402,9 @@ class SearchBar(
         helper?.onReceiveContent(uri)
     }
 
-    override fun onSaveInstanceState(): Parcelable {
-        val state = Bundle()
-        state.putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
-        state.putInt(STATE_KEY_STATE, this.state)
-        return state
+    override fun onSaveInstanceState(): Parcelable = Bundle().apply {
+        putParcelable(STATE_KEY_SUPER, super.onSaveInstanceState())
+        putInt(STATE_KEY_STATE, this@SearchBar.state)
     }
 
     override fun onRestoreInstanceState(state: Parcelable) {
@@ -467,13 +463,8 @@ class SearchBar(
             val text1 = suggestion.getText(holder.text1)
             val text2 = suggestion.getText(holder.text2)
             holder.text1.text = text1
-            if (text2 == null) {
-                holder.text2.visibility = GONE
-                holder.text2.text = ""
-            } else {
-                holder.text2.visibility = VISIBLE
-                holder.text2.text = text2
-            }
+            holder.text2.isVisible = text2 != null
+            holder.text2.text = text2 ?: ""
 
             holder.itemView.setOnClickListener {
                 val pos = holder.bindingAdapterPosition

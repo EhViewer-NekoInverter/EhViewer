@@ -24,10 +24,11 @@ import com.hippo.ehviewer.ui.SettingsActivity
 abstract class BaseFragment : Fragment() {
     override fun onStart() {
         super.onStart()
-        setTitle(getFragmentTitle())
+        setTitle(fragmentTitle)
     }
 
-    abstract fun getFragmentTitle(): Int
+    @get:StringRes
+    abstract val fragmentTitle: Int
 
     private fun setTitle(@StringRes string: Int) {
         requireActivity().setTitle(string)

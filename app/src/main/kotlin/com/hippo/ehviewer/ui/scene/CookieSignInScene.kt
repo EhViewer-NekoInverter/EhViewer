@@ -18,14 +18,13 @@ package com.hippo.ehviewer.ui.scene
 import android.graphics.Paint
 import android.os.Bundle
 import android.util.Log
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
-import android.widget.TextView.OnEditorActionListener
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
@@ -41,23 +40,17 @@ import com.hippo.util.getClipboardManager
 import com.hippo.util.getTextFromClipboard
 import com.hippo.util.launchIO
 import com.hippo.util.withUIContext
-import com.hippo.yorozuya.ViewUtils
 import java.util.Locale
 import kotlinx.coroutines.Job
 import okhttp3.Cookie
 
-class CookieSignInScene :
-    SolidScene(),
-    OnEditorActionListener,
-    View.OnClickListener {
-    private var mProgress: View? = null
-    private var mIpbMemberIdLayout: TextInputLayout? = null
-    private var mIpbPassHashLayout: TextInputLayout? = null
-    private var mIpbMemberId: EditText? = null
-    private var mIpbPassHash: EditText? = null
-    private var mOk: View? = null
-    private var mFromClipboard: TextView? = null
-    private var mSignInJob: Job? = null
+class CookieSignInScene : SolidScene() {
+    private var progress: View? = null
+    private var ipbMemberIdLayout: TextInputLayout? = null
+    private var ipbPassHashLayout: TextInputLayout? = null
+    private var ipbMemberId: EditText? = null
+    private var ipbPassHash: EditText? = null
+    private var signInJob: Job? = null
 
     override fun needShowLeftDrawer(): Boolean = false
 
@@ -67,85 +60,74 @@ class CookieSignInScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_cookie_sign_in, container, false)
-        val loginForm = ViewUtils.requireViewById(view, R.id.cookie_signin_form)
-        mProgress = ViewUtils.requireViewById(view, R.id.progress)
-        mIpbMemberIdLayout = ViewUtils.requireViewById(loginForm, R.id.ipb_member_id_layout) as TextInputLayout
-        mIpbMemberId = mIpbMemberIdLayout!!.editText!!
-        mIpbPassHashLayout = ViewUtils.requireViewById(loginForm, R.id.ipb_pass_hash_layout) as TextInputLayout
-        mIpbPassHash = mIpbPassHashLayout!!.editText!!
-        mOk = ViewUtils.requireViewById(loginForm, R.id.ok)
-        mFromClipboard = ViewUtils.requireViewById(loginForm, R.id.from_clipboard) as TextView
-        mFromClipboard!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
+        val loginForm = view.findViewById<View>(R.id.cookie_signin_form)
+        progress = view.findViewById(R.id.progress)
+        ipbMemberIdLayout = loginForm.findViewById<TextInputLayout>(R.id.ipb_member_id_layout).also {
+            ipbMemberId = it.editText
         }
-        mIpbPassHash!!.setOnEditorActionListener(this)
-        mOk!!.setOnClickListener(this)
-        mFromClipboard!!.setOnClickListener(this)
+        ipbPassHashLayout = loginForm.findViewById<TextInputLayout>(R.id.ipb_pass_hash_layout).also {
+            ipbPassHash = it.editText?.apply {
+                setOnEditorActionListener { _, _, _ ->
+                    enter()
+                    true
+                }
+            }
+        }
+        loginForm.findViewById<View>(R.id.ok).setOnClickListener { enter() }
+        loginForm.findViewById<TextView>(R.id.from_clipboard).apply {
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
+            setOnClickListener { fillCookiesFromClipboard() }
+        }
         return view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        mProgress = null
-        mIpbMemberIdLayout = null
-        mIpbPassHashLayout = null
-        mIpbMemberId = null
-        mIpbPassHash = null
-        mSignInJob = null
+        progress = null
+        ipbMemberIdLayout = null
+        ipbPassHashLayout = null
+        ipbMemberId = null
+        ipbPassHash = null
+        signInJob = null
     }
 
     private fun showProgress() {
-        if (mProgress?.visibility == View.VISIBLE) return
-        mProgress?.apply {
+        val view = progress ?: return
+        if (view.isVisible) return
+        view.apply {
             alpha = 0f
-            visibility = View.VISIBLE
+            isVisible = true
             animate().alpha(1f).setDuration(500).start()
         }
     }
 
     private fun hideProgress() {
-        mProgress?.visibility = View.GONE
-    }
-
-    override fun onClick(v: View) {
-        when (v) {
-            mOk -> enter()
-            mFromClipboard -> fillCookiesFromClipboard()
-        }
-    }
-
-    override fun onEditorAction(v: TextView, actionId: Int, event: KeyEvent?): Boolean {
-        if (mIpbPassHash === v) {
-            enter()
-        }
-        return true
+        progress?.isVisible = false
     }
 
     fun enter() {
-        if (mSignInJob?.isActive == true) return
-        val memberIdField = mIpbMemberId ?: return
-        val passHashField = mIpbPassHash ?: return
-        val memberIdLayout = mIpbMemberIdLayout ?: return
-        val passHashLayout = mIpbPassHashLayout ?: return
+        if (signInJob?.isActive == true) return
+        val memberIdField = ipbMemberId ?: return
+        val passHashField = ipbPassHash ?: return
+        val memberIdLayout = ipbMemberIdLayout ?: return
+        val passHashLayout = ipbPassHashLayout ?: return
         val memberId = memberIdField.text.toString().trim()
         val passHash = passHashField.text.toString().trim()
 
         if (memberId.isEmpty()) {
             memberIdLayout.error = getString(R.string.text_is_empty)
             return
-        } else {
-            memberIdLayout.error = null
         }
+        memberIdLayout.error = null
         if (passHash.isEmpty()) {
             passHashLayout.error = getString(R.string.text_is_empty)
             return
-        } else {
-            passHashLayout.error = null
         }
+        passHashLayout.error = null
         hideSoftInput()
         showProgress()
 
-        mSignInJob = viewLifecycleOwner.lifecycleScope.launchIO {
+        signInJob = viewLifecycleOwner.lifecycleScope.launchIO {
             EhUtils.signOut()
             val result = runCatching {
                 storeCookie(memberId, passHash)
@@ -240,8 +222,8 @@ class CookieSignInScene :
                 val key = kv[0].trim().lowercase(Locale.getDefault())
                 val value = kv[1].trim().replace(Regex("[^a-zA-Z0-9\\-_.~]"), "")
                 when (key) {
-                    EhCookieStore.KEY_IPB_MEMBER_ID -> mIpbMemberId?.setText(value)
-                    EhCookieStore.KEY_IPB_PASS_HASH -> mIpbPassHash?.setText(value)
+                    EhCookieStore.KEY_IPB_MEMBER_ID -> ipbMemberId?.setText(value)
+                    EhCookieStore.KEY_IPB_PASS_HASH -> ipbPassHash?.setText(value)
                 }
             }
             enter()

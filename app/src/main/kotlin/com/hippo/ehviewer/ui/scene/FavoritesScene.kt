@@ -284,7 +284,7 @@ class FavoritesScene :
             }
         }
         val keyword = mUrlBuilder!!.keyword
-        if (TextUtils.isEmpty(keyword)) {
+        if (keyword.isNullOrEmpty()) {
             if (favCatName != mOldFavCat) {
                 mSearchBar!!.setTitle(getString(R.string.favorites_title, favCatName))
             }
@@ -582,7 +582,7 @@ class FavoritesScene :
         val yesterday = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY)
         val initialMillis = initial.toEpochMillis()
         val yesterdayMillis = yesterday.toEpochMillis()
-        val listValidators = ArrayList<DateValidator>()
+        val listValidators = mutableListOf<DateValidator>()
         listValidators.add(DateValidatorPointForward.from(initialMillis))
         listValidators.add(DateValidatorPointBackward.before(yesterdayMillis))
         val constraintsBuilder = CalendarConstraints.Builder()
@@ -791,7 +791,7 @@ class FavoritesScene :
             } else {
                 mHelper!!.onGetPageData(taskId, 1, 0, null, null, list)
             }
-            if (TextUtils.isEmpty(keyword)) {
+            if (keyword.isNullOrEmpty()) {
                 mFavLocalCount = list.size
                 Settings.putFavLocalCount(mFavLocalCount)
                 mDrawerAdapter?.notifyDataSetChanged()

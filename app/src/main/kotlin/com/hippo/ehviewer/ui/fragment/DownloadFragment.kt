@@ -16,7 +16,6 @@
 package com.hippo.ehviewer.ui.fragment
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -33,44 +32,39 @@ import com.hippo.util.ExceptionUtils
 import com.hippo.util.launchNonCancellable
 
 class DownloadFragment : BasePreferenceFragment() {
-    private var mDownloadLocation: Preference? = null
-    private var pickImageDirLauncher = registerForActivityResult<Uri?, Uri>(
+    private var downloadLocation: Preference? = null
+    private val pickImageDirLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
-    ) { treeUri: Uri? ->
-        if (treeUri != null) {
-            requireActivity().contentResolver.takePersistableUriPermission(
-                treeUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-            val uniFile = UniFile.fromTreeUri(requireActivity(), treeUri)
-            Settings.putDownloadLocation(uniFile)
-            lifecycleScope.launchNonCancellable {
-                keepNoMediaFileStatus()
-            }
-            onUpdateDownloadLocation()
+    ) { treeUri ->
+        treeUri ?: return@registerForActivityResult
+        requireActivity().contentResolver.takePersistableUriPermission(
+            treeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+        val uniFile = UniFile.fromTreeUri(requireActivity(), treeUri)
+        Settings.putDownloadLocation(uniFile)
+        lifecycleScope.launchNonCancellable {
+            keepNoMediaFileStatus()
         }
+        onUpdateDownloadLocation()
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.download_settings)
-        mDownloadLocation = findPreference(Settings.KEY_DOWNLOAD_LOCATION)
-        val mediaScan = findPreference<Preference>(Settings.KEY_MEDIA_SCAN)
-        val multiThreadDownload = findPreference<Preference>(Settings.KEY_MULTI_THREAD_DOWNLOAD)
-        val downloadDelay = findPreference<Preference>(Settings.KEY_DOWNLOAD_DELAY)
-        val preloadImage = findPreference<Preference>(Settings.KEY_PRELOAD_IMAGE)
-        val downloadOriginImage = findPreference<Preference>(Settings.KEY_DOWNLOAD_ORIGIN_IMAGE)
-        mDownloadLocation?.onPreferenceClickListener = this
-        mediaScan!!.onPreferenceChangeListener = this
-        multiThreadDownload!!.setSummaryProvider {
+        downloadLocation = findPreference<Preference>(Settings.KEY_DOWNLOAD_LOCATION)?.apply {
+            onPreferenceClickListener = this@DownloadFragment
+        }
+        findPreference<Preference>(Settings.KEY_MEDIA_SCAN)?.onPreferenceChangeListener = this
+        findPreference<Preference>(Settings.KEY_MULTI_THREAD_DOWNLOAD)?.setSummaryProvider {
             getString(R.string.settings_download_concurrency_summary, (it as ListPreference).entry)
         }
-        downloadDelay!!.setSummaryProvider {
+        findPreference<Preference>(Settings.KEY_DOWNLOAD_DELAY)?.setSummaryProvider {
             getString(R.string.settings_download_download_delay_summary, (it as ListPreference).entry)
         }
-        preloadImage!!.setSummaryProvider {
+        findPreference<Preference>(Settings.KEY_PRELOAD_IMAGE)?.setSummaryProvider {
             getString(R.string.settings_download_preload_image_summary, (it as ListPreference).entry)
         }
-        downloadOriginImage!!.setSummaryProvider {
+        findPreference<Preference>(Settings.KEY_DOWNLOAD_ORIGIN_IMAGE)?.setSummaryProvider {
             getString(R.string.settings_download_download_origin_image_summary, (it as ListPreference).entry)
         }
         onUpdateDownloadLocation()
@@ -78,53 +72,47 @@ class DownloadFragment : BasePreferenceFragment() {
 
     override fun onDestroy() {
         super.onDestroy()
-        mDownloadLocation = null
+        downloadLocation = null
     }
 
     private fun onUpdateDownloadLocation() {
+        val pref = downloadLocation ?: return
         val file = Settings.downloadLocation
-        if (mDownloadLocation != null) {
-            if (file != null) {
-                mDownloadLocation!!.summary = file.uri.toString()
-            } else {
-                mDownloadLocation!!.setSummary(R.string.settings_download_invalid_download_location)
-            }
+        if (file != null) {
+            pref.summary = file.uri.toString()
+        } else {
+            pref.setSummary(R.string.settings_download_invalid_download_location)
         }
     }
 
     override fun onPreferenceClick(preference: Preference): Boolean {
-        val key = preference.key
-        if (Settings.KEY_DOWNLOAD_LOCATION == key) {
-            val file = Settings.downloadLocation
-            if (file != null &&
-                !UniFile.isFileUri(Settings.downloadLocation!!.uri)
-            ) {
-                AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.settings_download_download_location)
-                    .setMessage(file.uri.toString())
-                    .setPositiveButton(R.string.settings_download_pick_new_location) { _, _ -> openDirPickerL() }
-                    .setNeutralButton(R.string.settings_download_reset_location) { _, _ ->
-                        AppConfig.defaultDownloadDir?.let {
-                            val uniFile = UniFile.fromFile(it)
-                            Settings.putDownloadLocation(uniFile)
-                            lifecycleScope.launchNonCancellable {
-                                keepNoMediaFileStatus()
-                            }
-                            onUpdateDownloadLocation()
-                        } ?: run {
-                            showTip(
-                                R.string.settings_download_cant_get_download_location,
-                                BaseScene.LENGTH_SHORT,
-                            )
+        if (preference.key != Settings.KEY_DOWNLOAD_LOCATION) return false
+        val file = Settings.downloadLocation
+        if (file != null && !UniFile.isFileUri(file.uri)) {
+            AlertDialog.Builder(requireContext())
+                .setTitle(R.string.settings_download_download_location)
+                .setMessage(file.uri.toString())
+                .setPositiveButton(R.string.settings_download_pick_new_location) { _, _ -> openDirPickerL() }
+                .setNeutralButton(R.string.settings_download_reset_location) { _, _ ->
+                    val defaultDir = AppConfig.defaultDownloadDir
+                    if (defaultDir != null) {
+                        Settings.putDownloadLocation(UniFile.fromFile(defaultDir))
+                        lifecycleScope.launchNonCancellable {
+                            keepNoMediaFileStatus()
                         }
+                        onUpdateDownloadLocation()
+                    } else {
+                        showTip(
+                            R.string.settings_download_cant_get_download_location,
+                            BaseScene.LENGTH_SHORT,
+                        )
                     }
-                    .show()
-            } else {
-                openDirPickerL()
-            }
-            return true
+                }
+                .show()
+        } else {
+            openDirPickerL()
         }
-        return false
+        return true
     }
 
     private fun openDirPickerL() {
@@ -137,16 +125,13 @@ class DownloadFragment : BasePreferenceFragment() {
     }
 
     override fun onPreferenceChange(preference: Preference, newValue: Any): Boolean {
-        val key = preference.key
-        if (Settings.KEY_MEDIA_SCAN == key) {
-            if (newValue is Boolean) {
-                lifecycleScope.launchNonCancellable {
-                    keepNoMediaFileStatus()
-                }
+        if (preference.key != Settings.KEY_MEDIA_SCAN) return false
+        if (newValue is Boolean) {
+            lifecycleScope.launchNonCancellable {
+                keepNoMediaFileStatus()
             }
-            return true
         }
-        return false
+        return true
     }
 
     override val fragmentTitle: Int

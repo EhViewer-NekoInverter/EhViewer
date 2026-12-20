@@ -33,11 +33,12 @@ import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.util.Locale
 import javax.microedition.khronos.opengles.GL10
 import javax.microedition.khronos.opengles.GL11
 import javax.microedition.khronos.opengles.GL11Ext
 import javax.microedition.khronos.opengles.GL11ExtensionPack
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 open class GLES11Canvas(private val gl: GL11) : GLCanvas {
     private val matrixValues = FloatArray(16)
@@ -170,8 +171,8 @@ open class GLES11Canvas(private val gl: GL11) : GLCanvas {
     }
 
     override fun fillSector(cx: Float, cy: Float, radiusX: Float, radiusY: Float, sweepAngle: Float, color: Int) {
-        val conjugateAngle = Math.abs(360 - MathUtils.positiveModulo(sweepAngle, 360f))
-        val conjugateCount = Math.round(COUNT_CIRCLE_VERTEX * conjugateAngle / 360)
+        val conjugateAngle = abs(360 - MathUtils.positiveModulo(sweepAngle, 360f))
+        val conjugateCount = (COUNT_CIRCLE_VERTEX * conjugateAngle / 360).roundToInt()
         if (conjugateCount == 0) {
             fillOval(cx, cy, radiusX, radiusY, color)
         } else if (conjugateCount < COUNT_CIRCLE_VERTEX) {
@@ -472,7 +473,7 @@ open class GLES11Canvas(private val gl: GL11) : GLCanvas {
     }
 
     override fun dumpStatisticsAndClear() {
-        val line = String.format(Locale.US, "MESH:%d, TEX_OES:%d, TEX_RECT:%d, FILL_RECT:%d, LINE:%d", countDrawMesh, countTextureRect, countTextureOES, countFillRect, countDrawLine)
+        val line = "MESH:$countDrawMesh, TEX_OES:$countTextureRect, TEX_RECT:$countTextureOES, FILL_RECT:$countFillRect, LINE:$countDrawLine"
         countDrawMesh = 0
         countTextureRect = 0
         countTextureOES = 0
@@ -590,7 +591,7 @@ open class GLES11Canvas(private val gl: GL11) : GLCanvas {
 
         private fun isMatrixRotatedOrFlipped(matrix: FloatArray): Boolean {
             val eps = 1e-5f
-            return Math.abs(matrix[4]) > eps || Math.abs(matrix[1]) > eps || matrix[0] < -eps || matrix[5] > eps
+            return abs(matrix[4]) > eps || abs(matrix[1]) > eps || matrix[0] < -eps || matrix[5] > eps
         }
 
         private fun checkFramebufferStatus(gl: GL11ExtensionPack) {

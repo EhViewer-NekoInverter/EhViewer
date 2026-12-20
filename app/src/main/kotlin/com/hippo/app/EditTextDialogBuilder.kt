@@ -18,11 +18,8 @@ package com.hippo.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.widget.EditText
-import android.widget.TextView
-import android.widget.TextView.OnEditorActionListener
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
@@ -32,10 +29,7 @@ class EditTextDialogBuilder(
     context: Context,
     text: String?,
     hint: String?,
-) : AlertDialog.Builder(
-    context,
-),
-    OnEditorActionListener {
+) : AlertDialog.Builder(context) {
     private val textInputLayout: TextInputLayout
     val editText: EditText
     private var dialog: AlertDialog? = null
@@ -48,19 +42,21 @@ class EditTextDialogBuilder(
 
     override fun create(): AlertDialog = super.create().also { dialog = it }
 
-    override fun onEditorAction(v: TextView?, p1: Int, event: KeyEvent?): Boolean = dialog?.let {
-        it.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
-        true
-    } ?: false
-
     init {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_edittext_builder, null)
         setView(view)
-        textInputLayout = view as TextInputLayout
-        editText = view.findViewById(R.id.edit_text)
-        editText.setText(text)
-        editText.setSelection(editText.text.length)
-        editText.setOnEditorActionListener(this)
-        textInputLayout.hint = hint
+        textInputLayout = (view as TextInputLayout).apply {
+            this.hint = hint
+        }
+        editText = view.findViewById<EditText>(R.id.edit_text).apply {
+            setText(text)
+            setSelection(this.text.length)
+            setOnEditorActionListener { _, _, _ ->
+                dialog?.let {
+                    it.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
+                    true
+                } ?: false
+            }
+        }
     }
 }

@@ -43,66 +43,39 @@ abstract class BaseScene : SceneFragment() {
     open var needWhiteStatusBar = true
 
     fun updateAvatar() {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.updateProfile()
-        }
+        mainActivity?.updateProfile()
     }
 
     fun addAboveSnackView(view: View) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.addAboveSnackView(view)
-        }
+        mainActivity?.addAboveSnackView(view)
     }
 
     fun removeAboveSnackView(view: View) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.removeAboveSnackView(view)
-        }
+        mainActivity?.removeAboveSnackView(view)
     }
 
     fun setDrawerLockMode(lockMode: Int, edgeGravity: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.setDrawerLockMode(lockMode, edgeGravity)
-        }
+        mainActivity?.setDrawerLockMode(lockMode, edgeGravity)
     }
 
     fun openDrawer(drawerGravity: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.openDrawer(drawerGravity)
-        }
+        mainActivity?.openDrawer(drawerGravity)
     }
 
     fun closeDrawer(drawerGravity: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.closeDrawer(drawerGravity)
-        }
+        mainActivity?.closeDrawer(drawerGravity)
     }
 
     fun toggleDrawer(drawerGravity: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.toggleDrawer(drawerGravity)
-        }
+        mainActivity?.toggleDrawer(drawerGravity)
     }
 
     fun showTip(message: CharSequence?, length: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.showTip(message!!, length)
-        }
+        message?.let { mainActivity?.showTip(it, length) }
     }
 
     fun showTip(@StringRes id: Int, length: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.showTip(id, length)
-        }
+        mainActivity?.showTip(id, length)
     }
 
     open fun needShowLeftDrawer(): Boolean = true
@@ -113,15 +86,11 @@ abstract class BaseScene : SceneFragment() {
      * @param resId 0 for clear
      */
     fun setNavCheckedItem(@IdRes resId: Int) {
-        val activity = activity
-        if (activity is MainActivity) {
-            activity.setNavCheckedItem(resId)
-        }
+        mainActivity?.setNavCheckedItem(resId)
     }
 
     fun recreateDrawerView() {
-        val activity = mainActivity
-        activity?.createDrawerView(this)
+        mainActivity?.createDrawerView(this)
     }
 
     fun createDrawerView(
@@ -129,17 +98,14 @@ abstract class BaseScene : SceneFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View? {
-        drawerView = onCreateDrawerView(inflater, container, savedInstanceState)
-        if (drawerView != null) {
-            var saved = drawerViewState
-            if (saved == null && savedInstanceState != null) {
-                saved = savedInstanceState.getSparseParcelableArrayCompat(KEY_DRAWER_VIEW_STATE)
-            }
-            if (saved != null) {
-                drawerView!!.restoreHierarchyState(saved)
-            }
+        val view = onCreateDrawerView(inflater, container, savedInstanceState)
+        drawerView = view
+        if (view != null) {
+            val saved = drawerViewState
+                ?: savedInstanceState?.getSparseParcelableArrayCompat(KEY_DRAWER_VIEW_STATE)
+            saved?.let(view::restoreHierarchyState)
         }
-        return drawerView
+        return view
     }
 
     open fun onCreateDrawerView(
@@ -149,9 +115,8 @@ abstract class BaseScene : SceneFragment() {
     ): View? = null
 
     fun destroyDrawerView() {
-        if (drawerView != null) {
-            drawerViewState = SparseArray()
-            drawerView!!.saveHierarchyState(drawerViewState)
+        drawerView?.let {
+            drawerViewState = SparseArray<Parcelable?>().also(it::saveHierarchyState)
         }
         onDestroyDrawerView()
         drawerView = null
@@ -223,10 +188,10 @@ abstract class BaseScene : SceneFragment() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (drawerView != null) {
-            drawerViewState = SparseArray()
-            drawerView!!.saveHierarchyState(drawerViewState)
-            outState.putSparseParcelableArray(KEY_DRAWER_VIEW_STATE, drawerViewState)
+        drawerView?.let {
+            val state = SparseArray<Parcelable?>().also(it::saveHierarchyState)
+            drawerViewState = state
+            outState.putSparseParcelableArray(KEY_DRAWER_VIEW_STATE, state)
         }
     }
 

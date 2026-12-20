@@ -21,14 +21,14 @@ import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.withSave
 import com.hippo.ehviewer.R
-import com.hippo.yorozuya.MathUtils
 import kotlin.math.ceil
 
 class SimpleRatingView : View {
-    private val starDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_x16)!!
-    private val starHalfDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_half_x16)!!
-    private val starOutlineDrawable = ContextCompat.getDrawable(context, R.drawable.v_star_outline_x16)!!
+    private val starDrawable = requireNotNull(ContextCompat.getDrawable(context, R.drawable.v_star_x16))
+    private val starHalfDrawable = requireNotNull(ContextCompat.getDrawable(context, R.drawable.v_star_half_x16))
+    private val starOutlineDrawable = requireNotNull(ContextCompat.getDrawable(context, R.drawable.v_star_outline_x16))
     private val ratingSize = resources.getDimensionPixelOffset(R.dimen.rating_size)
     private val ratingInterval = resources.getDimensionPixelOffset(R.dimen.rating_interval)
     private var ratingInt = 0
@@ -37,7 +37,7 @@ class SimpleRatingView : View {
         set(value) {
             if (field != value) {
                 field = value
-                val newRatingInt = MathUtils.clamp(ceil((value * 2).toDouble()).toInt(), 0, 10)
+                val newRatingInt = ceil(value * 2f).toInt().coerceIn(0, 10)
                 if (ratingInt != newRatingInt) {
                     ratingInt = newRatingInt
                     invalidate()
@@ -60,23 +60,22 @@ class SimpleRatingView : View {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val step = ratingSize + ratingInterval
+        val step = (ratingSize + ratingInterval).toFloat()
         var numStar = ratingInt / 2
         val numStarHalf = ratingInt % 2
-        val saved = canvas.save()
-        while (numStar-- > 0) {
-            starDrawable.draw(canvas)
-            canvas.translate(step.toFloat(), 0f)
+        canvas.withSave {
+            repeat(numStar) {
+                starDrawable.draw(this)
+                translate(step, 0f)
+            }
+            if (numStarHalf == 1) {
+                starHalfDrawable.draw(this)
+                translate(step, 0f)
+            }
+            repeat(5 - numStar - numStarHalf) {
+                starOutlineDrawable.draw(this)
+                translate(step, 0f)
+            }
         }
-        if (numStarHalf == 1) {
-            starHalfDrawable.draw(canvas)
-            canvas.translate(step.toFloat(), 0f)
-        }
-        var numOutline = 5 - numStar - numStarHalf
-        while (numOutline-- > 0) {
-            starOutlineDrawable.draw(canvas)
-            canvas.translate(step.toFloat(), 0f)
-        }
-        canvas.restoreToCount(saved)
     }
 }
