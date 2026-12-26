@@ -35,19 +35,19 @@ internal abstract class Fling(context: Context) : Animation() {
 
     private fun getSplineDeceleration(velocity: Int): Double = ln((INFLEXION * abs(velocity) / (FLING_FRICTION * physicalCoeff)).toDouble())
 
-    protected open fun getSplineFlingDuration(velocity: Int): Int {
+    protected fun getSplineFlingDuration(velocity: Int): Int {
         val deceleration = getSplineDeceleration(velocity)
         val decelMinusOne = DECELERATION_RATE - 1.0
         return (1000.0 * exp(deceleration / decelMinusOne)).toInt()
     }
 
-    protected open fun getSplineFlingDistance(velocity: Int): Double {
+    protected fun getSplineFlingDistance(velocity: Int): Double {
         val deceleration = getSplineDeceleration(velocity)
         val decelMinusOne = DECELERATION_RATE - 1.0
         return FLING_FRICTION * physicalCoeff * exp(DECELERATION_RATE / decelMinusOne * deceleration)
     }
 
-    protected open fun adjustDuration(oldFinal: Int, newFinal: Int, duration: Int): Int {
+    protected fun adjustDuration(oldFinal: Int, newFinal: Int, duration: Int): Int {
         val x = abs(newFinal.toFloat() / oldFinal)
         val index = (NB_SAMPLES * x).toInt()
         if (index < NB_SAMPLES) {

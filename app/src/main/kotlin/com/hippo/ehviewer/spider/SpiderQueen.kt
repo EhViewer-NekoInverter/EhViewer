@@ -507,12 +507,12 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
     @Retention(AnnotationRetention.SOURCE)
     annotation class State
     interface OnSpiderListener {
-        fun onGetPages(pages: Int)
-        fun onGet509(index: Int)
+        fun onGetPages(pages: Int) {}
+        fun onGet509(index: Int) {}
         fun onPageDownload(index: Int, contentLength: Long, receivedSize: Long, bytesRead: Int)
-        fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int)
+        fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {}
         fun onPageFailure(index: Int, error: String?, finished: Int, downloaded: Int, total: Int)
-        fun onFinish(finished: Int, downloaded: Int, total: Int)
+        fun onFinish(finished: Int, downloaded: Int, total: Int) {}
         fun onGetImageSuccess(index: Int, image: Image?)
         fun onGetImageFailure(index: Int, error: String?)
     }

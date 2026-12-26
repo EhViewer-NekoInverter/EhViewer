@@ -22,8 +22,6 @@ import android.graphics.RectF
 import android.view.animation.Interpolator
 import com.hippo.glview.anim.Animation
 import com.hippo.glview.view.GLView
-import com.hippo.glview.widget.GLProgressView
-import com.hippo.glview.widget.GLTextureView
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.MathUtils
 import java.util.BitSet
@@ -34,8 +32,8 @@ import kotlin.math.sign
 internal class PagerLayoutManager(
     context: Context,
     galleryView: GalleryView,
-    private var scaleMode: Int,
-    private var startPosition: Int,
+    private var scaleMode: ScaleMode,
+    private var startPosition: StartPosition,
     scaleValue: Float,
     private var interval: Int,
 ) : GalleryView.LayoutManager(galleryView), GalleryPageView.OnLoadedListener {
@@ -55,10 +53,6 @@ internal class PagerLayoutManager(
     private val matrixValues = FloatArray(9)
     private val pairLayoutValues = FloatArray(9)
     private val scaleState = ScaleState(scaleValue)
-    private var adapter: GalleryView.Adapter? = null
-    private var progress: GLProgressView? = null
-    private var errorStr: String? = null
-    private var errorView: GLTextureView? = null
     private var previous: GalleryPageView? = null
     private var current: GalleryPageView? = null
     private var next: GalleryPageView? = null
@@ -70,7 +64,7 @@ internal class PagerLayoutManager(
     private var pairUserScaled = false
     private var doublePageMode = false
     private var doublePageOffset = false
-    private var mode = MODE_RIGHT_TO_LEFT
+    private var mode = LayoutMode.RIGHT_TO_LEFT
     private var pairBaseScale = 1f
     private var offset = 0
     private var canScrollBetweenPages = false
@@ -80,26 +74,26 @@ internal class PagerLayoutManager(
 
     fun setDoublePageMode(enabled: Boolean) {
         if (doublePageMode == enabled) return
-        adapter?.let { if (it.size() > 0) index = getRequestedIndex(it.size()) }
+        adapterOrNull?.let { if (it.size > 0) index = getRequestedIndex(it.size) }
         doublePageMode = enabled
-        if (adapter != null) resetAttachedPages()
+        if (isAttached) resetAttachedPages()
     }
 
     fun setDoublePageOffset(enabled: Boolean) {
         if (doublePageOffset == enabled) return
-        adapter?.let { if (it.size() > 0) index = getRequestedIndex(it.size()) }
+        adapterOrNull?.let { if (it.size > 0) index = getRequestedIndex(it.size) }
         doublePageOffset = enabled
-        if (adapter != null) resetAttachedPages()
+        if (isAttached) resetAttachedPages()
     }
 
     fun setInterval(interval: Int) {
         if (this.interval == interval) return
         this.interval = interval
-        if (adapter != null) {
-            val index = getInternalCurrentIndex()
+        if (isAttached) {
+            val index = internalIndex
             val adapter = onDetach()
             onAttach(adapter)
-            setCurrentIndex(index)
+            goTo(index)
             galleryView.requestFill()
         }
     }
@@ -107,7 +101,7 @@ internal class PagerLayoutManager(
     private fun getRequestedIndex(size: Int): Int {
         var index = requestedIndex
         if (index == GalleryPageView.INVALID_INDEX) {
-            index = getCurrentIndex()
+            index = currentIndex
             if (index == GalleryPageView.INVALID_INDEX) index = this.index
         }
         if (index < 0) return 0
@@ -142,10 +136,7 @@ internal class PagerLayoutManager(
 
     private fun isSpread(index: Int): Boolean = DoublePagePairing.isSpread(detectedSpreads, index)
     fun getPairStart(index: Int): Int = DoublePagePairing.pairStart(doublePageMode, doublePageOffset, detectedSpreads, index)
-    fun getPairSize(index: Int): Int {
-        val attachedAdapter = checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
-        return DoublePagePairing.pairSize(doublePageMode, doublePageOffset, detectedSpreads, attachedAdapter.size(), index)
-    }
+    fun getPairSize(index: Int): Int = DoublePagePairing.pairSize(doublePageMode, doublePageOffset, detectedSpreads, adapter.size, index)
 
     private fun cancelAllAnimations(): Boolean {
         val running = smoothScroller.isRunning || pageFling.isRunning || smoothScaler.isRunning
@@ -157,75 +148,59 @@ internal class PagerLayoutManager(
 
     private fun resetAttachedPages() {
         cancelAllAnimations()
-        removeProgress()
         removeErrorView()
         removeAllPages()
         resetParameters()
         galleryView.requestFill()
     }
 
-    fun setMode(mode: Int) {
+    fun setMode(mode: LayoutMode) {
+        require(mode != LayoutMode.TOP_TO_BOTTOM)
         if (this.mode == mode) return
         this.mode = mode
-        if (adapter != null) resetAttachedPages()
+        if (isAttached) resetAttachedPages()
     }
 
     private fun updatePagesScaleOffset() {
         arrayOf(previous, current, next, previousSecondary, currentSecondary, nextSecondary).forEach {
-            it?.getImageView()?.setScaleOffset(scaleMode, startPosition, scaleState.value)
+            it?.imageView?.setScaleOffset(scaleMode, startPosition, scaleState.value)
         }
     }
 
-    fun setScaleMode(scaleMode: Int) {
+    fun setScaleMode(scaleMode: ScaleMode) {
         if (this.scaleMode == scaleMode) return
         this.scaleMode = scaleMode
         updatePagesScaleOffset()
-        if (doublePageMode && adapter != null) {
+        if (doublePageMode && isAttached) {
             cancelAllAnimations()
             resetPairTransform()
             galleryView.requestFill()
         }
     }
 
-    fun setStartPosition(startPosition: Int) {
+    fun setStartPosition(startPosition: StartPosition) {
         if (this.startPosition == startPosition) return
         this.startPosition = startPosition
         updatePagesScaleOffset()
-        if (doublePageMode && adapter != null) {
+        if (doublePageMode && isAttached) {
             cancelAllAnimations()
             resetPairTransform()
             galleryView.requestFill()
         }
     }
 
-    override fun onAttach(iterator: GalleryView.Adapter) {
-        check(adapter == null) { "The PagerLayoutManager is attached" }
-        adapter = iterator
+    override fun onAttached() {
         detectedSpreads.clear()
         resetParameters()
     }
 
-    private fun removeProgress() {
-        progress?.let { galleryView.removeComponent(it) }
-        progress = null
-    }
-
-    private fun removeErrorView() {
-        errorView?.let {
-            galleryView.removeComponent(it)
-            galleryView.releaseErrorView(it)
-            errorView = null
-            errorStr = null
-        }
-    }
-
     private fun removePage(page: GalleryPageView) {
-        page.removeOnLoadedListener(this)
-        page.getImageView().disableCustomPlace()
+        page.onLoadedListener = null
+        page.imageView.disableCustomPlace()
         galleryView.removeComponent(page)
         page.visibility = GLView.VISIBLE
-        page.setPagePosition(0)
-        adapter?.unbind(page)
+        page.pagePosition = 0
+        adapterOrNull?.unbind(page)
         galleryView.releasePage(page)
     }
 
@@ -246,24 +221,20 @@ internal class PagerLayoutManager(
         nextSecondary = null
     }
 
-    override fun onDetach(): GalleryView.Adapter {
-        val result = checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
+    override fun onDetaching() {
         cancelAllAnimations()
-        removeProgress()
         removeErrorView()
         removeAllPages()
-        adapter = null
-        return result
     }
 
-    private fun leftPage(): GalleryPageView? = if (mode == MODE_LEFT_TO_RIGHT) previous else next
-    private fun rightPage(): GalleryPageView? = if (mode == MODE_LEFT_TO_RIGHT) next else previous
+    private fun leftPage(): GalleryPageView? = if (mode == LayoutMode.LEFT_TO_RIGHT) previous else next
+    private fun rightPage(): GalleryPageView? = if (mode == LayoutMode.LEFT_TO_RIGHT) next else previous
 
     private fun obtainPage(): GalleryPageView = galleryView.obtainPage().also {
         it.visibility = GLView.VISIBLE
-        it.setPagePosition(0)
-        it.addOnLoadedListener(this)
-        it.getImageView().setScaleOffset(scaleMode, startPosition, scaleState.value)
+        it.pagePosition = 0
+        it.onLoadedListener = this
+        it.imageView.setScaleOffset(scaleMode, startPosition, scaleState.value)
     }
 
     private fun obtainBoundPage(adapter: GalleryView.Adapter, pageIndex: Int): GalleryPageView = obtainPage().also {
@@ -272,19 +243,19 @@ internal class PagerLayoutManager(
     }
 
     private fun ensurePage(existing: GalleryPageView?, adapter: GalleryView.Adapter, pageIndex: Int): GalleryPageView {
-        if (existing != null && existing.getIndex() == pageIndex) return existing
+        if (existing != null && existing.index == pageIndex) return existing
         existing?.let(::removePage)
         return obtainBoundPage(adapter, pageIndex)
     }
 
     override fun onLoaded(page: GalleryPageView) {
-        val adapter = adapter
+        val adapter = adapterOrNull
         if (doublePageMode && adapter != null) {
-            val image = page.getImageView()
-            val index = page.getIndex()
-            val texture = image.getImageTexture()
-            if (index >= 0 && image.isLoaded() && texture != null) {
-                val size = adapter.size()
+            val image = page.imageView
+            val index = page.index
+            val texture = image.imageTexture
+            if (index >= 0 && image.isLoaded && texture != null) {
+                val size = adapter.size
                 val requested = if (size > 0) getRequestedIndex(size) else GalleryPageView.INVALID_INDEX
                 val oldStart = if (requested >= 0) getPairStart(requested) else GalleryPageView.INVALID_INDEX
                 val oldSize = if (oldStart >= 0) getPairSize(oldStart) else 1
@@ -306,7 +277,7 @@ internal class PagerLayoutManager(
         page.measure(widthSpec, heightSpec)
         page.layout(left, 0, right, bottom)
         page.getValidRect(tempRect)
-        if (!oldValid && !tempRect.isEmpty) page.getImageView().setScaleOffset(scaleMode, startPosition, scaleState.value)
+        if (!oldValid && !tempRect.isEmpty) page.imageView.setScaleOffset(scaleMode, startPosition, scaleState.value)
     }
 
     private fun calculateDoublePageRects(
@@ -317,11 +288,11 @@ internal class PagerLayoutManager(
         rectSecondary: RectF,
         fixedScale: Float,
     ): Float {
-        val primaryView = primary.getImageView()
-        var secondaryView = secondary?.getImageView()
-        if (isSpread(primary.getIndex()) || (secondary != null && isSpread(secondary.getIndex()))) secondaryView = null
-        val primaryTexture = primaryView.getImageTexture()
-        val secondaryTexture = secondaryView?.getImageTexture()
+        val primaryView = primary.imageView
+        var secondaryView = secondary?.imageView
+        if (isSpread(primary.index) || (secondary != null && isSpread(secondary.index))) secondaryView = null
+        val primaryTexture = primaryView.imageTexture
+        val secondaryTexture = secondaryView?.imageTexture
         DoublePageGeometry.layout(
             pairLayoutValues, galleryView.width, galleryView.height,
             primaryTexture?.width ?: 0, primaryTexture?.height ?: 0,
@@ -336,13 +307,13 @@ internal class PagerLayoutManager(
     private fun updateDoublePageLayout() {
         val current = current ?: return
         if (!doublePageMode) return
-        val primaryView = current.getImageView()
+        val primaryView = current.imageView
         tempRectF1.set(baseRectPrimary)
         tempRectF2.set(baseRectSecondary)
         val baseScale = calculateDoublePageRects(
             current,
             currentSecondary,
-            mode == MODE_RIGHT_TO_LEFT,
+            mode == LayoutMode.RIGHT_TO_LEFT,
             baseRectPrimary,
             baseRectSecondary,
             scaleState.pairFixedScale,
@@ -366,7 +337,7 @@ internal class PagerLayoutManager(
         }
         val secondary = currentSecondary
         if (secondary != null) {
-            val image = secondary.getImageView()
+            val image = secondary.imageView
             if (!baseRectSecondary.isEmpty) {
                 pairMatrix.mapRect(dstRectSecondary, baseRectSecondary)
                 image.setCustomPlace(dstRectSecondary)
@@ -408,7 +379,7 @@ internal class PagerLayoutManager(
 
     private fun applyPagePosition(page: GalleryPageView, position: Int) {
         if (position < 0) return
-        page.setPagePosition(position)
+        page.pagePosition = position
         val width = page.width
         val height = page.height
         if (width > 0 && height > 0) {
@@ -423,11 +394,11 @@ internal class PagerLayoutManager(
 
     private fun updatePagePairLayouts(primary: GalleryPageView?, secondary: GalleryPageView?) {
         if (primary == null) return
-        val pLoaded = primary.getImageView().isLoaded()
-        val sLoaded = secondary?.getImageView()?.isLoaded() == true
-        val sIndex = secondary?.getIndex() ?: GalleryPageView.INVALID_INDEX
+        val pLoaded = primary.imageView.isLoaded
+        val sLoaded = secondary?.imageView?.isLoaded == true
+        val sIndex = secondary?.index ?: GalleryPageView.INVALID_INDEX
         val secondarySpread = sIndex != GalleryPageView.INVALID_INDEX && isSpread(sIndex)
-        val rtl = mode == MODE_RIGHT_TO_LEFT
+        val rtl = mode == LayoutMode.RIGHT_TO_LEFT
         when {
             pLoaded && !sLoaded && secondary != null -> {
                 primary.visibility = GLView.VISIBLE
@@ -452,20 +423,19 @@ internal class PagerLayoutManager(
 
     private fun applyUnifiedLayoutToPagePair(primary: GalleryPageView?, secondary: GalleryPageView?, rtl: Boolean) {
         if (primary == null) return
-        val primaryView = primary.getImageView()
+        val primaryView = primary.imageView
         calculateDoublePageRects(primary, secondary, rtl, tempRectF1, tempRectF2, scaleState.value)
         updatePagePairLayouts(primary, secondary)
         if (!tempRectF1.isEmpty) primaryView.setCustomPlace(tempRectF1) else primaryView.disableCustomPlace()
-        secondary?.getImageView()?.let {
-            if (it.isLoaded() && tempRectF2.width() > 0) it.setCustomPlace(tempRectF2) else it.disableCustomPlace()
+        secondary?.imageView?.let {
+            if (it.isLoaded && tempRectF2.width() > 0) it.setCustomPlace(tempRectF2) else it.disableCustomPlace()
         }
     }
 
     override fun onFill() {
-        val adapter = checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
         val gallery = galleryView
         if (pendingPairRebind) {
-            val size = adapter.size()
+            val size = adapter.size
             val requested = if (size > 0) getRequestedIndex(size) else GalleryPageView.INVALID_INDEX
             val reset = pendingCurrentPairReset
             pendingPairRebind = false
@@ -480,23 +450,12 @@ internal class PagerLayoutManager(
 
         val width = gallery.width
         val height = gallery.height
-        val size = adapter.size()
+        val size = adapter.size
         if (size == 0) {
-            val error = gallery.getEmptyStr()
-            removeProgress()
             removeAllPages()
-            val view = errorView ?: gallery.obtainErrorView().also {
-                errorView = it
-                gallery.addComponent(it)
-            }
-            if (error != errorStr) {
-                errorStr = error
-                gallery.bindErrorView(view, error)
-            }
-            placeCenter(view)
+            showEmptyError()
             return
         }
-        removeProgress()
         removeErrorView()
         var index = index.coerceIn(0, size - 1)
         if (this.index != index) {
@@ -505,7 +464,7 @@ internal class PagerLayoutManager(
         }
         val widthSpec = GLView.MeasureSpec.makeMeasureSpec(width, GLView.MeasureSpec.EXACTLY)
         val heightSpec = GLView.MeasureSpec.makeMeasureSpec(height, GLView.MeasureSpec.EXACTLY)
-        val rtl = mode == MODE_RIGHT_TO_LEFT
+        val rtl = mode == LayoutMode.RIGHT_TO_LEFT
 
         if (doublePageMode) {
             index = getPairStart(index)
@@ -550,34 +509,13 @@ internal class PagerLayoutManager(
                 nextSecondary = null
             }
 
-            current?.setPagePosition(
-                if (getPairSize(index) > 1) {
-                    if (rtl) 2 else 1
-                } else {
-                    0
-                },
-            )
-            currentSecondary?.setPagePosition(if (rtl) 1 else 2)
-            previous?.let {
-                val prevIndex = getPairStart(index - 1)
-                it.setPagePosition(
-                    if (getPairSize(prevIndex) > 1) {
-                        if (rtl) 2 else 1
-                    } else {
-                        0
-                    },
-                )
-            }
-            previousSecondary?.setPagePosition(if (rtl) 1 else 2)
-            next?.setPagePosition(
-                if (getPairSize(nextIndex) > 1) {
-                    if (rtl) 2 else 1
-                } else {
-                    0
-                },
-            )
-            nextSecondary?.setPagePosition(if (rtl) 1 else 2)
-
+            fun slot(pageIndex: Int) = if (getPairSize(pageIndex) > 1) (if (rtl) 2 else 1) else 0
+            current?.pagePosition = slot(index)
+            currentSecondary?.pagePosition = if (rtl) 1 else 2
+            previous?.let { it.pagePosition = slot(getPairStart(index - 1)) }
+            previousSecondary?.pagePosition = if (rtl) 1 else 2
+            next?.pagePosition = slot(nextIndex)
+            nextSecondary?.pagePosition = if (rtl) 1 else 2
             val left = leftPage()
             val right = rightPage()
             val min = if (right == null) 0 else -width - interval + 1
@@ -630,15 +568,15 @@ internal class PagerLayoutManager(
             offset = MathUtils.clamp(offset, min, max)
             val offset = offset
             current?.let {
-                it.setPagePosition(0)
+                it.pagePosition = 0
                 layoutPage(it, widthSpec, heightSpec, offset, width + offset, height)
             }
             left?.let {
-                it.setPagePosition(0)
+                it.pagePosition = 0
                 layoutPage(it, widthSpec, heightSpec, -interval - width + offset, -interval + offset, height)
             }
             right?.let {
-                it.setPagePosition(0)
+                it.pagePosition = 0
                 layoutPage(it, widthSpec, heightSpec, width + interval + offset, width + interval + width + offset, height)
             }
         }
@@ -664,7 +602,7 @@ internal class PagerLayoutManager(
     }
 
     private fun pagePrevious(preserveRequestedIndex: Boolean) {
-        val adapter = adapter ?: return
+        val adapter = adapterOrNull ?: return
         if (index <= 0) return
         if (doublePageMode) {
             resetPairTransform()
@@ -702,8 +640,8 @@ internal class PagerLayoutManager(
     }
 
     private fun pageNext(preserveRequestedIndex: Boolean) {
-        val adapter = adapter ?: return
-        val size = adapter.size()
+        val adapter = adapterOrNull ?: return
+        val size = adapter.size
         if (index >= size - 1) return
         if (doublePageMode) {
             resetPairTransform()
@@ -739,11 +677,11 @@ internal class PagerLayoutManager(
     }
 
     private fun pageLeft() {
-        if (mode == MODE_LEFT_TO_RIGHT) pagePrevious(false) else pageNext(false)
+        if (mode == LayoutMode.LEFT_TO_RIGHT) pagePrevious(false) else pageNext(false)
     }
 
     private fun pageRight() {
-        if (mode == MODE_LEFT_TO_RIGHT) pageNext(false) else pagePrevious(false)
+        if (mode == LayoutMode.LEFT_TO_RIGHT) pageNext(false) else pagePrevious(false)
     }
 
     private fun scrollBetweenPages(dx: Int): Int {
@@ -805,7 +743,7 @@ internal class PagerLayoutManager(
                     }
                 } else {
                     val remain = IntArray(2)
-                    current?.getImageView()?.scroll(remainX, remainY, remain)
+                    current?.imageView?.scroll(remainX, remainY, remain)
                     remainX = remain[0]
                     remainY = remain[1]
                 }
@@ -865,24 +803,24 @@ internal class PagerLayoutManager(
             pageFling.startFling(velocityX.toInt(), minX, maxX, velocityY.toInt(), minY, maxY)
             return
         }
-        val image = current.getImageView()
-        if (!image.isLoaded() || !image.canFling()) return
+        val image = current.imageView
+        if (!image.isLoaded || !image.canFling) return
         pageFling.startFling(
             velocityX.toInt(),
-            image.getMinDx(),
-            image.getMaxDx(),
+            image.minDx,
+            image.maxDx,
             velocityY.toInt(),
-            image.getMinDy(),
-            image.getMaxDy(),
+            image.minDy,
+            image.maxDy,
         )
     }
 
-    override fun canScale(): Boolean = offset == 0 &&
-        (current?.getImageView()?.isLoaded() == true || (doublePageMode && currentSecondary?.getImageView()?.isLoaded() == true))
+    override val canScale: Boolean get() = offset == 0 &&
+        (current?.imageView?.isLoaded == true || (doublePageMode && currentSecondary?.imageView?.isLoaded == true))
 
     override fun onScale(focusX: Float, focusY: Float, scale: Float) {
         if (doublePageMode) {
-            if (!canScale()) return
+            if (!canScale) return
             if (baseRectPrimary.isEmpty && baseRectSecondary.isEmpty) updateDoublePageLayout()
             if (baseRectPrimary.isEmpty && baseRectSecondary.isEmpty) return
             pairMatrix.getValues(matrixValues)
@@ -897,13 +835,13 @@ internal class PagerLayoutManager(
             scaleState.value = matrixValues[Matrix.MSCALE_X] * pairBaseScale
             return
         }
-        var page = findPageByIndex(getIndexUnder(focusX, focusY))
-        if (page == null || !page.getImageView().isLoaded()) {
+        var page = findPageByIndex(indexAt(focusX, focusY))
+        if (page == null || !page.imageView.isLoaded) {
             page = current
-            if (page == null || !page.getImageView().isLoaded()) return
+            if (page == null || !page.imageView.isLoaded) return
         }
-        page.getImageView().scale(focusX, focusY, scale)
-        scaleState.value = page.getImageView().getScale()
+        page.imageView.scale(focusX, focusY, scale)
+        scaleState.value = page.imageView.scale
     }
 
     override fun onUpdateAnimation(time: Long): Boolean {
@@ -915,9 +853,8 @@ internal class PagerLayoutManager(
     }
 
     override fun onDataChanged() {
-        checkNotNull(adapter) { "The PagerLayoutManager is not attached" }
+        check(isAttached)
         cancelAllAnimations()
-        removeProgress()
         removeErrorView()
         removeAllPages()
         detectedSpreads.clear()
@@ -926,44 +863,44 @@ internal class PagerLayoutManager(
     }
 
     override fun onPageLeft() {
-        val adapter = adapter ?: return
-        if (adapter.size() <= 0 || current == null) return
-        val nextIndex = if (mode == MODE_LEFT_TO_RIGHT) {
+        val adapter = adapterOrNull ?: return
+        if (adapter.size <= 0 || current == null) return
+        val nextIndex = if (mode == LayoutMode.LEFT_TO_RIGHT) {
             if (doublePageMode) getPairStart(index - 1) else index - 1
         } else {
             if (doublePageMode) index + getPairSize(index) else index + 1
         }
-        if (nextIndex >= 0 && nextIndex < adapter.size()) setCurrentIndex(nextIndex)
+        if (nextIndex >= 0 && nextIndex < adapter.size) goTo(nextIndex)
     }
 
     override fun onPageRight() {
-        val adapter = adapter ?: return
-        if (adapter.size() <= 0 || current == null) return
-        val nextIndex = if (mode == MODE_LEFT_TO_RIGHT) {
+        val adapter = adapterOrNull ?: return
+        if (adapter.size <= 0 || current == null) return
+        val nextIndex = if (mode == LayoutMode.LEFT_TO_RIGHT) {
             if (doublePageMode) index + getPairSize(index) else index + 1
         } else {
             if (doublePageMode) getPairStart(index - 1) else index - 1
         }
-        if (nextIndex >= 0 && nextIndex < adapter.size()) setCurrentIndex(nextIndex)
+        if (nextIndex >= 0 && nextIndex < adapter.size) goTo(nextIndex)
     }
 
-    override fun isTapOrPressDisable(): Boolean = stopAnimationFinger
+    override val isTapOrPressDisabled: Boolean get() = stopAnimationFinger
 
     override fun findPageByIndex(index: Int): GalleryPageView? {
-        if (current?.getIndex() == index) return current
-        if (previous?.getIndex() == index) return previous
-        if (next?.getIndex() == index) return next
-        if (currentSecondary?.getIndex() == index) return currentSecondary
-        if (previousSecondary?.getIndex() == index) return previousSecondary
-        if (nextSecondary?.getIndex() == index) return nextSecondary
+        if (current?.index == index) return current
+        if (previous?.index == index) return previous
+        if (next?.index == index) return next
+        if (currentSecondary?.index == index) return currentSecondary
+        if (previousSecondary?.index == index) return previousSecondary
+        if (nextSecondary?.index == index) return nextSecondary
         return null
     }
 
-    override fun getCurrentIndex(): Int = current?.getIndex() ?: GalleryPageView.INVALID_INDEX
+    override val currentIndex: Int get() = current?.index ?: GalleryPageView.INVALID_INDEX
 
-    override fun setCurrentIndex(index: Int) {
+    override fun goTo(index: Int) {
         val gallery = galleryView
-        val size = adapter?.size() ?: return
+        val size = adapterOrNull?.size ?: return
         if (size <= 0 || index < 0 || index >= size) return
         requestedIndex = index
         if (!doublePageMode && index == this.index) return
@@ -981,22 +918,21 @@ internal class PagerLayoutManager(
             if (target < this.index) pagePrevious(true) else pageNext(true)
         } else {
             this.index = target
-            removeProgress()
             removeErrorView()
             removeAllPages()
         }
         gallery.requestFill()
     }
 
-    override fun getIndexUnder(x: Float, y: Float): Int {
+    override fun indexAt(x: Float, y: Float): Int {
         if (doublePageMode) {
             val current = current
             if (current != null) {
                 val localX = x - current.bounds.left
                 val localY = y - current.bounds.top
-                if (dstRectPrimary.contains(localX, localY)) return current.getIndex()
+                if (dstRectPrimary.contains(localX, localY)) return current.index
                 val secondary = currentSecondary
-                if (secondary != null && dstRectSecondary.contains(localX, localY)) return secondary.getIndex()
+                if (secondary != null && dstRectSecondary.contains(localX, localY)) return secondary.index
             }
             return GalleryPageView.INVALID_INDEX
         }
@@ -1006,9 +942,9 @@ internal class PagerLayoutManager(
         val previous = previous
         val next = next
         return when {
-            current != null && current.bounds.contains(intX, intY) -> current.getIndex()
-            previous != null && previous.bounds.contains(intX, intY) -> previous.getIndex()
-            next != null && next.bounds.contains(intX, intY) -> next.getIndex()
+            current != null && current.bounds.contains(intX, intY) -> current.index
+            previous != null && previous.bounds.contains(intX, intY) -> previous.index
+            next != null && next.bounds.contains(intX, intY) -> next.index
             else -> GalleryPageView.INVALID_INDEX
         }
     }
@@ -1056,12 +992,12 @@ internal class PagerLayoutManager(
             smoothScaler.startSmoothScaler(x, y, currentScale, endScale, 300, null)
             return
         }
-        val page = findPageByIndex(getIndexUnder(x, y))
-        if (page == null || !page.getImageView().isLoaded()) return
+        val page = findPageByIndex(indexAt(x, y))
+        if (page == null || !page.imageView.isLoaded) return
         val scales = FloatArray(4)
-        val image = page.getImageView()
+        val image = page.imageView
         image.getScaleDefault(scales)
-        val scale = image.getScale()
+        val scale = image.scale
         var endScale = scales[0]
         for (value in scales) {
             if (scale < value - 0.01f) {
@@ -1072,11 +1008,11 @@ internal class PagerLayoutManager(
         smoothScaler.startSmoothScaler(x, y, scale, endScale, 300, page)
     }
 
-    override fun getInternalCurrentIndex(): Int {
-        val adapter = adapter
-        if (adapter != null && adapter.size() > 0) return getRequestedIndex(adapter.size())
-        val currentIndex = getCurrentIndex()
-        return if (currentIndex == GalleryPageView.INVALID_INDEX) index else currentIndex
+    override val internalIndex: Int get() {
+        val adapter = adapterOrNull
+        if (adapter != null && adapter.size > 0) return getRequestedIndex(adapter.size)
+        val current = currentIndex
+        return if (current == GalleryPageView.INVALID_INDEX) index else current
     }
 
     private inner class SmoothScroller : Animation() {
@@ -1155,7 +1091,7 @@ internal class PagerLayoutManager(
                 if (doublePageMode) {
                     scrollInternal((-offsetX).toFloat(), (-offsetY).toFloat())
                 } else {
-                    current?.getImageView()?.scroll(-offsetX, -offsetY, IntArray(2))
+                    current?.imageView?.scroll(-offsetX, -offsetY, IntArray(2))
                 }
             }
             lastX = x
@@ -1200,15 +1136,13 @@ internal class PagerLayoutManager(
                 return
             }
             val target = target ?: return
-            target.getImageView().scale(focusX, focusY, scale / lastScale)
+            target.imageView.scale(focusX, focusY, scale / lastScale)
             lastScale = scale
             scaleState.value = scale
         }
     }
 
     companion object {
-        const val MODE_LEFT_TO_RIGHT = 0
-        const val MODE_RIGHT_TO_LEFT = 1
         private const val SCALE_MIN = 0.1f
         private const val SCALE_MAX = 10f
         private val SMOOTH_SCROLLER_INTERPOLATOR = Interpolator {

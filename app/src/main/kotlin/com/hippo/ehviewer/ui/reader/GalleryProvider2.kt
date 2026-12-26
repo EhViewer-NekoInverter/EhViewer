@@ -13,41 +13,27 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.hippo.ehviewer.gallery
+package com.hippo.ehviewer.ui.reader
 
 import com.hippo.glgallery.GalleryProvider
 import com.hippo.unifile.UniFile
 
 abstract class GalleryProvider2 : GalleryProvider() {
-    open val startPage: Int
+    /** The page to start reading from; providers that don't remember it start from the first page. */
+    open var startPage: Int
         get() = 0
+        set(_) {}
 
-    open fun putStartPage(page: Int) {}
-
-    /**
-     * @return without extension
-     */
+    /** File name for the page without extension. */
     abstract fun getImageFilename(index: Int): String
 
-    /**
-     * @return with extension
-     */
+    /** File name for the page including its extension. */
     abstract fun getImageFilenameWithExtension(index: Int): String
+
     abstract fun save(index: Int, file: UniFile): Boolean
 
-    /**
-     * @param filename without extension
-     */
+    /** Saves the page as [filename] without extension into [dir]. */
     abstract fun save(index: Int, dir: UniFile, filename: String): UniFile?
-    abstract suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile?
 
-    companion object {
-        // With dot
-        val SUPPORT_IMAGE_EXTENSIONS = arrayOf(
-            ".jpg",
-            ".png",
-            ".gif",
-            ".webp",
-        )
-    }
+    abstract suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile?
 }

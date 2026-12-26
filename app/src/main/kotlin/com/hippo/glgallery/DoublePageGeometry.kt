@@ -1,17 +1,19 @@
 /*
- * Copyright 2016 Hippo Seven
+ * Copyright 2026 Moedog
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * This file is part of EhViewer
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ * EhViewer is free software: you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * EhViewer is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with EhViewer.
+ * If not, see <https://www.gnu.org/licenses/>.
  */
 package com.hippo.glgallery
 
@@ -33,8 +35,8 @@ internal object DoublePageGeometry {
         secondaryWidth: Int,
         secondaryHeight: Int,
         rtl: Boolean,
-        scaleMode: Int,
-        startPosition: Int,
+        scaleMode: ScaleMode,
+        startPosition: StartPosition,
         fixedScale: Float,
         pageInterval: Int,
     ) {
@@ -55,11 +57,11 @@ internal object DoublePageGeometry {
             min(
                 SCALE_MAX,
                 when (scaleMode) {
-                    ImageView.SCALE_ORIGIN -> 1.0f
-                    ImageView.SCALE_FIT_WIDTH -> fitWidth
-                    ImageView.SCALE_FIT_HEIGHT -> fitHeight
-                    ImageView.SCALE_FIT -> min(fitWidth, fitHeight)
-                    else -> fixedScale
+                    ScaleMode.ORIGIN -> 1.0f
+                    ScaleMode.FIT_WIDTH -> fitWidth
+                    ScaleMode.FIT_HEIGHT -> fitHeight
+                    ScaleMode.FIT -> min(fitWidth, fitHeight)
+                    ScaleMode.FIXED -> fixedScale
                 },
             ),
         )
@@ -67,11 +69,9 @@ internal object DoublePageGeometry {
         val w2 = secondWidth * scale
         val height = nativeHeight * scale
         val width = w1 + w2 + gap
-        val right = startPosition == ImageView.START_POSITION_TOP_RIGHT ||
-            startPosition == ImageView.START_POSITION_BOTTOM_RIGHT
-        val bottom = startPosition == ImageView.START_POSITION_BOTTOM_LEFT ||
-            startPosition == ImageView.START_POSITION_BOTTOM_RIGHT
-        val center = startPosition == ImageView.START_POSITION_CENTER
+        val right = startPosition == StartPosition.TOP_RIGHT || startPosition == StartPosition.BOTTOM_RIGHT
+        val bottom = startPosition == StartPosition.BOTTOM_LEFT || startPosition == StartPosition.BOTTOM_RIGHT
+        val center = startPosition == StartPosition.CENTER
         val x = initialPosition(viewportWidth.toFloat(), width, right, center)
         val y = initialPosition(viewportHeight.toFloat(), height, bottom, center)
 

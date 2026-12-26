@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License along with EhViewer.
  * If not, see <https://www.gnu.org/licenses/>.
  */
-package com.hippo.ehviewer.gallery
+package com.hippo.ehviewer.ui.reader
 
 import android.content.Context
 import android.net.Uri
@@ -37,6 +37,8 @@ import com.hippo.image.Image
 import com.hippo.unifile.UniFile
 import com.hippo.yorozuya.FileUtils
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +82,9 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
     }
 
     override var size = -1
+        private set
+
+    override val isReady: Boolean get() = size != -1
 
     override fun start() {
         hostJob.start()
@@ -97,20 +102,19 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
         super.stop()
     }
 
-    private val jobs = hashMapOf<Int, Job>()
+    private val jobs = ConcurrentHashMap<Int, Job>()
     private val workerMutexes by lazy { (0 until size).map { Mutex() } }
     private val semaphore = Semaphore(4)
 
     override fun onRequest(index: Int) {
         notifyPageWait(index)
-        synchronized(jobs) {
-            val current = jobs[index]
-            if (current?.isActive != true) {
-                jobs[index] = launch {
+        jobs.compute(index) { _, current ->
+            if (current?.isActive == true) {
+                current
+            } else {
+                launch {
                     workerMutexes[index].withLock {
-                        semaphore.withPermit {
-                            doRealWork(index)
-                        }
+                        semaphore.withPermit { doRealWork(index) }
                     }
                 }
             }
@@ -118,8 +122,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
     }
 
     private suspend fun doRealWork(index: Int) {
-        val buffer = extractToByteBuffer(index)
-        buffer ?: return
+        val buffer = extractToByteBuffer(index) ?: return
         check(buffer.isDirect)
         val src = object : ByteBufferSource {
             override val source: ByteBuffer = buffer
@@ -127,33 +130,29 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
                 releaseByteBuffer(buffer)
             }
         }
-        runCatching {
+        // Decoding takes over the source on success and closes it on failure
+        try {
             currentCoroutineContext().ensureActive()
-        }.onFailure {
+        } catch (e: CancellationException) {
             src.close()
-            throw it
+            throw e
         }
         val image = Image.decode(src) ?: return notifyPageFailed(index, GetText.getString(R.string.error_decoding_failed))
-        runCatching {
+        try {
             currentCoroutineContext().ensureActive()
-        }.onFailure {
+        } catch (e: CancellationException) {
             image.recycle()
-            throw it
+            throw e
         }
         notifyPageSucceed(index, image)
     }
 
-    override fun onForceRequest(index: Int) {
-        onRequest(index)
-    }
+    override fun onForceRequest(index: Int) = onRequest(index)
 
     override suspend fun awaitReady(): Boolean {
         hostJob.join()
         return size != -1
     }
-
-    override val isReady: Boolean
-        get() = size != -1
 
     override fun onCancelRequest(index: Int) {
         jobs[index]?.cancel()
@@ -168,7 +167,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
             extractToFd(index, it.fd)
         }
     }.getOrElse {
-        Log.e("ArchiveGalleryProvider", "Error", it)
+        Log.e(DEBUG_TAG, "Error", it)
         false
     }
 

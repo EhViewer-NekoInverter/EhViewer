@@ -20,21 +20,20 @@ import com.hippo.glview.image.ImageTexture
 import com.hippo.glview.image.ImageWrapper
 import com.hippo.glview.view.GLRootView
 
-open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryProvider) :
-    GalleryView.Adapter(), GalleryProvider.Listener {
-    private val uploader = ImageTexture.Uploader(glRootView)
+open class SimpleAdapter(glRoot: GLRootView, private val provider: GalleryProvider) :
+    GalleryView.Adapter(),
+    GalleryProvider.Listener {
+    private val uploader = ImageTexture.Uploader(glRoot)
 
-    open fun clearUploader() {
+    override val size: Int get() = provider.size
+
+    fun clearUploader() {
         uploader.clear()
     }
 
     override fun onBind(view: GalleryPageView, index: Int) {
         provider.request(index)
-        view.showInfo()
-        view.setImage(null)
-        view.setPage(index + 1)
-        view.setProgress(GalleryPageView.PROGRESS_INDETERMINATE)
-        view.setError(null, null)
+        view.showInfo(index, PageProgress.Indeterminate)
     }
 
     override fun onUnbind(view: GalleryPageView, index: Int) {
@@ -43,28 +42,16 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
         view.setError(null, null)
     }
 
-    override fun size(): Int = provider.size
-
     override fun onDataChanged() {
         galleryView?.onDataChanged()
     }
 
     override fun onPageWait(index: Int) {
-        val page = findPageByIndex(index) ?: return
-        page.showInfo()
-        page.setImage(null)
-        page.setPage(index + 1)
-        page.setProgress(GalleryPageView.PROGRESS_INDETERMINATE)
-        page.setError(null, null)
+        findPageByIndex(index)?.showInfo(index, PageProgress.Indeterminate)
     }
 
     override fun onPagePercent(index: Int, percent: Float) {
-        val page = findPageByIndex(index) ?: return
-        page.showInfo()
-        page.setImage(null)
-        page.setPage(index + 1)
-        page.setProgress(percent)
-        page.setError(null, null)
+        findPageByIndex(index)?.showInfo(index, PageProgress.Percent(percent))
     }
 
     override fun onPageSucceed(index: Int, image: ImageWrapper?) {
@@ -75,7 +62,7 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
             page.showImage()
             page.setImage(imageTexture)
             page.setPage(index + 1)
-            page.setProgress(GalleryPageView.PROGRESS_GONE)
+            page.setProgress(PageProgress.Gone)
             page.setError(null, null)
         } else {
             provider.request(index)
@@ -83,12 +70,7 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
     }
 
     override fun onPageFailed(index: Int, error: String?) {
-        val page = findPageByIndex(index) ?: return
-        page.showInfo()
-        page.setImage(null)
-        page.setPage(index + 1)
-        page.setProgress(GalleryPageView.PROGRESS_GONE)
-        page.setError(error, galleryView)
+        findPageByIndex(index)?.showInfo(index, PageProgress.Gone, error, galleryView)
     }
 
     override fun onDataChanged(index: Int) {
@@ -96,4 +78,13 @@ open class SimpleAdapter(glRootView: GLRootView, private val provider: GalleryPr
     }
 
     private fun findPageByIndex(index: Int): GalleryPageView? = galleryView?.findPageByIndex(index)
+
+    /** Shows the info area of a page that has no image yet. */
+    private fun GalleryPageView.showInfo(index: Int, progress: PageProgress, error: String? = null, errorHost: GalleryView? = null) {
+        showInfo()
+        setImage(null)
+        setPage(index + 1)
+        setProgress(progress)
+        setError(error, errorHost)
+    }
 }

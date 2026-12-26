@@ -27,15 +27,30 @@ internal class GestureRecognizer(context: Context, private val listener: Listene
         setOnDoubleTapListener(gestureDetectorListener)
     }
     private val scaleDetector = ScaleGestureDetector(context, ScaleListener())
-    private val downUpDetector = DownUpDetector(DownUpListener())
+    private var stillDown = false
 
     fun onTouchEvent(event: MotionEvent) {
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
-        downUpDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (!stillDown) {
+                stillDown = true
+                listener.onDown(event.x, event.y)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> listener.onPointerDown(event.x, event.y)
+            MotionEvent.ACTION_UP -> {
+                listener.onPointerUp()
+                releaseTouch()
+            }
+            MotionEvent.ACTION_CANCEL -> releaseTouch()
+        }
     }
 
-    fun isDown(): Boolean = downUpDetector.isDown()
+    private fun releaseTouch() {
+        if (!stillDown) return
+        stillDown = false
+        listener.onUp()
+    }
 
     interface Listener {
         fun onSingleTapUp(x: Float, y: Float): Boolean
@@ -82,24 +97,6 @@ internal class GestureRecognizer(context: Context, private val listener: Listene
 
         override fun onScaleEnd(detector: ScaleGestureDetector) {
             listener.onScaleEnd()
-        }
-    }
-
-    private inner class DownUpListener : DownUpDetector.DownUpListener {
-        override fun onDown(event: MotionEvent) {
-            listener.onDown(event.x, event.y)
-        }
-
-        override fun onUp(event: MotionEvent) {
-            listener.onUp()
-        }
-
-        override fun onPointerDown(event: MotionEvent) {
-            listener.onPointerDown(event.x, event.y)
-        }
-
-        override fun onPointerUp(event: MotionEvent) {
-            listener.onPointerUp()
         }
     }
 }

@@ -36,13 +36,39 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         duration = 300L
         interpolator = AnimationUtils.fastSlowInterpolator
     }
-    private var imageTexture: ImageTexture? = null
+    var imageTexture: ImageTexture? = null
+        set(texture) {
+            field?.let {
+                it.textureCallback = null
+                it.stop()
+            }
+            val oldWidth = textureWidth
+            val oldHeight = textureHeight
+            field = texture
+            if (texture != null) {
+                texture.textureCallback = this
+                textureWidth = max(texture.width, 1)
+                textureHeight = max(texture.height, 1)
+                getValidRect(validRect)
+                if (!validRect.isEmpty) {
+                    startAnimation(alphaAnimation, true)
+                    texture.start()
+                }
+            } else {
+                textureWidth = 1
+                textureHeight = 1
+            }
+            scaleOffsetDirty = true
+            positionInRootDirty = true
+            if (oldWidth != textureWidth || oldHeight != textureHeight) requestLayout()
+        }
     private var textureWidth = 0
     private var textureHeight = 0
-    private var scaleMode = SCALE_FIT
-    private var startPosition = START_POSITION_TOP_RIGHT
+    private var scaleMode = ScaleMode.FIT
+    private var startPosition = StartPosition.TOP_RIGHT
     private var scaleValue = 1f
-    private var scale = 1f
+    var scale = 1f
+        private set
     private var scaleOffsetDirty = true
     private var positionInRootDirty = true
     private var enableCustomPlace = false
@@ -106,53 +132,23 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         scaleDefault.sort()
     }
 
-    fun getImageTexture(): ImageTexture? = imageTexture
-
-    fun setImageTexture(texture: ImageTexture?) {
-        imageTexture?.let {
-            it.textureCallback = null
-            it.stop()
-        }
-        val oldWidth = textureWidth
-        val oldHeight = textureHeight
-        imageTexture = texture
-        if (texture != null) {
-            texture.textureCallback = this
-            textureWidth = max(texture.width, 1)
-            textureHeight = max(texture.height, 1)
-            getValidRect(validRect)
-            if (!validRect.isEmpty) {
-                startAnimation(alphaAnimation, true)
-                texture.start()
-            }
-        } else {
-            textureWidth = 1
-            textureHeight = 1
-        }
-        scaleOffsetDirty = true
-        positionInRootDirty = true
-        if (oldWidth != textureWidth || oldHeight != textureHeight) requestLayout()
-    }
-
-    fun isLoaded(): Boolean = imageTexture != null
+    val isLoaded get() = imageTexture != null
 
     private fun ensureScaleOffset(): Boolean {
         if (scaleOffsetDirty) setScaleOffset(scaleMode, startPosition, scaleValue)
         return !scaleOffsetDirty
     }
 
-    fun canFling(): Boolean = ensureScaleOffset() &&
+    val canFling: Boolean get() = ensureScaleOffset() &&
         (dst.left < 0f || dst.top < 0f || dst.right > width || dst.bottom > height)
 
-    fun getMaxDx(): Int = if (ensureScaleOffset()) max(0, -dst.left.toInt()) else 0
+    val maxDx: Int get() = if (ensureScaleOffset()) max(0, -dst.left.toInt()) else 0
 
-    fun getMinDx(): Int = if (ensureScaleOffset()) min(0, width - dst.right.toInt()) else 0
+    val minDx: Int get() = if (ensureScaleOffset()) min(0, width - dst.right.toInt()) else 0
 
-    fun getMaxDy(): Int = if (ensureScaleOffset()) max(0, -dst.top.toInt()) else 0
+    val maxDy: Int get() = if (ensureScaleOffset()) max(0, -dst.top.toInt()) else 0
 
-    fun getMinDy(): Int = if (ensureScaleOffset()) min(0, height - dst.bottom.toInt()) else 0
-
-    fun getScale(): Float = scale
+    val minDy: Int get() = if (ensureScaleOffset()) min(0, height - dst.bottom.toInt()) else 0
 
     private fun adjustPosition() {
         val screenWidth = width
@@ -191,7 +187,7 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         }
     }
 
-    fun setScaleOffset(scaleMode: Int, startPosition: Int, scaleValue: Float) {
+    fun setScaleOffset(scaleMode: ScaleMode, startPosition: StartPosition, scaleValue: Float) {
         this.scaleMode = scaleMode
         this.startPosition = startPosition
         this.scaleValue = scaleValue
@@ -208,22 +204,22 @@ internal class ImageView : GLView(), ImageTexture.Callback {
         var targetWidth: Float
         var targetHeight: Float
         when (scaleMode) {
-            SCALE_ORIGIN -> {
+            ScaleMode.ORIGIN -> {
                 scale = 1f
                 targetWidth = textureWidth.toFloat()
                 targetHeight = textureHeight.toFloat()
             }
-            SCALE_FIT_WIDTH -> {
+            ScaleMode.FIT_WIDTH -> {
                 scale = screenWidth.toFloat() / textureWidth
                 targetWidth = screenWidth.toFloat()
                 targetHeight = textureHeight * scale
             }
-            SCALE_FIT_HEIGHT -> {
+            ScaleMode.FIT_HEIGHT -> {
                 scale = screenHeight.toFloat() / textureHeight
                 targetWidth = textureWidth * scale
                 targetHeight = screenHeight.toFloat()
             }
-            SCALE_FIT -> {
+            ScaleMode.FIT -> {
                 val scaleX = screenWidth.toFloat() / textureWidth
                 val scaleY = screenHeight.toFloat() / textureHeight
                 if (scaleX < scaleY) {
@@ -236,7 +232,7 @@ internal class ImageView : GLView(), ImageTexture.Callback {
                     targetHeight = screenHeight.toFloat()
                 }
             }
-            else -> {
+            ScaleMode.FIXED -> {
                 scale = scaleValue
                 targetWidth = textureWidth * scaleValue
                 targetHeight = textureHeight * scaleValue
@@ -252,23 +248,23 @@ internal class ImageView : GLView(), ImageTexture.Callback {
             targetHeight = textureHeight * SCALE_MAX
         }
         when (startPosition) {
-            START_POSITION_TOP_LEFT -> {
+            StartPosition.TOP_LEFT -> {
                 dst.left = 0f
                 dst.top = 0f
             }
-            START_POSITION_TOP_RIGHT -> {
+            StartPosition.TOP_RIGHT -> {
                 dst.left = screenWidth - targetWidth
                 dst.top = 0f
             }
-            START_POSITION_BOTTOM_LEFT -> {
+            StartPosition.BOTTOM_LEFT -> {
                 dst.left = 0f
                 dst.top = screenHeight - targetHeight
             }
-            START_POSITION_BOTTOM_RIGHT -> {
+            StartPosition.BOTTOM_RIGHT -> {
                 dst.left = screenWidth - targetWidth
                 dst.top = screenHeight - targetHeight
             }
-            else -> {
+            StartPosition.CENTER -> {
                 dst.left = (screenWidth - targetWidth) / 2
                 dst.top = (screenHeight - targetHeight) / 2
             }
@@ -393,16 +389,6 @@ internal class ImageView : GLView(), ImageTexture.Callback {
     }
 
     companion object {
-        const val SCALE_ORIGIN = 0
-        const val SCALE_FIT_WIDTH = 1
-        const val SCALE_FIT_HEIGHT = 2
-        const val SCALE_FIT = 3
-        const val SCALE_FIXED = 4
-        const val START_POSITION_TOP_LEFT = 0
-        const val START_POSITION_TOP_RIGHT = 1
-        const val START_POSITION_BOTTOM_LEFT = 2
-        const val START_POSITION_BOTTOM_RIGHT = 3
-        const val START_POSITION_CENTER = 4
         private const val SCALE_MIN = 0.1f
         private const val SCALE_MAX = 10f
     }

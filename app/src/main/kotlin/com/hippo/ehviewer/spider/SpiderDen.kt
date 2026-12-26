@@ -26,7 +26,6 @@ import com.hippo.ehviewer.client.getImageKey
 import com.hippo.ehviewer.coil.edit
 import com.hippo.ehviewer.coil.read
 import com.hippo.ehviewer.download.DownloadManager
-import com.hippo.ehviewer.gallery.GalleryProvider2.Companion.SUPPORT_IMAGE_EXTENSIONS
 import com.hippo.image.UniFileSource
 import com.hippo.unifile.UniFile
 import com.hippo.unifile.openOutputStream
@@ -291,14 +290,14 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
 
     companion object {
         private val TAG = SpiderDen::class.java.simpleName
+        private val SUPPORT_IMAGE_EXTENSIONS = listOf(".jpg", ".png", ".gif", ".webp")
         private val COMPAT_IMAGE_EXTENSIONS = SUPPORT_IMAGE_EXTENSIONS + ".jpeg"
-        private val GIF_IMAGE_EXTENSION = SUPPORT_IMAGE_EXTENSIONS[2]
+        private const val GIF_IMAGE_EXTENSION = ".gif"
 
         /**
          * @param extension with dot
          */
-        private fun fixExtension(extension: String): String = extension.takeIf { SUPPORT_IMAGE_EXTENSIONS.contains(it) }
-            ?: SUPPORT_IMAGE_EXTENSIONS[0]
+        private fun fixExtension(extension: String): String = extension.takeIf { it in SUPPORT_IMAGE_EXTENSIONS } ?: SUPPORT_IMAGE_EXTENSIONS.first()
 
         fun findImageFile(dir: UniFile, index: Int): UniFile? = COMPAT_IMAGE_EXTENSIONS.firstNotNullOfOrNull { dir.findFile(perFilename(index, it)) }
 

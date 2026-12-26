@@ -16,22 +16,17 @@
 package com.hippo.glgallery
 
 import androidx.annotation.CallSuper
-import androidx.annotation.IntDef
 import androidx.collection.lruCache
 import com.hippo.ehviewer.Settings
-import com.hippo.glview.glrenderer.GLCanvas
 import com.hippo.glview.image.ImageWrapper
 import com.hippo.glview.view.GLRootView
-import com.hippo.glview.view.GLRootView.OnGLIdleListener
 import com.hippo.image.Image
 import com.hippo.util.isAtLeastO
-import com.hippo.yorozuya.ConcurrentPool
-import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.OSUtils
+import java.util.concurrent.ConcurrentHashMap
 
 abstract class GalleryProvider {
-    private val notifyTaskPool = ConcurrentPool<NotifyTask>(5)
-    private val pendingProgress = mutableMapOf<Int, NotifyTask>()
+    private val pendingPercents = ConcurrentHashMap<Int, PendingPercent>()
     private val imageCache = lruCache<Int, ImageWrapper>(
         maxSize = if (isAtLeastO) {
             (OSUtils.totalMemory / 12).toInt().coerceIn(MIN_CACHE_SIZE, MAX_CACHE_SIZE)
@@ -41,17 +36,21 @@ abstract class GalleryProvider {
         sizeOf = { _, v -> v.width * v.height * if (v.animated) 20 else 4 },
         onEntryRemoved = { _, _, o, _ -> o.release() },
     )
-    private val preloads = MathUtils.clamp(Settings.preloadImage, 0, 100)
+    private val preloads = Settings.preloadImage.coerceIn(0, 100)
+    private var lastRequestIndex = -1
+
+    /** Receives page events on the GL thread, so that it can touch GL resources directly. */
+    @Volatile
+    var listener: Listener? = null
 
     @Volatile
-    private var listener: Listener? = null
-
-    @Volatile
-    private var glRoot: GLRootView? = null
+    var glRoot: GLRootView? = null
 
     abstract suspend fun awaitReady(): Boolean
 
     abstract val isReady: Boolean
+
+    abstract val size: Int
 
     abstract fun start()
 
@@ -59,14 +58,6 @@ abstract class GalleryProvider {
     open fun stop() {
         imageCache.evictAll()
     }
-
-    fun setGLRoot(glRoot: GLRootView) {
-        this.glRoot = glRoot
-    }
-
-    abstract val size: Int
-
-    private var lastRequestIndex = -1
 
     fun request(index: Int) {
         imageCache[index]?.let {
@@ -88,9 +79,9 @@ abstract class GalleryProvider {
         lastRequestIndex = index
     }
 
-    fun forceRequest(index: Int) {
-        onForceRequest(index)
-    }
+    fun forceRequest(index: Int) = onForceRequest(index)
+
+    fun cancelRequest(index: Int) = onCancelRequest(index)
 
     fun removeCache(index: Int) {
         imageCache.remove(index)
@@ -102,26 +93,26 @@ abstract class GalleryProvider {
 
     protected abstract fun onForceRequest(index: Int)
 
-    fun cancelRequest(index: Int) {
-        onCancelRequest(index)
-    }
-
     protected abstract fun onCancelRequest(index: Int)
 
-    fun setListener(listener: Listener?) {
-        this.listener = listener
+    fun notifyDataChanged(index: Int) = post(index) {
+        if (index < 0) it.onDataChanged() else it.onDataChanged(index)
     }
 
-    fun notifyDataChanged(index: Int) {
-        notify(NotifyTask.TYPE_DATA_CHANGED, index, 0.0f, null, null)
-    }
+    fun notifyPageWait(index: Int) = post(index) { it.onPageWait(index) }
 
-    fun notifyPageWait(index: Int) {
-        notify(NotifyTask.TYPE_WAIT, index, 0.0f, null, null)
-    }
-
+    /** Progress updates are coalesced: only the latest percent of a page is delivered. */
     fun notifyPagePercent(index: Int, percent: Float) {
-        notify(NotifyTask.TYPE_PERCENT, index, percent, null, null)
+        val pending = PendingPercent(percent)
+        pendingPercents.putIfAbsent(index, pending)?.let {
+            it.percent = percent
+            return
+        }
+        val posted = postNow {
+            // A state change in between removes the entry, which makes this stale update a no-op
+            if (pendingPercents.remove(index, pending)) it.onPagePercent(index, pending.percent)
+        }
+        if (!posted) pendingPercents.remove(index, pending)
     }
 
     fun notifyPageSucceed(index: Int, image: Image) {
@@ -130,41 +121,28 @@ abstract class GalleryProvider {
         notifyPageSucceed(index, imageWrapper)
     }
 
-    private fun notifyPageSucceed(index: Int, image: ImageWrapper) {
-        notify(NotifyTask.TYPE_SUCCEED, index, 0.0f, image, null)
+    private fun notifyPageSucceed(index: Int, image: ImageWrapper) = post(index) { it.onPageSucceed(index, image) }
+
+    fun notifyPageFailed(index: Int, error: String?) = post(index) { it.onPageFailed(index, error) }
+
+    /** Posts a state change of [index], which supersedes any pending progress of that page. */
+    private fun post(index: Int, action: (Listener) -> Unit) {
+        pendingPercents.remove(index)
+        postNow(action)
     }
 
-    fun notifyPageFailed(index: Int, error: String?) {
-        notify(NotifyTask.TYPE_FAILED, index, 0.0f, null, error)
-    }
-
-    private fun notify(
-        @NotifyTask.Type type: Int,
-        index: Int,
-        percent: Float,
-        image: ImageWrapper?,
-        error: String?,
-    ) {
-        val listener = listener ?: return
-        val glRoot = glRoot ?: return
-        synchronized(pendingProgress) {
-            if (type == NotifyTask.TYPE_PERCENT) {
-                pendingProgress[index]?.let {
-                    it.updatePercent(percent)
-                    return
-                }
-            } else {
-                // Later progress must not be merged across a state change.
-                pendingProgress.remove(index)
-            }
-            val task = notifyTaskPool.pop() ?: NotifyTask(listener, notifyTaskPool, pendingProgress)
-            task.setData(type, index, percent, image, error)
-            if (type == NotifyTask.TYPE_PERCENT) {
-                pendingProgress[index] = task
-            }
-            glRoot.addOnGLIdleListener(task)
+    /** Returns false if there is nobody to deliver to. */
+    private fun postNow(action: (Listener) -> Unit): Boolean {
+        val listener = listener ?: return false
+        val glRoot = glRoot ?: return false
+        glRoot.addOnGLIdleListener { _, _ ->
+            action(listener)
+            false
         }
+        return true
     }
+
+    private class PendingPercent(@Volatile var percent: Float)
 
     interface Listener {
         fun onDataChanged()
@@ -173,76 +151,6 @@ abstract class GalleryProvider {
         fun onPageSucceed(index: Int, image: ImageWrapper?)
         fun onPageFailed(index: Int, error: String?)
         fun onDataChanged(index: Int)
-    }
-
-    private class NotifyTask(
-        private val listener: Listener,
-        private val pool: ConcurrentPool<NotifyTask>,
-        private val pendingProgress: MutableMap<Int, NotifyTask>,
-    ) : OnGLIdleListener {
-        @Type
-        private var type = 0
-        private var indexValue = 0
-        private var percent = 0f
-        private var image: ImageWrapper? = null
-        private var error: String? = null
-        fun setData(
-            @Type type: Int,
-            index: Int,
-            percent: Float,
-            image: ImageWrapper?,
-            error: String?,
-        ) {
-            this.type = type
-            indexValue = index
-            this.percent = percent
-            this.image = image
-            this.error = error
-        }
-
-        fun updatePercent(percent: Float) {
-            this.percent = percent
-        }
-
-        override fun onGLIdle(canvas: GLCanvas, renderRequested: Boolean): Boolean {
-            when (type) {
-                TYPE_DATA_CHANGED -> if (indexValue < 0) {
-                    listener.onDataChanged()
-                } else {
-                    listener.onDataChanged(indexValue)
-                }
-                TYPE_WAIT -> listener.onPageWait(indexValue)
-                TYPE_PERCENT -> {
-                    val percent = synchronized(pendingProgress) {
-                        if (pendingProgress[indexValue] === this) pendingProgress.remove(indexValue)
-                        percent
-                    }
-                    listener.onPagePercent(indexValue, percent)
-                }
-                TYPE_SUCCEED -> listener.onPageSucceed(indexValue, image)
-                TYPE_FAILED -> listener.onPageFailed(indexValue, error)
-            }
-
-            // Clean data
-            image = null
-            error = null
-            // Push back
-            pool.push(this)
-            return false
-        }
-
-        @IntDef(TYPE_DATA_CHANGED, TYPE_WAIT, TYPE_PERCENT, TYPE_SUCCEED, TYPE_FAILED)
-        @Retention(
-            AnnotationRetention.SOURCE,
-        )
-        annotation class Type
-        companion object {
-            const val TYPE_DATA_CHANGED = 0
-            const val TYPE_WAIT = 1
-            const val TYPE_PERCENT = 2
-            const val TYPE_SUCCEED = 3
-            const val TYPE_FAILED = 4
-        }
     }
 
     companion object {

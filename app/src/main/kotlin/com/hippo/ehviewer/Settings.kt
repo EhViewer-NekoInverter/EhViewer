@@ -24,7 +24,10 @@ import androidx.preference.PreferenceManager
 import com.hippo.ehviewer.EhApplication.Companion.application
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
 import com.hippo.ehviewer.ui.scene.GalleryListScene
-import com.hippo.glgallery.GalleryView
+import com.hippo.glgallery.LayoutMode
+import com.hippo.glgallery.ScaleMode
+import com.hippo.glgallery.StartPosition
+import com.hippo.glgallery.enumOf
 import com.hippo.okhttp.CHROME_USER_AGENT
 import com.hippo.unifile.UniFile
 import com.hippo.yorozuya.NumberUtils
@@ -105,13 +108,10 @@ object Settings {
     private const val KEY_SCREEN_ROTATION = "screen_rotation"
     private const val DEFAULT_SCREEN_ROTATION = 0
     private const val KEY_READING_DIRECTION = "reading_direction"
-    private const val DEFAULT_READING_DIRECTION = GalleryView.LAYOUT_RIGHT_TO_LEFT
     const val KEY_DOUBLE_PAGE_MODE = "double_page_mode"
     private const val KEY_DOUBLE_PAGE_OFFSET = "double_page_offset"
     private const val KEY_PAGE_SCALING = "page_scaling"
-    private const val DEFAULT_PAGE_SCALING = GalleryView.SCALE_FIT
     private const val KEY_START_POSITION = "start_position"
-    private const val DEFAULT_START_POSITION = GalleryView.START_POSITION_TOP_RIGHT
     private const val KEY_READ_THEME = "read_theme"
     private const val DEFAULT_READ_THEME = 1
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
@@ -465,11 +465,10 @@ object Settings {
         putIntToStr(KEY_SCREEN_ROTATION, value)
     }
 
-    @GalleryView.LayoutMode
-    val readingDirection: Int
-        get() = GalleryView.sanitizeLayoutMode(getIntFromStr(KEY_READING_DIRECTION, DEFAULT_READING_DIRECTION))
-    fun putReadingDirection(value: Int) {
-        putIntToStr(KEY_READING_DIRECTION, value)
+    val readingDirection: LayoutMode
+        get() = enumOf(getIntFromStr(KEY_READING_DIRECTION, LayoutMode.RIGHT_TO_LEFT.ordinal), LayoutMode.LEFT_TO_RIGHT)
+    fun putReadingDirection(value: LayoutMode) {
+        putIntToStr(KEY_READING_DIRECTION, value.ordinal)
     }
 
     val doublePageMode: Int
@@ -484,18 +483,16 @@ object Settings {
         putBoolean(KEY_DOUBLE_PAGE_OFFSET, value)
     }
 
-    @GalleryView.ScaleMode
-    val pageScaling: Int
-        get() = GalleryView.sanitizeScaleMode(getIntFromStr(KEY_PAGE_SCALING, DEFAULT_PAGE_SCALING))
-    fun putPageScaling(value: Int) {
-        putIntToStr(KEY_PAGE_SCALING, value)
+    val pageScaling: ScaleMode
+        get() = enumOf(getIntFromStr(KEY_PAGE_SCALING, ScaleMode.FIT.ordinal), ScaleMode.FIT)
+    fun putPageScaling(value: ScaleMode) {
+        putIntToStr(KEY_PAGE_SCALING, value.ordinal)
     }
 
-    @GalleryView.StartPosition
-    val startPosition: Int
-        get() = GalleryView.sanitizeStartPosition(getIntFromStr(KEY_START_POSITION, DEFAULT_START_POSITION))
-    fun putStartPosition(value: Int) {
-        putIntToStr(KEY_START_POSITION, value)
+    val startPosition: StartPosition
+        get() = enumOf(getIntFromStr(KEY_START_POSITION, StartPosition.TOP_RIGHT.ordinal), StartPosition.TOP_LEFT)
+    fun putStartPosition(value: StartPosition) {
+        putIntToStr(KEY_START_POSITION, value.ordinal)
     }
 
     val readTheme: Int

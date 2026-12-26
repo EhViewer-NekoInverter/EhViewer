@@ -21,7 +21,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.view.MotionEvent
-import androidx.annotation.IntDef
 import com.hippo.glview.glrenderer.BasicTexture
 import com.hippo.glview.glrenderer.GLCanvas
 import com.hippo.glview.glrenderer.StringTexture
@@ -35,22 +34,33 @@ import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.Pool
 import java.util.concurrent.atomic.AtomicInteger
 
-class GalleryView private constructor(builder: Builder) : GLView(), GestureRecognizer.Listener {
-    private val context = builder.context
-    private var adapter: Adapter? = builder.adapter.also { it.setGalleryView(this) }
-    private val listener = builder.listener
+class GalleryView(
+    private val context: Context,
+    adapter: Adapter,
+    private val listener: Listener? = null,
+    layoutMode: LayoutMode = LayoutMode.LEFT_TO_RIGHT,
+    private var scaleMode: ScaleMode = ScaleMode.FIT,
+    private var startPosition: StartPosition = StartPosition.TOP_LEFT,
+    startPage: Int = 0,
+    backgroundColor: Int = Color.BLACK,
+    private var pagerInterval: Int = 48,
+    private var scrollInterval: Int = 24,
+    private var doublePageEnabled: Boolean = false,
+    private var doublePageOffset: Boolean = false,
+    private val pageMinHeight: Int = 256,
+    private val pageInfoInterval: Int = 24,
+    private val progressColor: Int = Color.WHITE,
+    private val progressSize: Int = 56,
+    private val pageTextColor: Int = Color.WHITE,
+    private val pageTextSize: Int = 56,
+    private val pageTextTypeface: Typeface = Typeface.DEFAULT,
+    private val errorTextColor: Int = Color.RED,
+    private val errorTextSize: Int = 24,
+    val emptyString: String = "Empty",
+) : GLView(), GestureRecognizer.Listener {
+    private var adapter: Adapter? = adapter.also { it.setGalleryView(this) }
     private val gestureRecognizer = GestureRecognizer(context, this)
     private val pagePool = Pool<GalleryPageView>(5)
-    private val pageMinHeight = builder.pageMinHeight
-    private val pageInfoInterval = builder.pageInfoInterval
-    private val progressColor = builder.progressColor
-    private val progressSize = builder.progressSize
-    private val pageTextColor = builder.pageTextColor
-    private val pageTextSize = builder.pageTextSize
-    private val pageTextTypeface = builder.pageTextTypeface
-    private val errorTextSize = builder.errorTextSize
-    private val errorTextColor = builder.errorTextColor
-    private val emptyString = builder.emptyString
     private val leftArea = Rect()
     private val rightArea = Rect()
     private val menuArea = Rect()
@@ -64,8 +74,6 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     private var scrollLayoutManager: ScrollLayoutManager? = null
     private var layoutManager: LayoutManager? = null
     private var errorViewCache: GLTextureView? = null
-    private var pagerInterval = builder.pagerInterval
-    private var scrollInterval = builder.scrollInterval
     private var enableRequestFill = true
     private var requestFill = false
     private var willFill = false
@@ -73,21 +81,17 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     private var scaling = false
     private var scrolling = false
     private var firstScroll = false
-    private var currentLayoutMode = builder.layoutMode
-    private var scaleMode = builder.scaleMode
-    private var startPosition = builder.startPosition
-    private var index = MathUtils.clamp(builder.startPage, 0, Int.MAX_VALUE)
-    private var doublePageOffset = builder.doublePageOffset
-    private var doublePageEnabled = builder.doublePageEnabled
+    private var currentLayoutMode = layoutMode
+    private var index = startPage.coerceAtLeast(0)
 
-    var layoutMode: Int
+    var layoutMode: LayoutMode
         get() = currentLayoutMode
         set(value) {
             postMethod { setLayoutModeInternal(value) }
         }
 
     init {
-        backgroundColor = builder.backgroundColor
+        this.backgroundColor = backgroundColor
     }
 
     private fun ensurePagerLayoutManager(): PagerLayoutManager = pagerLayoutManager ?: PagerLayoutManager(
@@ -110,18 +114,18 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     private fun attachLayoutManager() {
         if (layoutManager != null) return
         when (currentLayoutMode) {
-            LAYOUT_LEFT_TO_RIGHT, LAYOUT_RIGHT_TO_LEFT -> {
+            LayoutMode.LEFT_TO_RIGHT, LayoutMode.RIGHT_TO_LEFT -> {
                 val manager = ensurePagerLayoutManager()
-                manager.setMode(if (currentLayoutMode == LAYOUT_LEFT_TO_RIGHT) PagerLayoutManager.MODE_LEFT_TO_RIGHT else PagerLayoutManager.MODE_RIGHT_TO_LEFT)
+                manager.setMode(currentLayoutMode)
                 manager.onAttach(requireNotNull(adapter))
-                manager.setCurrentIndex(index)
+                manager.goTo(index)
                 adapter = null
                 layoutManager = manager
             }
-            LAYOUT_TOP_TO_BOTTOM -> {
+            LayoutMode.TOP_TO_BOTTOM -> {
                 val manager = ensureScrollLayoutManager()
                 manager.onAttach(requireNotNull(adapter))
-                manager.setCurrentIndex(index)
+                manager.goTo(index)
                 adapter = null
                 layoutManager = manager
             }
@@ -131,7 +135,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
 
     private fun detachLayoutManager() {
         val manager = layoutManager ?: return
-        index = manager.getInternalCurrentIndex()
+        index = manager.internalIndex
         adapter = manager.onDetach()
         layoutManager = null
     }
@@ -169,8 +173,6 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         return true
     }
 
-    fun getEmptyStr(): String = emptyString
-
     fun isFirstScroll(): Boolean {
         val first = firstScroll
         firstScroll = false
@@ -184,16 +186,16 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
 
     fun setCurrentPage(page: Int) = postMethod {
         val manager = layoutManager
-        if (manager != null) manager.setCurrentIndex(page) else index = page
+        if (manager != null) manager.goTo(page) else index = page
     }
 
     fun pageLeft() = postMethod { layoutManager?.onPageLeft() }
     fun pageRight() = postMethod { layoutManager?.onPageRight() }
-    fun setScaleMode(mode: Int) = postMethod {
+    fun setScaleMode(mode: ScaleMode) = postMethod {
         scaleMode = mode
         pagerLayoutManager?.setScaleMode(mode)
     }
-    fun setStartPosition(position: Int) = postMethod {
+    fun setStartPosition(position: StartPosition) = postMethod {
         startPosition = position
         pagerLayoutManager?.setStartPosition(position)
     }
@@ -231,10 +233,10 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         return true
     }
     override fun onLongPress(x: Float, y: Float) {
-        if (layoutManager?.isTapOrPressDisable() == true) return
+        if (layoutManager?.isTapOrPressDisabled == true) return
         postMethod {
             if (!scaling) {
-                val pageIndex = layoutManager?.getIndexUnder(x, y) ?: GalleryPageView.INVALID_INDEX
+                val pageIndex = layoutManager?.indexAt(x, y) ?: GalleryPageView.INVALID_INDEX
                 if (pageIndex != GalleryPageView.INVALID_INDEX) listener?.onLongPressPage(pageIndex)
             }
         }
@@ -269,7 +271,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     }
     override fun onUp() = postMethod { layoutManager?.onUp() }
     override fun onPointerDown(x: Float, y: Float) = postMethod {
-        if (!scrolling && layoutManager?.canScale() == true) scaling = true
+        if (!scrolling && layoutManager?.canScale == true) scaling = true
     }
     override fun onPointerUp() = postMethod {}
 
@@ -296,7 +298,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
             val view = getComponent(i)
             if (view is GalleryPageView && view.visibility == VISIBLE &&
                 view.bounds.contains(x.toInt(), y.toInt()) &&
-                view.isError() && view.isUnderInfo(x - view.bounds.left, y - view.bounds.top)
+                view.isError && view.isUnderInfo(x - view.bounds.left, y - view.bounds.top)
             ) {
                 return view
             }
@@ -319,12 +321,12 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
 
     private fun onSingleTapConfirmedInternal(x: Float, y: Float) {
         val manager = layoutManager ?: return
-        if (manager.isTapOrPressDisable()) return
+        if (manager.isTapOrPressDisabled) return
         val page = findPageUnder(x, y)
-        if (page != null && page.getIndex() != GalleryPageView.INVALID_INDEX &&
-            page.isError() && page.isUnderInfo(x - page.bounds.left, y - page.bounds.top)
+        if (page != null && page.index != GalleryPageView.INVALID_INDEX &&
+            page.isError && page.isUnderInfo(x - page.bounds.left, y - page.bounds.top)
         ) {
-            listener?.onTapErrorText(page.getIndex())
+            listener?.onTapErrorText(page.index)
         } else if (sliderArea.contains(x.toInt(), y.toInt())) {
             listener?.onTapSliderArea()
         } else if (menuArea.contains(x.toInt(), y.toInt())) {
@@ -337,31 +339,31 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     }
 
     private fun onScaleInternal(focusX: Float, focusY: Float, scale: Float) {
-        if (scrolling || layoutManager?.canScale() == false) return
+        if (scrolling || layoutManager?.canScale == false) return
         scaling = true
         layoutManager?.onScale(focusX, focusY, scale)
     }
 
-    private fun setLayoutModeInternal(mode: Int) {
+    private fun setLayoutModeInternal(mode: LayoutMode) {
         if (currentLayoutMode == mode) return
         currentLayoutMode = mode
         val manager = layoutManager ?: return
         when (mode) {
-            LAYOUT_LEFT_TO_RIGHT, LAYOUT_RIGHT_TO_LEFT -> {
+            LayoutMode.LEFT_TO_RIGHT, LayoutMode.RIGHT_TO_LEFT -> {
                 val pager = ensurePagerLayoutManager()
-                pager.setMode(if (mode == LAYOUT_LEFT_TO_RIGHT) PagerLayoutManager.MODE_LEFT_TO_RIGHT else PagerLayoutManager.MODE_RIGHT_TO_LEFT)
+                pager.setMode(mode)
                 if (manager !== pager) {
-                    val current = manager.getInternalCurrentIndex()
+                    val current = manager.internalIndex
                     pager.onAttach(manager.onDetach())
-                    pager.setCurrentIndex(current)
+                    pager.goTo(current)
                     layoutManager = pager
                 }
             }
-            LAYOUT_TOP_TO_BOTTOM -> {
+            LayoutMode.TOP_TO_BOTTOM -> {
                 val scroll = ensureScrollLayoutManager()
-                val current = manager.getInternalCurrentIndex()
+                val current = manager.internalIndex
                 scroll.onAttach(manager.onDetach())
-                scroll.setCurrentIndex(current)
+                scroll.goTo(current)
                 layoutManager = scroll
             }
         }
@@ -403,14 +405,12 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         fill()
         willFill = false
         super.render(canvas)
-        val newIndex = layoutManager?.getCurrentIndex() ?: GalleryPageView.INVALID_INDEX
+        val newIndex = layoutManager?.currentIndex ?: GalleryPageView.INVALID_INDEX
         currentIndex.lazySet(newIndex)
-        var pairSize = 1
-        if (newIndex >= 0 && layoutManager === pagerLayoutManager) {
-            pairSize = requireNotNull(pagerLayoutManager).getPairSize(newIndex)
-        }
-        currentEndIndex = currentRangeEnd(newIndex, pairSize)
-        if (currentRangeChanged(oldIndex, oldEnd, newIndex, currentEndIndex)) listener?.onUpdateCurrentIndex(newIndex, currentEndIndex)
+        val pager = pagerLayoutManager.takeIf { newIndex >= 0 && layoutManager === it }
+        val pairSize = pager?.getPairSize(newIndex) ?: 1
+        currentEndIndex = if (newIndex == GalleryPageView.INVALID_INDEX) newIndex else newIndex + pairSize - 1
+        if (oldIndex != newIndex || oldEnd != currentEndIndex) listener?.onUpdateCurrentIndex(newIndex, currentEndIndex)
     }
 
     fun findPageByIndex(id: Int): GalleryPageView? = layoutManager?.findPageByIndex(id)
@@ -448,18 +448,6 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         errorViewCache = view
     }
 
-    @IntDef(LAYOUT_LEFT_TO_RIGHT, LAYOUT_RIGHT_TO_LEFT, LAYOUT_TOP_TO_BOTTOM)
-    @Retention(AnnotationRetention.SOURCE)
-    annotation class LayoutMode
-
-    @IntDef(SCALE_ORIGIN, SCALE_FIT_WIDTH, SCALE_FIT_HEIGHT, SCALE_FIT, SCALE_FIXED)
-    @Retention(AnnotationRetention.SOURCE)
-    annotation class ScaleMode
-
-    @IntDef(START_POSITION_TOP_LEFT, START_POSITION_TOP_RIGHT, START_POSITION_BOTTOM_LEFT, START_POSITION_BOTTOM_RIGHT, START_POSITION_CENTER)
-    @Retention(AnnotationRetention.SOURCE)
-    annotation class StartPosition
-
     interface Listener {
         fun onUpdateCurrentIndex(index: Int, endIndex: Int)
         fun onTapSliderArea()
@@ -468,91 +456,93 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         fun onLongPressPage(index: Int)
     }
 
-    class Builder(val context: Context, val adapter: Adapter) {
-        internal var listener: Listener? = null
-        internal var layoutMode = LAYOUT_LEFT_TO_RIGHT
-        internal var scaleMode = SCALE_FIT
-        internal var startPosition = START_POSITION_TOP_LEFT
-        internal var startPage = 0
-        internal var backgroundColor = Color.BLACK
-        internal var pagerInterval = 48
-        internal var scrollInterval = 24
-        internal var doublePageEnabled = false
-        internal var doublePageOffset = false
-        internal var pageMinHeight = 256
-        internal var pageInfoInterval = 24
-        internal var progressColor = Color.WHITE
-        internal var progressSize = 56
-        internal var pageTextColor = Color.WHITE
-        internal var pageTextSize = 56
-        internal var pageTextTypeface: Typeface = Typeface.DEFAULT
-        internal var errorTextColor = Color.RED
-        internal var errorTextSize = 24
-        internal var emptyString = "Empty"
-
-        fun setListener(value: Listener?) = apply { listener = value }
-        fun setLayoutMode(@LayoutMode value: Int) = apply { layoutMode = value }
-        fun setScaleMode(@ScaleMode value: Int) = apply { scaleMode = value }
-        fun setStartPosition(@StartPosition value: Int) = apply { startPosition = value }
-        fun setStartPage(value: Int) = apply { startPage = value }
-        fun setBackgroundColor(value: Int) = apply { backgroundColor = value }
-        fun setPagerInterval(value: Int) = apply { pagerInterval = value }
-        fun setScrollInterval(value: Int) = apply { scrollInterval = value }
-        fun setDoublePageEnabled(value: Boolean) = apply { doublePageEnabled = value }
-        fun setDoublePageOffset(value: Boolean) = apply { doublePageOffset = value }
-        fun setPageMinHeight(value: Int) = apply { pageMinHeight = value }
-        fun setPageInfoInterval(value: Int) = apply { pageInfoInterval = value }
-        fun setProgressColor(value: Int) = apply { progressColor = value }
-        fun setProgressSize(value: Int) = apply { progressSize = value }
-        fun setPageTextColor(value: Int) = apply { pageTextColor = value }
-        fun setPageTextSize(value: Int) = apply { pageTextSize = value }
-        fun setPageTextTypeface(value: Typeface) = apply { pageTextTypeface = value }
-        fun setErrorTextColor(value: Int) = apply { errorTextColor = value }
-        fun setErrorTextSize(value: Int) = apply { errorTextSize = value }
-        fun setEmptyString(value: String) = apply { emptyString = value }
-        fun build(): GalleryView = GalleryView(this)
-    }
-
     abstract class Adapter {
         protected var galleryView: GalleryView? = null
 
         internal fun setGalleryView(view: GalleryView) {
             galleryView = view
         }
+
         fun bind(view: GalleryPageView, index: Int) {
-            view.setIndex(index)
+            view.index = index
             onBind(view, index)
         }
         fun unbind(view: GalleryPageView) {
-            onUnbind(view, view.getIndex())
-            view.setIndex(GalleryPageView.INVALID_INDEX)
+            onUnbind(view, view.index)
+            view.index = GalleryPageView.INVALID_INDEX
         }
         abstract fun onBind(view: GalleryPageView, index: Int)
         abstract fun onUnbind(view: GalleryPageView, index: Int)
-        abstract fun size(): Int
+        abstract val size: Int
     }
 
     abstract class LayoutManager(protected val galleryView: GalleryView) {
-        abstract fun onAttach(iterator: Adapter)
-        abstract fun onDetach(): Adapter
+        private var attachedAdapter: Adapter? = null
+        private var errorView: GLTextureView? = null
+        private var errorText: String? = null
+
+        protected val adapterOrNull get() = attachedAdapter
+        protected val adapter: Adapter get() = checkNotNull(attachedAdapter) { "${javaClass.simpleName} is not attached" }
+        protected val isAttached get() = attachedAdapter != null
+
+        fun onAttach(adapter: Adapter) {
+            check(attachedAdapter == null) { "${javaClass.simpleName} is attached" }
+            attachedAdapter = adapter
+            onAttached()
+        }
+
+        fun onDetach(): Adapter {
+            val result = adapter
+            onDetaching()
+            attachedAdapter = null
+            return result
+        }
+
+        protected abstract fun onAttached()
+
+        /** Called while the adapter is still attached, to give back every page. */
+        protected abstract fun onDetaching()
+
+        protected fun removeErrorView() {
+            errorView?.let {
+                galleryView.removeComponent(it)
+                galleryView.releaseErrorView(it)
+                errorView = null
+                errorText = null
+            }
+        }
+
+        /** Shows the "empty" message in the middle of the gallery. */
+        protected fun showEmptyError() {
+            val error = galleryView.emptyString
+            val view = errorView ?: galleryView.obtainErrorView().also {
+                errorView = it
+                galleryView.addComponent(it)
+            }
+            if (error != errorText) {
+                errorText = error
+                galleryView.bindErrorView(view, error)
+            }
+            placeCenter(view)
+        }
         abstract fun onFill()
         abstract fun onDown()
         abstract fun onUp()
         abstract fun onDoubleTapConfirmed(x: Float, y: Float)
         abstract fun onScroll(dx: Float, dy: Float, totalX: Float, totalY: Float, x: Float, y: Float)
         abstract fun onFling(velocityX: Float, velocityY: Float)
-        abstract fun canScale(): Boolean
+        abstract val canScale: Boolean
         abstract fun onScale(focusX: Float, focusY: Float, scale: Float)
         abstract fun onUpdateAnimation(time: Long): Boolean
         abstract fun onDataChanged()
         abstract fun onPageLeft()
         abstract fun onPageRight()
-        abstract fun isTapOrPressDisable(): Boolean
+        abstract val isTapOrPressDisabled: Boolean
         abstract fun findPageByIndex(index: Int): GalleryPageView?
-        abstract fun getCurrentIndex(): Int
-        abstract fun setCurrentIndex(index: Int)
-        abstract fun getIndexUnder(x: Float, y: Float): Int
-        abstract fun getInternalCurrentIndex(): Int
+        abstract val currentIndex: Int
+        abstract fun goTo(index: Int)
+        abstract fun indexAt(x: Float, y: Float): Int
+        abstract val internalIndex: Int
         protected fun placeCenter(view: GLView) {
             val spec = MeasureSpec.makeMeasureSpec(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             view.measure(spec, spec)
@@ -562,31 +552,5 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
             val top = galleryView.height / 2 - height / 2
             view.layout(left, top, left + width, top + height)
         }
-    }
-
-    companion object {
-        const val LAYOUT_LEFT_TO_RIGHT = 0
-        const val LAYOUT_RIGHT_TO_LEFT = 1
-        const val LAYOUT_TOP_TO_BOTTOM = 2
-        const val SCALE_ORIGIN = ImageView.SCALE_ORIGIN
-        const val SCALE_FIT_WIDTH = ImageView.SCALE_FIT_WIDTH
-        const val SCALE_FIT_HEIGHT = ImageView.SCALE_FIT_HEIGHT
-        const val SCALE_FIT = ImageView.SCALE_FIT
-        const val SCALE_FIXED = ImageView.SCALE_FIXED
-        const val START_POSITION_TOP_LEFT = ImageView.START_POSITION_TOP_LEFT
-        const val START_POSITION_TOP_RIGHT = ImageView.START_POSITION_TOP_RIGHT
-        const val START_POSITION_BOTTOM_LEFT = ImageView.START_POSITION_BOTTOM_LEFT
-        const val START_POSITION_BOTTOM_RIGHT = ImageView.START_POSITION_BOTTOM_RIGHT
-        const val START_POSITION_CENTER = ImageView.START_POSITION_CENTER
-
-        fun sanitizeLayoutMode(mode: Int): Int = if (mode in LAYOUT_LEFT_TO_RIGHT..LAYOUT_TOP_TO_BOTTOM) mode else LAYOUT_LEFT_TO_RIGHT
-
-        fun sanitizeScaleMode(mode: Int): Int = if (mode in SCALE_ORIGIN..SCALE_FIXED) mode else SCALE_FIT
-
-        fun sanitizeStartPosition(position: Int): Int = if (position in START_POSITION_TOP_LEFT..START_POSITION_CENTER) position else START_POSITION_TOP_LEFT
-
-        fun currentRangeEnd(index: Int, pairSize: Int): Int = if (index == GalleryPageView.INVALID_INDEX) index else index + pairSize - 1
-
-        fun currentRangeChanged(oldStart: Int, oldEnd: Int, start: Int, end: Int): Boolean = oldStart != start || oldEnd != end
     }
 }
