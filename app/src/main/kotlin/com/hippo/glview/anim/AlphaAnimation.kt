@@ -19,7 +19,7 @@ package com.hippo.glview.anim
 import com.hippo.glview.glrenderer.GLCanvas
 import com.hippo.yorozuya.MathUtils
 
-open class AlphaAnimation(private val from: Float, private val to: Float) : CanvasAnimation() {
+class AlphaAnimation(private val from: Float, private val to: Float) : CanvasAnimation() {
     private var currentAlpha = from
 
     override fun apply(canvas: GLCanvas) {

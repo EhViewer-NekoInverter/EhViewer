@@ -21,8 +21,8 @@ import androidx.collection.lruCache
 import com.hippo.ehviewer.Settings
 import com.hippo.glview.glrenderer.GLCanvas
 import com.hippo.glview.image.ImageWrapper
-import com.hippo.glview.view.GLRoot
-import com.hippo.glview.view.GLRoot.OnGLIdleListener
+import com.hippo.glview.view.GLRootView
+import com.hippo.glview.view.GLRootView.OnGLIdleListener
 import com.hippo.image.Image
 import com.hippo.util.isAtLeastO
 import com.hippo.yorozuya.ConcurrentPool
@@ -47,7 +47,7 @@ abstract class GalleryProvider {
     private var listener: Listener? = null
 
     @Volatile
-    private var glRoot: GLRoot? = null
+    private var glRoot: GLRootView? = null
 
     abstract suspend fun awaitReady(): Boolean
 
@@ -60,7 +60,7 @@ abstract class GalleryProvider {
         imageCache.evictAll()
     }
 
-    fun setGLRoot(glRoot: GLRoot) {
+    fun setGLRoot(glRoot: GLRootView) {
         this.glRoot = glRoot
     }
 

@@ -19,15 +19,13 @@ package com.hippo.glview.glrenderer
 import android.graphics.RectF
 
 interface Texture {
-    fun getWidth(): Int
-
-    fun getHeight(): Int
+    val width: Int
+    val height: Int
+    val isOpaque: Boolean
 
     fun draw(canvas: GLCanvas, x: Int, y: Int)
 
     fun draw(canvas: GLCanvas, x: Int, y: Int, w: Int, h: Int)
 
     fun draw(canvas: GLCanvas, source: RectF, target: RectF)
-
-    fun isOpaque(): Boolean
 }

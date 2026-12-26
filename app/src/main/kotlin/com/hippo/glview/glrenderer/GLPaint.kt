@@ -16,27 +16,12 @@
 
 package com.hippo.glview.glrenderer
 
-open class GLPaint {
-    private var lineWidth = 1f
-    private var color = 0
-    private var backgroundColor = 0
-
-    open fun getColor(): Int = color
-
-    open fun setColor(color: Int) {
-        this.color = color
-    }
-
-    open fun getBackgroundColor(): Int = backgroundColor
-
-    open fun setBackgroundColor(backgroundColor: Int) {
-        this.backgroundColor = backgroundColor
-    }
-
-    open fun getLineWidth(): Float = lineWidth
-
-    open fun setLineWidth(width: Float) {
-        if (width < 0) throw IllegalArgumentException("width < 0")
-        lineWidth = width
-    }
+class GLPaint {
+    var color = 0
+    var backgroundColor = 0
+    var lineWidth = 1f
+        set(value) {
+            require(value >= 0) { "width < 0" }
+            field = value
+        }
 }

@@ -19,49 +19,28 @@ package com.hippo.glview.image
 import android.graphics.RectF
 import com.hippo.glview.glrenderer.GLCanvas
 
-open class ImageSpriteTexture(image: ImageWrapper, private val count: Int, private val rects: IntArray) : ImageTexture(image) {
+/** A texture made of sprites, where [rects] holds `x, y, width, height` for every sprite. */
+open class ImageSpriteTexture(image: ImageWrapper, private val rects: IntArray) : ImageTexture(image) {
     private val source = RectF()
     private val target = RectF()
 
     init {
-        check(rects.size == count * 4) { "rects.length must be count * 4" }
+        require(rects.size % 4 == 0) { "rects.size must be a multiple of 4" }
     }
 
-    open val spriteCount: Int
-        get() = count
-
-    private fun setRectangles(index: Int, x: Int, y: Int, width: Int, height: Int) {
+    fun drawSprite(
+        canvas: GLCanvas,
+        index: Int,
+        x: Int,
+        y: Int,
+        width: Int = rects[index * 4 + 2],
+        height: Int = rects[index * 4 + 3],
+    ) {
         val offset = index * 4
-        val sourceX = rects[offset]
-        val sourceY = rects[offset + 1]
-        source.set(
-            sourceX.toFloat(),
-            sourceY.toFloat(),
-            (sourceX + rects[offset + 2]).toFloat(),
-            (sourceY + rects[offset + 3]).toFloat(),
-        )
+        val sourceX = rects[offset].toFloat()
+        val sourceY = rects[offset + 1].toFloat()
+        source.set(sourceX, sourceY, sourceX + rects[offset + 2], sourceY + rects[offset + 3])
         target.set(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat())
-    }
-
-    open fun drawSprite(canvas: GLCanvas, index: Int, x: Int, y: Int) {
-        val offset = index * 4
-        setRectangles(index, x, y, rects[offset + 2], rects[offset + 3])
         draw(canvas, source, target)
-    }
-
-    open fun drawSprite(canvas: GLCanvas, index: Int, x: Int, y: Int, width: Int, height: Int) {
-        setRectangles(index, x, y, width, height)
-        draw(canvas, source, target)
-    }
-
-    open fun drawSpriteMixed(canvas: GLCanvas, index: Int, color: Int, ratio: Float, x: Int, y: Int) {
-        val offset = index * 4
-        setRectangles(index, x, y, rects[offset + 2], rects[offset + 3])
-        drawMixed(canvas, color, ratio, source, target)
-    }
-
-    open fun drawSpriteMixed(canvas: GLCanvas, index: Int, color: Int, ratio: Float, x: Int, y: Int, width: Int, height: Int) {
-        setRectangles(index, x, y, width, height)
-        drawMixed(canvas, color, ratio, source, target)
     }
 }

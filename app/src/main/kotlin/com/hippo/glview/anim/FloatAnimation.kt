@@ -23,7 +23,7 @@ open class FloatAnimation : Animation() {
     private var to = 0f
     private var current = 0f
 
-    open fun setRange(from: Float, to: Float) {
+    fun setRange(from: Float, to: Float) {
         this.from = from
         this.to = to
     }
@@ -32,6 +32,6 @@ open class FloatAnimation : Animation() {
         current = MathUtils.lerp(from, to, progress)
     }
 
-    open val value: Float
+    val value: Float
         get() = current
 }

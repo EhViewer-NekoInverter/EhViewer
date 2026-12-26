@@ -30,10 +30,10 @@ import com.hippo.glview.view.GLView
 import kotlin.math.max
 import kotlin.math.min
 
-open class GLProgressView : GLView() {
+class GLProgressView : GLView() {
     private val paint = GLPaint().apply {
-        setColor(Color.WHITE)
-        setBackgroundColor(Color.BLACK)
+        color = Color.WHITE
+        backgroundColor = Color.BLACK
     }
     private val animations = ArrayList<Animation>()
     private var cx = 0f
@@ -50,7 +50,7 @@ open class GLProgressView : GLView() {
         setupAnimations()
     }
 
-    open fun setupAnimations() {
+    private fun setupAnimations() {
         animations.add(animation(0.75f, 1333L, trimStartInterpolator) { trimStart = it })
         animations.add(animation(0.75f, 1333L, trimEndInterpolator) { trimEnd = it })
         animations.add(animation(0.25f, 1333L, linearInterpolator) { trimOffset = it })
@@ -73,26 +73,28 @@ open class GLProgressView : GLView() {
         super.onLayout(changeSize, left, top, right, bottom)
         val width = right - left
         val height = bottom - top
-        paint.setLineWidth(min(width, height) / 12f)
+        paint.lineWidth = min(width, height) / 12f
         cx = width.toFloat() / 2
         cy = height.toFloat() / 2
         radiusX = width / 48f * 19f
         radiusY = height / 48f * 19f
     }
 
-    open var color: Int = Color.WHITE
+    var color: Int = Color.WHITE
         set(value) {
             field = value
-            paint.setColor(value)
+            paint.color = value
             invalidate()
         }
 
-    override fun setBackgroundColor(color: Int) {
-        super.setBackgroundColor(color)
-        paint.setBackgroundColor(color)
-        invalidate()
-    }
-    open var isIndeterminate: Boolean
+    override var backgroundColor: Int
+        get() = super.backgroundColor
+        set(value) {
+            super.backgroundColor = value
+            paint.backgroundColor = value
+        }
+
+    var isIndeterminate: Boolean
         get() = indeterminate
         set(value) {
             if (indeterminate != value) {
@@ -101,25 +103,33 @@ open class GLProgressView : GLView() {
                     animations.forEach { it.reset() }
                 } else {
                     animations.forEach { it.cancel() }
+                    applyProgress()
                 }
                 invalidate()
             }
         }
 
-    open fun setProgress(progress: Float) {
-        if (!indeterminate) {
-            trimStart = 0f
-            trimEnd = progress
-            trimOffset = 0f
-            trimRotation = 0f
-            invalidate()
+    /** The determinate progress in 0..1; it is shown once [isIndeterminate] is false. */
+    var progress = 0f
+        set(value) {
+            field = value
+            if (!indeterminate) {
+                applyProgress()
+                invalidate()
+            }
         }
+
+    private fun applyProgress() {
+        trimStart = 0f
+        trimEnd = progress
+        trimOffset = 0f
+        trimRotation = 0f
     }
 
     override fun onRender(canvas: GLCanvas) {
         update()
-        val centerX = getWidth() / 2
-        val centerY = getHeight() / 2
+        val centerX = width / 2
+        val centerY = height / 2
         val startAngle = (trimStart + trimOffset) * 360f - 90
         val sweepAngle = max(12f, (trimEnd - trimStart) * 360f)
         val rotation = trimRotation + startAngle
@@ -139,7 +149,7 @@ open class GLProgressView : GLView() {
     private fun update() {
         var needsInvalidate = false
         if (indeterminate) {
-            val currentTime = AnimationTime.get()
+            val currentTime = AnimationTime.now
             for (animation in animations) {
                 needsInvalidate = animation.calculate(currentTime) or needsInvalidate
             }

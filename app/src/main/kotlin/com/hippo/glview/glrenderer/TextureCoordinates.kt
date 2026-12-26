@@ -20,10 +20,10 @@ import android.graphics.RectF
 
 internal object TextureCoordinates {
     fun convertCoordinate(source: RectF, target: RectF, texture: BasicTexture) {
-        val width = texture.getWidth()
-        val height = texture.getHeight()
-        val textureWidth = texture.getTextureWidth()
-        val textureHeight = texture.getTextureHeight()
+        val width = texture.width
+        val height = texture.height
+        val textureWidth = texture.textureWidth
+        val textureHeight = texture.textureHeight
         source.left /= textureWidth
         source.right /= textureWidth
         source.top /= textureHeight

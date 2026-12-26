@@ -28,7 +28,7 @@ import com.hippo.glview.glrenderer.StringTexture
 import com.hippo.glview.image.ImageMovableTextTexture
 import com.hippo.glview.util.GalleryUtils
 import com.hippo.glview.view.AnimationTime
-import com.hippo.glview.view.GLRoot
+import com.hippo.glview.view.GLRootView
 import com.hippo.glview.view.GLView
 import com.hippo.glview.widget.GLTextureView
 import com.hippo.yorozuya.MathUtils
@@ -41,7 +41,6 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     private val listener = builder.listener
     private val gestureRecognizer = GestureRecognizer(context, this)
     private val pagePool = Pool<GalleryPageView>(5)
-    private val backgroundColor = builder.backgroundColor
     private val pageMinHeight = builder.pageMinHeight
     private val pageInfoInterval = builder.pageInfoInterval
     private val progressColor = builder.progressColor
@@ -88,7 +87,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         }
 
     init {
-        setBackgroundColor(backgroundColor)
+        backgroundColor = builder.backgroundColor
     }
 
     private fun ensurePagerLayoutManager(): PagerLayoutManager = pagerLayoutManager ?: PagerLayoutManager(
@@ -144,7 +143,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         attachLayoutManager()
     }
 
-    override fun onAttachToRoot(root: GLRoot?) {
+    override fun onAttachToRoot(root: GLRootView?) {
         super.onAttachToRoot(root)
         postMethod { onAttachToRootInternal() }
     }
@@ -293,11 +292,11 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     }
 
     private fun findPageUnder(x: Float, y: Float): GalleryPageView? {
-        for (i in getComponentCount() - 1 downTo 0) {
+        for (i in componentCount - 1 downTo 0) {
             val view = getComponent(i)
-            if (view is GalleryPageView && view.getVisibility() == VISIBLE &&
-                view.bounds().contains(x.toInt(), y.toInt()) &&
-                view.isError() && view.isUnderInfo(x - view.bounds().left, y - view.bounds().top)
+            if (view is GalleryPageView && view.visibility == VISIBLE &&
+                view.bounds.contains(x.toInt(), y.toInt()) &&
+                view.isError() && view.isUnderInfo(x - view.bounds.left, y - view.bounds.top)
             ) {
                 return view
             }
@@ -311,7 +310,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
     }
 
     fun bringComponentToFront(view: GLView) {
-        val count = getComponentCount()
+        val count = componentCount
         if (count > 0 && getComponent(count - 1) !== view) {
             removeComponent(view)
             addComponent(view)
@@ -323,7 +322,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         if (manager.isTapOrPressDisable()) return
         val page = findPageUnder(x, y)
         if (page != null && page.getIndex() != GalleryPageView.INVALID_INDEX &&
-            page.isError() && page.isUnderInfo(x - page.bounds().left, y - page.bounds().top)
+            page.isError() && page.isUnderInfo(x - page.bounds.left, y - page.bounds.top)
         ) {
             listener?.onTapErrorText(page.getIndex())
         } else if (sliderArea.contains(x.toInt(), y.toInt())) {
@@ -400,7 +399,7 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         val oldIndex = currentIndex.get()
         val oldEnd = currentEndIndex
         dispatchMethods()
-        if (layoutManager?.onUpdateAnimation(AnimationTime.get()) == true) invalidate()
+        if (layoutManager?.onUpdateAnimation(AnimationTime.now) == true) invalidate()
         fill()
         willFill = false
         super.render(canvas)
@@ -437,9 +436,11 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         }
     }
 
-    fun bindErrorView(view: GLTextureView, error: String) {
+    /** Shows [error] wrapped to [availableWidth] pixels, which defaults to the width of this view. */
+    fun bindErrorView(view: GLTextureView, error: String, availableWidth: Int = width) {
         unbindErrorView(view)
-        view.texture = StringTexture.newInstance(error, errorTextSize.toFloat(), errorTextColor)
+        val maxWidth = if (availableWidth > 0) availableWidth - 2 * errorTextSize else Int.MAX_VALUE
+        view.texture = StringTexture.newInstance(error, errorTextSize.toFloat(), errorTextColor, maxWidth)
     }
 
     fun releaseErrorView(view: GLTextureView) {
@@ -555,10 +556,10 @@ class GalleryView private constructor(builder: Builder) : GLView(), GestureRecog
         protected fun placeCenter(view: GLView) {
             val spec = MeasureSpec.makeMeasureSpec(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             view.measure(spec, spec)
-            val width = view.getMeasuredWidth()
-            val height = view.getMeasuredHeight()
-            val left = galleryView.getWidth() / 2 - width / 2
-            val top = galleryView.getHeight() / 2 - height / 2
+            val width = view.measuredWidth
+            val height = view.measuredHeight
+            val left = galleryView.width / 2 - width / 2
+            val top = galleryView.height / 2 - height / 2
             view.layout(left, top, left + width, top + height)
         }
     }

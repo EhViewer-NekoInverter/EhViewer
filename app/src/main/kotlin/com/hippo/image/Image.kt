@@ -22,6 +22,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import coil3.BitmapImage
@@ -53,81 +55,112 @@ class Image private constructor(
     private val image: CoilImage,
     private val src: ImageSource? = null,
 ) {
-    private var frameBitmap: Bitmap? = null
-    private var frameCanvas: Canvas? = null
+    private class FrameBuffer(val bitmap: Bitmap) {
+        val canvas = Canvas(bitmap)
+    }
+
+    // Lock order: renderLock -> frameLock. The GL thread only takes frameLock, so it never waits for decoding.
+    private val renderLock = Any()
+    private val frameLock = Any()
+    private var frontFrame: FrameBuffer? = null
+    private var backFrame: FrameBuffer? = null
+
+    @Volatile
+    private var nextFrameUptime = NO_SCHEDULE
+
+    // Drawable holds its callback weakly, so keep a strong reference here
+    private val frameCallback = object : Drawable.Callback {
+        override fun invalidateDrawable(who: Drawable) {
+            nextFrameUptime = 0L
+        }
+
+        override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
+            nextFrameUptime = `when`
+        }
+
+        override fun unscheduleDrawable(who: Drawable, what: Runnable) = Unit
+    }
 
     val animated get() = image is DrawableImage && image.drawable is Animatable
-    val isOpaque get() = false
+
+    // Whether every pixel is opaque, which lets the GL canvas skip blending. Drawable frames may be transparent.
+    val isOpaque get() = image is BitmapImage && !image.bitmap.hasAlpha()
     val width get() = image.width
     val height get() = image.height
+
+    @Volatile
     var isRecycled = false
         private set
 
-    @Synchronized
+    init {
+        if (image is DrawableImage && image.drawable is Animatable) {
+            image.drawable.callback = frameCallback
+        }
+    }
+
     fun recycle() {
-        if (isRecycled) return
-        when (image) {
-            is DrawableImage -> {
+        synchronized(renderLock) {
+            if (isRecycled) return
+            isRecycled = true
+            if (image is DrawableImage) {
                 (image.drawable as? Animatable)?.stop()
                 image.drawable.callback = null
-                src?.close()
-                frameCanvas = null
-                frameBitmap?.recycle()
-                frameBitmap = null
             }
-            is BitmapImage -> image.bitmap.recycle()
-        }
-        isRecycled = true
-    }
-
-    private fun prepareBitmap() {
-        if (frameBitmap != null) return
-        val bitmap = createBitmap(width, height)
-        frameBitmap = bitmap
-        frameCanvas = Canvas(bitmap)
-    }
-
-    private fun updateBitmap() {
-        if (frameBitmap == null) {
-            drawFrame()
+            synchronized(frameLock) {
+                if (image is BitmapImage) image.bitmap.recycle()
+                frontFrame?.bitmap?.recycle()
+                backFrame?.bitmap?.recycle()
+                frontFrame = null
+                backFrame = null
+            }
+            if (image is DrawableImage) src?.close()
         }
     }
 
-    private fun drawFrame() {
-        prepareBitmap()
-        val canvas = checkNotNull(frameCanvas)
-        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        image.draw(canvas)
+    // Must hold renderLock. Draws the current frame into the back buffer and publishes it.
+    private fun renderFrame() {
+        val frame = backFrame ?: FrameBuffer(createBitmap(width, height)).also { backFrame = it }
+        frame.canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        image.draw(frame.canvas)
+        synchronized(frameLock) {
+            backFrame = frontFrame
+            frontFrame = frame
+        }
     }
 
-    @Synchronized
-    fun prepareFrame(): Long {
-        if (isRecycled || image !is DrawableImage) return 0L
-        val startTime = System.nanoTime()
-        drawFrame()
-        return System.nanoTime() - startTime
+    // Renders the next frame off the GL thread and returns the suggested delay in milliseconds
+    // before it needs to be called again.
+    fun prepareFrame(): Long = synchronized(renderLock) {
+        if (isRecycled || image !is DrawableImage) return@synchronized FALLBACK_FRAME_DELAY_MS
+        nextFrameUptime = NO_SCHEDULE
+        renderFrame()
+        val due = nextFrameUptime
+        if (due == NO_SCHEDULE) {
+            FALLBACK_FRAME_DELAY_MS
+        } else {
+            (due - SystemClock.uptimeMillis()).coerceIn(MIN_FRAME_DELAY_MS, MAX_FRAME_DELAY_MS)
+        }
     }
 
-    @get:Synchronized
     val isAnimationRunning
         get() = (image as? DrawableImage)?.drawable.let { it is Animatable && it.isRunning }
 
-    @Synchronized
-    fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
-        val bitmap = if (image is BitmapImage) {
-            image.bitmap
-        } else {
-            updateBitmap()
-            checkNotNull(frameBitmap)
+    private fun ensureFrame() {
+        synchronized(renderLock) {
+            if (isRecycled) return
+            if (synchronized(frameLock) { frontFrame != null }) return
+            renderFrame()
         }
-        nativeTexImage(
-            bitmap,
-            init,
-            offsetX,
-            offsetY,
-            width,
-            height,
-        )
+    }
+
+    fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
+        if (isRecycled) return
+        if (image is DrawableImage && synchronized(frameLock) { frontFrame == null }) ensureFrame()
+        synchronized(frameLock) {
+            val bitmap = if (image is BitmapImage) image.bitmap else frontFrame?.bitmap
+            if (bitmap == null || bitmap.isRecycled) return
+            nativeTexImage(bitmap, init, offsetX, offsetY, width, height)
+        }
     }
 
     fun start() {
@@ -140,6 +173,10 @@ class Image private constructor(
     }
 
     companion object {
+        private const val NO_SCHEDULE = -1L
+        private const val FALLBACK_FRAME_DELAY_MS = 16L
+        private const val MIN_FRAME_DELAY_MS = 4L
+        private const val MAX_FRAME_DELAY_MS = 500L
         private val appCtx = EhApplication.application
         private val sizeResolver = with(appCtx.resources.displayMetrics) {
             val targetSize = minOf(widthPixels, heightPixels) * 4 / 3

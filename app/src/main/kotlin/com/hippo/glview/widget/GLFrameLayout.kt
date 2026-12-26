@@ -24,16 +24,16 @@ open class GLFrameLayout : GLView() {
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         var maxWidth = 0
         var maxHeight = 0
-        for (i in 0 until getComponentCount()) {
+        for (i in 0 until componentCount) {
             val component = getComponent(i)
-            if (component.getVisibility() == GONE) continue
+            if (component.visibility == GONE) continue
             measureComponent(component, widthSpec, heightSpec)
-            maxWidth = max(maxWidth, component.getMeasuredWidth())
-            maxHeight = max(maxHeight, component.getMeasuredHeight())
+            maxWidth = max(maxWidth, component.measuredWidth)
+            maxHeight = max(maxHeight, component.measuredHeight)
         }
 
-        maxWidth = getDefaultSize(max(maxWidth, getSuggestedMinimumWidth()), widthSpec)
-        maxHeight = getDefaultSize(max(maxHeight, getSuggestedMinimumHeight()), heightSpec)
+        maxWidth = getDefaultSize(max(maxWidth, suggestedMinimumWidth), widthSpec)
+        maxHeight = getDefaultSize(max(maxHeight, suggestedMinimumHeight), heightSpec)
         setMeasuredSize(maxWidth, maxHeight)
 
         if (MeasureSpec.getSize(widthSpec) != MeasureSpec.EXACTLY ||
@@ -48,14 +48,12 @@ open class GLFrameLayout : GLView() {
     }
 
     override fun onLayout(changeSize: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val width = getWidth()
-        val height = getHeight()
-        for (i in 0 until getComponentCount()) {
+        for (i in 0 until componentCount) {
             val component = getComponent(i)
-            if (component.getVisibility() == GONE) continue
-            val measureWidth = component.getMeasuredWidth()
-            val measureHeight = component.getMeasuredHeight()
-            val gravity = (component.getLayoutParams() as GravityLayoutParams).gravity
+            if (component.visibility == GONE) continue
+            val measureWidth = component.measuredWidth
+            val measureHeight = component.measuredHeight
+            val gravity = (component.layoutParams as GravityLayoutParams).gravity
             val componentLeft = when {
                 Gravity.centerHorizontal(gravity) -> width / 2 - measureWidth / 2
                 Gravity.right(gravity) -> width - measureWidth
@@ -70,9 +68,9 @@ open class GLFrameLayout : GLView() {
         }
     }
 
-    override fun checkLayoutParams(p: LayoutParams?): Boolean = p is GravityLayoutParams
+    override fun checkLayoutParams(p: LayoutParams): Boolean = p is GravityLayoutParams
 
     override fun generateDefaultLayoutParams(): LayoutParams = GravityLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
 
-    override fun generateLayoutParams(p: LayoutParams?): LayoutParams = if (p == null) generateDefaultLayoutParams() else GravityLayoutParams(p)
+    override fun generateLayoutParams(p: LayoutParams): LayoutParams = GravityLayoutParams(p)
 }

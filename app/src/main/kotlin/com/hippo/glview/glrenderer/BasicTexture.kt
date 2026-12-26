@@ -19,37 +19,38 @@ package com.hippo.glview.glrenderer
 import android.graphics.RectF
 import android.util.Log
 import com.hippo.yorozuya.MathUtils
-import java.util.WeakHashMap
+import java.lang.ref.PhantomReference
+import java.lang.ref.ReferenceQueue
 
 /** A texture backed by an OpenGL resource. */
-abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, state: Int) : Texture {
-    protected var textureId = -1
-    protected var state = 0
+abstract class BasicTexture protected constructor() : Texture {
+    private val resource = GlResource()
     protected var pixelWidth = UNSPECIFIED
     protected var pixelHeight = UNSPECIFIED
     protected var pixelTextureWidth = 0
     protected var pixelTextureHeight = 0
-    protected var canvasRef: GLCanvas? = null
 
-    private var hasBorder = false
+    protected var textureId: Int by resource::id
+    protected var state: Int by resource::state
+    protected var canvasRef: GLCanvas? by resource::canvas
 
     init {
-        setAssociatedCanvas(canvas)
-        textureId = id
-        this.state = state
-        synchronized(allTextures) {
-            allTextures[this] = null
+        synchronized(references) {
+            references.add(TextureReference(this, resource))
         }
     }
 
-    protected constructor() : this(null, 0, STATE_UNLOADED)
+    internal val id get() = textureId
+    internal val textureWidth get() = pixelTextureWidth
+    internal val textureHeight get() = pixelTextureHeight
 
-    protected open fun setAssociatedCanvas(canvas: GLCanvas?) {
-        canvasRef = canvas
-    }
+    override val width get() = pixelWidth
+    override val height get() = pixelHeight
+
+    val isLoaded get() = state == STATE_LOADED
 
     /** The content size may be smaller than the power-of-two texture size. */
-    open fun setSize(width: Int, height: Int) {
+    protected fun setSize(width: Int, height: Int) {
         pixelWidth = width
         pixelHeight = height
         pixelTextureWidth = if (width > 0) MathUtils.nextPowerOf2(width) else 0
@@ -59,26 +60,8 @@ abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, st
         }
     }
 
-    open fun isFlippedVertically(): Boolean = false
-
-    open fun getId(): Int = textureId
-
-    override fun getWidth(): Int = pixelWidth
-
-    override fun getHeight(): Int = pixelHeight
-
-    open fun getTextureWidth(): Int = pixelTextureWidth
-
-    open fun getTextureHeight(): Int = pixelTextureHeight
-
-    open fun hasBorder(): Boolean = hasBorder
-
-    protected open fun setBorder(hasBorder: Boolean) {
-        this.hasBorder = hasBorder
-    }
-
     override fun draw(canvas: GLCanvas, x: Int, y: Int) {
-        canvas.drawTexture(this, x, y, getWidth(), getHeight())
+        canvas.drawTexture(this, x, y, width, height)
     }
 
     override fun draw(canvas: GLCanvas, x: Int, y: Int, w: Int, h: Int) {
@@ -90,67 +73,62 @@ abstract class BasicTexture protected constructor(canvas: GLCanvas?, id: Int, st
     }
 
     /** Uploads data as needed before the canvas binds this texture. */
-    protected abstract fun onBind(canvas: GLCanvas): Boolean
+    internal abstract fun onBind(canvas: GLCanvas): Boolean
 
-    protected abstract fun getTarget(): Int
+    fun recycle() = resource.unload()
 
-    internal fun bindTo(canvas: GLCanvas): Boolean = onBind(canvas)
+    /** The GL-side state of a texture; kept apart from the texture so that it can be released after the texture is collected. */
+    private class GlResource {
+        var id = -1
+        var state = STATE_UNLOADED
+        var canvas: GLCanvas? = null
 
-    internal fun textureTarget(): Int = getTarget()
-
-    internal fun resourceId(): Int = textureId
-
-    open fun isLoaded(): Boolean = state == STATE_LOADED
-
-    open fun recycle() {
-        freeResource()
-    }
-
-    open fun yield() {
-        freeResource()
-    }
-
-    private fun freeResource() {
-        val canvas = canvasRef
-        if (canvas != null && textureId != -1) {
-            canvas.unloadTexture(this)
-            textureId = -1
+        fun unload() {
+            val canvas = canvas
+            if (canvas != null && id != -1) {
+                if (state == STATE_LOADED) canvas.unloadTexture(id)
+                id = -1
+            }
+            state = STATE_UNLOADED
+            this.canvas = null
         }
-        state = STATE_UNLOADED
-        setAssociatedCanvas(null)
+
+        fun invalidate() {
+            state = STATE_UNLOADED
+            canvas = null
+        }
     }
 
-    @Suppress("deprecation")
-    protected open fun finalize() {
-        inFinalizer.set(BasicTexture::class.java)
-        recycle()
-        inFinalizer.remove()
-    }
+    private class TextureReference(texture: BasicTexture, val resource: GlResource) : PhantomReference<BasicTexture>(texture, queue)
 
     companion object {
         const val UNSPECIFIED = -1
         const val STATE_UNLOADED = 0
         const val STATE_LOADED = 1
-        const val STATE_ERROR = -1
         private const val MAX_TEXTURE_SIZE = 4096
-        private val allTextures = WeakHashMap<BasicTexture, Any?>()
-        private val inFinalizer = ThreadLocal<Class<*>>()
+        private val queue = ReferenceQueue<BasicTexture>()
+        private val references = HashSet<TextureReference>()
 
-        /** Bitmaps must not be recycled while their owning texture is being finalized. */
-        fun inFinalizer(): Boolean = inFinalizer.get() != null
-
-        fun yieldAllTextures() {
-            synchronized(allTextures) {
-                for (texture in allTextures.keys) texture.yield()
+        /** Releases the GL resources of textures that have been garbage collected. */
+        internal fun releaseCollectedTextures() {
+            while (true) {
+                val reference = queue.poll() as TextureReference? ?: return
+                synchronized(references) { references.remove(reference) }
+                reference.resource.unload()
             }
         }
 
+        /** Releases every texture, e.g. when the content pane is detached. */
+        fun yieldAllTextures() {
+            synchronized(references) {
+                for (reference in references) reference.resource.unload()
+            }
+        }
+
+        /** Forgets every texture's GL resource after the GL context has been lost. */
         fun invalidateAllTextures() {
-            synchronized(allTextures) {
-                for (texture in allTextures.keys) {
-                    texture.state = STATE_UNLOADED
-                    texture.setAssociatedCanvas(null)
-                }
+            synchronized(references) {
+                for (reference in references) reference.resource.invalidate()
             }
         }
     }

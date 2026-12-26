@@ -16,7 +16,6 @@
 
 package com.hippo.glview.anim
 
-import android.os.SystemClock
 import android.view.animation.Interpolator
 import com.hippo.yorozuya.MathUtils
 
@@ -27,52 +26,37 @@ import com.hippo.yorozuya.MathUtils
  */
 abstract class Animation {
     private var startTime = NO_ANIMATION
-    open var duration = 0L
-    open var interpolator: Interpolator? = null
-    open var repeatCount = 0
+    var duration = 0L
+    var interpolator: Interpolator? = null
+    var repeatCount = 0
     private var runCount = 0
-    var lastFrameTime = 0L
-        private set
 
-    open val isRunning: Boolean
+    val isRunning: Boolean
         get() = startTime > 0 || startTime == ANIMATION_START
 
-    open fun start() {
+    fun start() {
         if (startTime == NO_ANIMATION) {
             startTime = ANIMATION_START
             runCount = 0
-            lastFrameTime = 0
         }
     }
 
-    open fun startAt(time: Long) {
-        start()
-        setStartTime(time)
-    }
-
-    open fun startNow() {
-        start()
-        setStartTime(SystemClock.uptimeMillis())
-    }
-
-    open fun setStartTime(time: Long) {
+    fun setStartTime(time: Long) {
         startTime = time
     }
 
-    open fun cancel() {
+    fun cancel() {
         startTime = NO_ANIMATION
     }
 
-    open fun reset() {
+    fun reset() {
         startTime = ANIMATION_START
         runCount = 0
-        lastFrameTime = 0
     }
 
-    open fun calculate(currentTimeMillis: Long): Boolean {
+    fun calculate(currentTimeMillis: Long): Boolean {
         if (startTime == NO_ANIMATION) return false
         if (startTime == ANIMATION_START) startTime = currentTimeMillis
-        lastFrameTime = currentTimeMillis
 
         val elapsed = currentTimeMillis - startTime
         val progress = MathUtils.clamp(
@@ -101,8 +85,6 @@ abstract class Animation {
     protected open fun onFinish() {}
 
     companion object {
-        const val RESTART = 1
-        const val REVERSE = 2
         const val INFINITE = -1
         private const val ANIMATION_START = -1L
         private const val NO_ANIMATION = -2L

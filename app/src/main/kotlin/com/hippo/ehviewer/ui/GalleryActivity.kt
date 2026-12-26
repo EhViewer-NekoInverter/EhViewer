@@ -491,7 +491,7 @@ class GalleryActivity :
             .setEmptyString(resources.getString(R.string.error_empty))
             .build()
         galleryView = gv
-        rootView.setContentPane(gv)
+        rootView.contentPane = gv
         provider.setListener(adapter)
         provider.setGLRoot(rootView)
         layoutMode = gv.layoutMode

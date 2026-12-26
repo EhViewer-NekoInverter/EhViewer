@@ -17,23 +17,14 @@
 package com.hippo.glview.view
 
 interface TouchOwner {
-    fun setHotspot(x: Float, y: Float)
-
-    fun isEnabled(): Boolean
-
-    fun isPressed(): Boolean
-
-    fun setPressed(pressed: Boolean)
-
-    fun isClickable(): Boolean
-
-    fun isLongClickable(): Boolean
+    val width: Int
+    val height: Int
+    val isEnabled: Boolean
+    var isPressed: Boolean
+    val isClickable: Boolean
+    val isLongClickable: Boolean
 
     fun performClick()
 
     fun performLongClick(): Boolean
-
-    fun getWidth(): Int
-
-    fun getHeight(): Int
 }

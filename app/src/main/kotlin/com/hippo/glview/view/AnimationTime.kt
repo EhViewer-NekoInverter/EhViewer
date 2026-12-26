@@ -19,17 +19,12 @@ package com.hippo.glview.view
 import android.os.SystemClock
 
 object AnimationTime {
+    /** The frame time in [SystemClock.uptimeMillis], updated once per frame. */
     @Volatile
-    private var time = 0L
+    var now = 0L
+        private set
 
     fun update() {
-        time = SystemClock.uptimeMillis()
-    }
-
-    fun get(): Long = time
-
-    fun startTime(): Long {
-        time = SystemClock.uptimeMillis()
-        return time
+        now = SystemClock.uptimeMillis()
     }
 }

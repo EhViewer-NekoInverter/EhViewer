@@ -144,8 +144,8 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     private fun isInScreen(page: GalleryPageView, includeFirst: Boolean): Boolean {
-        val height = galleryView.getHeight()
-        val bounds = page.bounds()
+        val height = galleryView.height
+        val bounds = page.bounds
         return (includeFirst && bounds.top >= 0 && bounds.top < height) ||
             (bounds.bottom > 0 && bounds.bottom <= height) || (bounds.top < 0 && bounds.bottom > height)
     }
@@ -157,8 +157,8 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         var startOffset = initialOffset
         val adapter = adapter!!
         val gallery = galleryView
-        val width = gallery.getWidth()
-        val height = gallery.getHeight()
+        val width = gallery.width
+        val height = gallery.height
         val pageWidth = (width * scale).toInt()
         val size = adapter.size()
         val reservation = getReservation()
@@ -180,13 +180,13 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     break
                 }
                 page.measure(widthSpec, heightSpec)
-                if (startOffset + page.getHeight() > minY) break
+                if (startOffset + page.height > minY) break
                 if (size - 1 == startIndex) {
                     startOffset = 0
                     break
                 }
                 ++startIndex
-                startOffset += page.getHeight() + interval
+                startOffset += page.height + interval
                 if (startOffset >= minY) break
             }
         } else if (startOffset >= maxY) {
@@ -202,7 +202,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                         break
                     }
                     page.measure(widthSpec, heightSpec)
-                    startOffset = startBottom - page.getHeight()
+                    startOffset = startBottom - page.height
                     if (startOffset < maxY) break
                     if (startIndex == 0) {
                         startOffset = 0
@@ -230,21 +230,21 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         var page = getOrCreate(startIndex)
         pages.add(page)
         page.measure(widthSpec, heightSpec)
-        page.layout(offsetX, startOffset, offsetX + pageWidth, startOffset + page.getMeasuredHeight())
+        page.layout(offsetX, startOffset, offsetX + pageWidth, startOffset + page.measuredHeight)
         var bottomOffset = startOffset - interval
-        var topOffset = startOffset + page.getMeasuredHeight() + interval
+        var topOffset = startOffset + page.measuredHeight + interval
         var pageIndex = startIndex - 1
         while (bottomOffset > minY && pageIndex >= 0) {
             page = getOrCreate(pageIndex)
             pages.addFirst(page)
             page.measure(widthSpec, heightSpec)
-            page.layout(offsetX, bottomOffset - page.getMeasuredHeight(), offsetX + pageWidth, bottomOffset)
-            bottomOffset -= page.getMeasuredHeight() + interval
+            page.layout(offsetX, bottomOffset - page.measuredHeight, offsetX + pageWidth, bottomOffset)
+            bottomOffset -= page.measuredHeight + interval
             pageIndex--
         }
         page = pages.first()
-        if (page.getIndex() == 0 && page.bounds().top > 0) {
-            val offset = -page.bounds().top
+        if (page.getIndex() == 0 && page.bounds.top > 0) {
+            val offset = -page.bounds.top
             for (p in pages) p.offsetTopAndBottom(offset)
             topOffset += offset
         }
@@ -253,26 +253,26 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             page = getOrCreate(pageIndex)
             pages.addLast(page)
             page.measure(widthSpec, heightSpec)
-            page.layout(offsetX, topOffset, offsetX + pageWidth, topOffset + page.getMeasuredHeight())
-            topOffset += page.getMeasuredHeight() + interval
+            page.layout(offsetX, topOffset, offsetX + pageWidth, topOffset + page.measuredHeight)
+            topOffset += page.measuredHeight + interval
             pageIndex++
         }
         if (size - 1 == pages.last().getIndex()) {
             while (true) {
-                val pagesBottom = pages.last().bounds().bottom
+                val pagesBottom = pages.last().bounds.bottom
                 if (pagesBottom >= height) break
                 page = pages.first()
                 pageIndex = page.getIndex()
                 if (pageIndex == 0) break
                 --pageIndex
-                val pagesTop = page.bounds().top
+                val pagesTop = page.bounds.top
                 page = getOrCreate(pageIndex)
                 pages.addFirst(page)
                 page.measure(widthSpec, heightSpec)
-                val offset = min(height - pagesBottom, page.getMeasuredHeight())
+                val offset = min(height - pagesBottom, page.measuredHeight)
                 for (p in pages) p.offsetTopAndBottom(offset)
                 val bottom = pagesTop - interval + offset
-                page.layout(offsetX, bottom - page.getMeasuredHeight(), offsetX + pageWidth, bottom)
+                page.layout(offsetX, bottom - page.measuredHeight, offsetX + pageWidth, bottom)
             }
         }
         for (p in tempPages) removePage(p)
@@ -280,7 +280,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         if (pages.isNotEmpty()) {
             page = pages.first()
             index = page.getIndex()
-            offsetY = page.bounds().top
+            offsetY = page.bounds.top
         }
     }
 
@@ -293,8 +293,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             removeProgress()
             removeAllPages()
             if (errorView == null) {
-                errorView = galleryView.obtainErrorView()
-                galleryView.addComponent(errorView)
+                errorView = galleryView.obtainErrorView().also { galleryView.addComponent(it) }
             }
             if (error != errorStr) {
                 errorStr = error
@@ -329,7 +328,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 top = offsetY
                 for (page in pages) {
                     if (topIndex == page.getIndex()) break
-                    top += page.getHeight() + interval
+                    top += page.height + interval
                 }
             }
             fillPages(if (topIndex != GalleryPageView.INVALID_INDEX) topIndex else index, if (topIndex != GalleryPageView.INVALID_INDEX) top else offsetY)
@@ -370,7 +369,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         var i = 0
         for (page in pages) {
             if (i != 0) bottom += interval
-            bottom += page.getHeight()
+            bottom += page.height
             i++
         }
         bottomStateBottom = bottom
@@ -379,8 +378,8 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
 
     private fun scrollInternal(dx: Float, dy: Float): Boolean {
         if (pages.isEmpty()) return false
-        val width = galleryView.getWidth()
-        val height = galleryView.getHeight()
+        val width = galleryView.width
+        val height = galleryView.height
         val pageWidth = (width * scale).toInt()
         val reservation = getReservation()
         var needsFill = false
@@ -457,12 +456,12 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         keepTopPageIndex = GalleryPageView.INVALID_INDEX
         keepTop = INVALID_TOP
         flingUp = velocityY > 0
-        val margin = (galleryView.getWidth() * scale).toInt() - galleryView.getWidth()
+        val margin = (galleryView.width * scale).toInt() - galleryView.width
         val maxX = if (margin > 0) -offsetX else 0
         val minX = if (margin > 0) -margin + offsetX else 0
         val maxY = if (index > 0) Int.MAX_VALUE else -offsetY
         getBottomState()
-        val minY = if (bottomStateHasNext) Int.MIN_VALUE else galleryView.getHeight() - bottomStateBottom
+        val minY = if (bottomStateHasNext) Int.MIN_VALUE else galleryView.height - bottomStateBottom
         pageFling.startFling(velocityX.toInt(), minX, maxX, velocityY.toInt(), minY, maxY)
     }
 
@@ -476,11 +475,11 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         if (oldScale != this.scale) {
             var page: GalleryPageView? = null
             for (p in pages) {
-                if (p.bounds().top < focusY) page = p else break
+                if (p.bounds.top < focusY) page = p else break
             }
             if (page != null) {
                 keepTopPageIndex = page.getIndex()
-                keepTop = page.bounds().top
+                keepTop = page.bounds.top
                 galleryView.forceFill()
                 val oldTop = keepTop
                 keepTop = INVALID_TOP
@@ -525,19 +524,19 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                 }
                 previous = page
             }
-            val height = galleryView.getHeight()
+            val height = galleryView.height
             val maxOffset = height - interval
             if (first == null) {
                 Log.e(TAG, "Can't find first shown page when paging left")
                 offsetY += height / 2
             } else {
-                val top = first.bounds().top
+                val top = first.bounds.top
                 if (top >= 0) {
                     if (previous == null) {
                         Log.e(TAG, "Can't find previous page when paging left and offsetY == 0")
                         offsetY += height / 2
                     } else {
-                        offsetY += min(maxOffset, -previous.bounds().top)
+                        offsetY += min(maxOffset, -previous.bounds.top)
                     }
                 } else {
                     offsetY += min(maxOffset, -top)
@@ -550,7 +549,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     override fun onPageRight() {
         if (adapter!!.size() <= 0 || pages.isEmpty()) return
         getBottomState()
-        if (bottomStateHasNext || bottomStateBottom > galleryView.getHeight()) {
+        if (bottomStateHasNext || bottomStateBottom > galleryView.height) {
             cancelAllAnimations()
             var last: GalleryPageView? = null
             var next: GalleryPageView? = null
@@ -562,19 +561,19 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
                     break
                 }
             }
-            val height = galleryView.getHeight()
+            val height = galleryView.height
             val maxOffset = height - interval
             if (last == null) {
                 Log.e(TAG, "Can't find last shown page when paging left")
                 offsetY -= height / 2
             } else {
-                val bottom = last.bounds().bottom
+                val bottom = last.bounds.bottom
                 if (bottom <= height) {
                     if (next == null) {
                         Log.e(TAG, "Can't find previous page when paging left and offsetY == 0")
                         offsetY -= height / 2
                     } else {
-                        offsetY -= min(maxOffset, next.bounds().bottom - height)
+                        offsetY -= min(maxOffset, next.bounds.bottom - height)
                     }
                 } else {
                     offsetY -= min(maxOffset, bottom - height)
@@ -606,7 +605,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             val target = pages.firstOrNull { it.getIndex() == index }
             if (target != null) {
                 cancelAllAnimations()
-                offsetY -= target.bounds().top
+                offsetY -= target.bounds.top
                 galleryView.requestFill()
             } else {
                 this.index = index
@@ -621,7 +620,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     }
 
     override fun getIndexUnder(x: Float, y: Float): Int {
-        for (page in pages) if (page.bounds().contains(x.toInt(), y.toInt())) return page.getIndex()
+        for (page in pages) if (page.bounds.contains(x.toInt(), y.toInt())) return page.getIndex()
         return GalleryPageView.INVALID_INDEX
     }
 

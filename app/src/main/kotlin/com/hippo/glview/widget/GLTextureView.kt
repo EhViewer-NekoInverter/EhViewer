@@ -21,33 +21,33 @@ import com.hippo.glview.glrenderer.GLCanvas
 import com.hippo.glview.glrenderer.Texture
 import com.hippo.glview.view.GLView
 
-open class GLTextureView : GLView() {
+class GLTextureView : GLView() {
     private val src = RectF()
     private val dst = RectF()
-    open var texture: Texture? = null
+    var texture: Texture? = null
         set(value) {
             field = value
             if (value != null) {
-                src.set(0f, 0f, value.getWidth().toFloat(), value.getHeight().toFloat())
+                src.set(0f, 0f, value.width.toFloat(), value.height.toFloat())
             } else {
                 src.setEmpty()
             }
             invalidate()
         }
 
-    override fun getSuggestedMinimumWidth(): Int = texture?.let { it.getWidth() + paddingsRect.width() } ?: super.getSuggestedMinimumWidth()
+    override val suggestedMinimumWidth: Int get() = texture?.let { it.width + paddings.width() } ?: super.suggestedMinimumWidth
 
-    override fun getSuggestedMinimumHeight(): Int = texture?.let { it.getHeight() + paddingsRect.height() } ?: super.getSuggestedMinimumHeight()
+    override val suggestedMinimumHeight: Int get() = texture?.let { it.height + paddings.height() } ?: super.suggestedMinimumHeight
 
     override fun onRender(canvas: GLCanvas) {
         val texture = texture ?: return
         if (src.isEmpty) return
 
         dst.set(
-            paddingsRect.left.toFloat(),
-            paddingsRect.top.toFloat(),
-            (getWidth() - paddingsRect.right).toFloat(),
-            (getHeight() - paddingsRect.bottom).toFloat(),
+            paddings.left.toFloat(),
+            paddings.top.toFloat(),
+            (width - paddings.right).toFloat(),
+            (height - paddings.bottom).toFloat(),
         )
         if (!dst.isEmpty) texture.draw(canvas, src, dst)
     }

@@ -129,10 +129,27 @@ Java_com_hippo_ehviewer_jni_ImageKt_nativeTexImage(JNIEnv *env, jclass clazz, jo
         return;
     AndroidBitmapInfo info;
     void *pixels = NULL;
-    AndroidBitmap_lockPixels(env, bitmap, &pixels);
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) < 0 || pixels == NULL)
+        return;
     AndroidBitmap_getInfo(env, bitmap, &info);
     bool is_f16 = info.format == ANDROID_BITMAP_FORMAT_RGBA_F16;
     int stride = is_f16 ? 8 : 4;
+    // Fast path: region lies fully inside the bitmap, upload straight from bitmap memory
+    if (offset_x >= 0 && offset_y >= 0 && offset_x + width <= (jint) info.width &&
+        offset_y + height <= (jint) info.height) {
+        const char *src = (const char *) pixels + (size_t) offset_y * info.stride + (size_t) offset_x * stride;
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint) (info.stride / stride));
+        if (init) {
+            glTexImage2D(GL_TEXTURE_2D, 0, is_f16 ? GL_RGBA16F : GL_RGBA8, width, height, 0, GL_RGBA,
+                         is_f16 ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, src);
+        } else {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA,
+                            is_f16 ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, src);
+        }
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        AndroidBitmap_unlockPixels(env, bitmap);
+        return;
+    }
     memset(tile_buffer, 0, (size_t) width * height * stride);
     copy_pixels(pixels, info.width, info.height, offset_x, offset_y, tile_buffer, width, height, 0, 0, width, height, stride);
     AndroidBitmap_unlockPixels(env, bitmap);

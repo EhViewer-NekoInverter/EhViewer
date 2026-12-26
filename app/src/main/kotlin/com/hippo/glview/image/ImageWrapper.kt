@@ -16,75 +16,37 @@
 
 package com.hippo.glview.image
 
-import android.graphics.Rect
-import android.util.Log
 import com.hippo.image.Image
-import kotlin.math.max
-import kotlin.math.min
 
-/** Shares an image and recycles it when its references are released. */
-open class ImageWrapper(private val image: Image) {
-    private val cut = Rect(0, 0, image.width, image.height)
+/** Shares an [Image] between holders and recycles it once every reference is released. */
+class ImageWrapper(private val image: Image) {
     private var references = 0
 
-    open fun setCutRect(left: Int, top: Int, right: Int, bottom: Int) {
-        cut.left = max(0, left)
-        cut.top = max(0, top)
-        cut.right = min(image.width, right)
-        cut.bottom = min(image.height, bottom)
-        if (cut.isEmpty) {
-            Log.e("ImageWrapper", "Cut rect is empty")
-            cut.set(0, 0, image.width, image.height)
-        }
-    }
-
-    open fun setCutPercent(left: Float, top: Float, right: Float, bottom: Float) {
-        setCutRect(
-            (width * left).toInt(),
-            (height * top).toInt(),
-            (width * right).toInt(),
-            (height * bottom).toInt(),
-        )
-    }
+    val animated get() = image.animated
+    val width get() = image.width
+    val height get() = image.height
+    val isOpaque get() = image.isOpaque
+    val isRecycled get() = image.isRecycled
+    val isAnimationRunning get() = image.isAnimationRunning
 
     @Synchronized
-    open fun obtain(): Boolean {
+    fun obtain(): Boolean {
         if (image.isRecycled) return false
         references++
         return true
     }
 
     @Synchronized
-    open fun release() {
+    fun release() {
         references--
         if (references <= 0 && !image.isRecycled) image.recycle()
     }
 
-    open val animated: Boolean
-        get() = image.animated
+    fun prepareFrame(): Long = image.prepareFrame()
 
-    open val width: Int
-        get() = cut.width()
-
-    open val height: Int
-        get() = cut.height()
-
-    open fun prepareFrame(): Long = image.prepareFrame()
-
-    open val isAnimationRunning: Boolean
-        get() = image.isAnimationRunning
-
-    open fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
-        image.texImage(init, offsetX + cut.left, offsetY + cut.top, width, height)
+    fun texImage(init: Boolean, offsetX: Int, offsetY: Int, width: Int, height: Int) {
+        image.texImage(init, offsetX, offsetY, width, height)
     }
 
-    open fun start() {
-        image.start()
-    }
-
-    open val isOpaque: Boolean
-        get() = image.isOpaque
-
-    open val isRecycled: Boolean
-        get() = image.isRecycled
+    fun start() = image.start()
 }

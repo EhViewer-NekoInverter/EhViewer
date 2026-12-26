@@ -17,64 +17,46 @@
 package com.hippo.glview.glrenderer
 
 import android.opengl.GLES20
-import android.util.Log
-import javax.microedition.khronos.opengles.GL11
 
+/** A texture whose pixels are uploaded by [texImage], which runs on the GL thread. */
 abstract class NativeTexture : BasicTexture() {
     private var contentValid = true
-    private var opaque = true
+    override var isOpaque = true
 
-    open fun invalidateContent() {
+    val isContentValid get() = isLoaded && contentValid
+
+    fun invalidateContent() {
         contentValid = false
     }
 
     protected abstract fun texImage(init: Boolean)
 
     private fun uploadToCanvas(canvas: GLCanvas) {
-        textureId = canvas.getGLId().generateTexture()
+        textureId = canvas.generateTexture()
         canvas.setTextureParameters(this)
-        GLES20.glBindTexture(getTarget(), textureId)
-        checkError()
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+        GLCanvas.checkError()
         texImage(true)
-        checkError()
-        setAssociatedCanvas(canvas)
+        GLCanvas.checkError()
+        canvasRef = canvas
         state = STATE_LOADED
         contentValid = true
     }
 
-    open fun updateContent(canvas: GLCanvas) {
-        if (!isLoaded()) {
+    fun updateContent(canvas: GLCanvas) {
+        if (!isLoaded) {
             uploadToCanvas(canvas)
         } else if (!contentValid) {
-            GLES20.glBindTexture(getTarget(), textureId)
-            checkError()
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+            GLCanvas.checkError()
             texImage(false)
-            checkError()
+            GLCanvas.checkError()
             contentValid = true
         }
     }
 
-    open fun isContentValid(): Boolean = isLoaded() && contentValid
-
     override fun onBind(canvas: GLCanvas): Boolean {
         updateContent(canvas)
-        return isContentValid()
-    }
-
-    override fun getTarget(): Int = GL11.GL_TEXTURE_2D
-
-    override fun isOpaque(): Boolean = opaque
-
-    open fun setOpaque(isOpaque: Boolean) {
-        opaque = isOpaque
-    }
-
-    companion object {
-        fun checkError() {
-            val error = GLES20.glGetError()
-            if (error != 0) {
-                Log.e("NativeTexture", "GL error: $error", Throwable())
-            }
-        }
+        return isContentValid
     }
 }

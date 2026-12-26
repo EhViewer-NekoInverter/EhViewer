@@ -33,7 +33,4 @@ class IntList(
     override fun add(element: Int): Boolean = delegate.add(element)
 
     override fun removeAt(index: Int): Int = delegate.removeAt(index)
-
-    val internalArray: IntArray
-        get() = delegate.toIntArray()
 }

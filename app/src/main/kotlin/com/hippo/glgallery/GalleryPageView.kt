@@ -42,6 +42,8 @@ open class GalleryPageView(
     private var index = INVALID_INDEX
     private var onLoadedListener: OnLoadedListener? = null
     private var pagePosition = 0
+    private var errorText: String? = null
+    private var errorGalleryView: GalleryView? = null
 
     fun interface OnLoadedListener {
         fun onLoaded(page: GalleryPageView)
@@ -57,13 +59,13 @@ open class GalleryPageView(
                 gravity = Gravity.CENTER
             },
         )
-        page.setTextTexture(pageTextTexture)
+        page.textTexture = pageTextTexture
         info.addComponent(page, infoLayoutParams())
         info.addComponent(error, infoLayoutParams())
-        progress.setBackgroundColor(progressBgColor)
+        progress.backgroundColor = progressBgColor
         progress.color = progressColor
-        progress.setMinimumWidth(progressSize)
-        progress.setMinimumHeight(progressSize)
+        progress.minimumWidth = progressSize
+        progress.minimumHeight = progressSize
         info.addComponent(progress, infoLayoutParams())
     }
 
@@ -79,7 +81,7 @@ open class GalleryPageView(
         if (onLoadedListener === listener) onLoadedListener = null
     }
 
-    override fun getSuggestedMinimumHeight(): Int = if (image.getVisibility() == VISIBLE) 0 else minHeight
+    override val suggestedMinimumHeight: Int get() = if (image.visibility == VISIBLE) 0 else minHeight
 
     open fun getIndex(): Int = index
 
@@ -88,13 +90,13 @@ open class GalleryPageView(
     }
 
     open fun showImage() {
-        image.setVisibility(VISIBLE)
-        info.setVisibility(GONE)
+        image.visibility = VISIBLE
+        info.visibility = GONE
     }
 
     open fun showInfo() {
-        image.setVisibility(INVISIBLE)
-        info.setVisibility(VISIBLE)
+        image.visibility = INVISIBLE
+        info.visibility = VISIBLE
     }
 
     open fun setImage(imageTexture: ImageTexture?) {
@@ -109,21 +111,21 @@ open class GalleryPageView(
     }
 
     open fun setPage(page: Int) {
-        this.page.setVisibility(VISIBLE)
-        this.page.setText(page.toString())
+        this.page.visibility = VISIBLE
+        this.page.text = page.toString()
     }
 
     open fun setProgress(progress: Float) {
         when (progress) {
-            PROGRESS_GONE -> this.progress.setVisibility(GONE)
+            PROGRESS_GONE -> this.progress.visibility = GONE
             PROGRESS_INDETERMINATE -> {
-                this.progress.setVisibility(VISIBLE)
+                this.progress.visibility = VISIBLE
                 this.progress.isIndeterminate = true
             }
             else -> {
-                this.progress.setVisibility(VISIBLE)
+                this.progress.visibility = VISIBLE
                 this.progress.isIndeterminate = false
-                this.progress.setProgress(progress)
+                this.progress.progress = progress
             }
         }
     }
@@ -133,24 +135,39 @@ open class GalleryPageView(
             this.error.texture = null
             if (it is BasicTexture) it.recycle()
         }
+        errorText = error
+        errorGalleryView = galleryView
         if (error == null) {
-            this.error.setVisibility(GONE)
+            this.error.visibility = GONE
         } else {
-            this.error.setVisibility(VISIBLE)
-            galleryView?.bindErrorView(this.error, error)
+            this.error.visibility = VISIBLE
+            bindError()
         }
+    }
+
+    /** The error text is wrapped to the width of the area this page occupies. */
+    private fun bindError() {
+        val galleryView = errorGalleryView ?: return
+        val error = errorText ?: return
+        val slots = when (pagePosition) {
+            0 -> 1
+            1, 2 -> 2
+            else -> 4
+        }
+        galleryView.bindErrorView(this.error, error, galleryView.width / slots)
     }
 
     @JvmName("getImageView")
     internal fun getImageView(): ImageView = image
 
-    open fun isLoaded(): Boolean = image.getVisibility() == VISIBLE
+    open fun isLoaded(): Boolean = image.visibility == VISIBLE
 
-    open fun isError(): Boolean = error.getVisibility() == VISIBLE
+    open fun isError(): Boolean = error.visibility == VISIBLE
 
     open fun setPagePosition(position: Int) {
         if (pagePosition != position) {
             pagePosition = position
+            if (errorText != null) bindError()
             requestLayout()
         }
     }
@@ -165,14 +182,14 @@ open class GalleryPageView(
                 3 -> width / 8
                 else -> width * 7 / 8
             }
-            val infoWidth = info.getWidth()
-            val infoHeight = info.getHeight()
+            val infoWidth = info.width
+            val infoHeight = info.height
             val centerY = (bottom - top) / 2
             info.layout(centerX - infoWidth / 2, centerY - infoHeight / 2, centerX + infoWidth / 2, centerY + infoHeight / 2)
         }
     }
 
-    open fun isUnderInfo(x: Float, y: Float): Boolean = info.bounds().contains(x.toInt(), y.toInt())
+    open fun isUnderInfo(x: Float, y: Float): Boolean = info.bounds.contains(x.toInt(), y.toInt())
 
     companion object {
         const val INVALID_INDEX = -1

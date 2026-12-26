@@ -21,61 +21,59 @@ import com.hippo.glview.view.GLView
 import com.hippo.glview.view.Gravity
 import kotlin.math.max
 
-open class GLImageMovableTextView : GLView() {
-    private var textTexture: ImageMovableTextTexture? = null
-    private var text = ""
+class GLImageMovableTextView : GLView() {
     private var indexes = IntArray(0)
-    private var gravity = Gravity.NO_GRAVITY
 
-    private fun generateIndexes() {
-        val texture = textTexture
-        indexes = if (texture == null || text.isEmpty()) IntArray(0) else texture.getTextIndexes(text)
-    }
+    var textTexture: ImageMovableTextTexture? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            updateIndexes()
+            requestLayout()
+        }
 
-    open fun setTextTexture(textTexture: ImageMovableTextTexture?) {
-        if (this.textTexture === textTexture) return
-        this.textTexture = textTexture
-        generateIndexes()
-        requestLayout()
-    }
+    var text = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            updateIndexes()
+            requestLayout()
+        }
 
-    open fun setText(text: String?) {
-        val newText = text ?: ""
-        if (this.text == newText) return
-        this.text = newText
-        generateIndexes()
-        requestLayout()
-    }
-
-    open fun setGravity(gravity: Int) {
-        if (this.gravity != gravity) {
-            this.gravity = gravity
+    var gravity = Gravity.NO_GRAVITY
+        set(value) {
+            if (field == value) return
+            field = value
             invalidate()
         }
+
+    private fun updateIndexes() {
+        indexes = textTexture?.takeIf { text.isNotEmpty() }?.getTextIndexes(text) ?: IntArray(0)
     }
 
-    override fun getSuggestedMinimumWidth(): Int {
-        val texture = textTexture ?: return super.getSuggestedMinimumWidth()
-        return max(texture.getTextWidth(indexes).toInt() + paddingsRect.left + paddingsRect.right, super.getSuggestedMinimumWidth())
-    }
+    override val suggestedMinimumWidth: Int
+        get() {
+            val texture = textTexture ?: return super.suggestedMinimumWidth
+            return max(texture.getTextWidth(indexes).toInt() + paddings.left + paddings.right, super.suggestedMinimumWidth)
+        }
 
-    override fun getSuggestedMinimumHeight(): Int {
-        val texture = textTexture ?: return super.getSuggestedMinimumHeight()
-        return max(texture.textHeight.toInt() + paddingsRect.top + paddingsRect.bottom, super.getSuggestedMinimumHeight())
-    }
+    override val suggestedMinimumHeight: Int
+        get() {
+            val texture = textTexture ?: return super.suggestedMinimumHeight
+            return max(texture.textHeight.toInt() + paddings.top + paddings.bottom, super.suggestedMinimumHeight)
+        }
 
     override fun onRender(canvas: GLCanvas) {
         val texture = textTexture ?: return
-        val paddings = getPaddings()
         val x = getDefaultBegin(
-            getWidth(),
+            width,
             texture.getTextWidth(indexes).toInt(),
             paddings.left,
             paddings.right,
             Gravity.getPosition(gravity, Gravity.HORIZONTAL),
         )
         val y = getDefaultBegin(
-            getHeight(),
+            height,
             texture.textHeight.toInt(),
             paddings.top,
             paddings.bottom,

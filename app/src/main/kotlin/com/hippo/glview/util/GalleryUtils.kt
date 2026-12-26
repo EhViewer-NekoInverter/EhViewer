@@ -16,35 +16,16 @@
 
 package com.hippo.glview.util
 
-import android.graphics.Color
-import java.util.concurrent.CopyOnWriteArrayList
-
 object GalleryUtils {
-    private val renderThreads = CopyOnWriteArrayList<Int>()
-
-    fun intColorToFloatARGBArray(from: Int): FloatArray = floatArrayOf(
-        Color.alpha(from) / 255f,
-        Color.red(from) / 255f,
-        Color.green(from) / 255f,
-        Color.blue(from) / 255f,
-    )
-
-    fun floatARGBArrayToIntColor(from: FloatArray): Int = Color.argb(
-        (from[0] * 255).toInt(),
-        (from[1] * 255).toInt(),
-        (from[2] * 255).toInt(),
-        (from[3] * 255).toInt(),
-    )
+    private val renderThread = ThreadLocal<Boolean>()
 
     fun setRenderThread() {
-        renderThreads.add(Thread.currentThread().hashCode())
+        renderThread.set(true)
     }
 
-    fun isRenderThread(): Boolean = renderThreads.contains(Thread.currentThread().hashCode())
+    fun isRenderThread(): Boolean = renderThread.get() == true
 
     fun assertInRenderThread() {
-        if (!isRenderThread()) {
-            error("Should not do this in non-render thread")
-        }
+        check(isRenderThread()) { "Should not do this in non-render thread" }
     }
 }
