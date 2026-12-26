@@ -170,7 +170,7 @@ class SearchBar(
     private fun mergedSuggestionFlow(): Flow<Suggestion> = flow {
         val text = editText.text.toString()
         suggestionProvider?.run { providerSuggestions(text)?.forEach { emit(it) } }
-        searchDatabase.getSuggestions(text, 128).forEach { emit(KeywordSuggestion(it!!)) }
+        searchDatabase.getSuggestions(text, 128).filterNotNull().forEach { emit(KeywordSuggestion(it)) }
         EhTagDatabase.takeIf { it.isInitialized() }?.run {
             if (text.isNotEmpty() && !text.endsWith(" ")) {
                 val keyword = text.substringAfterLast(" ")

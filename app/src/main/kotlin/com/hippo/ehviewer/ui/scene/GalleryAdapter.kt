@@ -17,13 +17,13 @@ package com.hippo.ehviewer.ui.scene
 
 import android.annotation.SuppressLint
 import android.content.res.Resources
-import android.text.TextUtils
 import android.util.TypedValue.COMPLEX_UNIT_PX
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.IntDef
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.hippo.drawable.TriangleDrawable
@@ -41,92 +41,70 @@ import com.hippo.yorozuya.ViewUtils
 
 @SuppressLint("InflateParams")
 internal abstract class GalleryAdapter(
-    private val mInflater: LayoutInflater,
-    private val mResources: Resources,
-    private val mRecyclerView: RecyclerView,
+    private val inflater: LayoutInflater,
+    private val resources: Resources,
+    private val recyclerView: RecyclerView,
     type: Int,
-    showFavourited: Boolean,
+    private val showFavourited: Boolean,
 ) : RecyclerView.Adapter<GalleryHolder>() {
-    private val mLayoutManager: AutoStaggeredGridLayoutManager =
-        AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL)
-    private val mPaddingTopSB: Int =
-        mResources.getDimensionPixelOffset(R.dimen.gallery_padding_top_search_bar)
-    private val mListThumbWidth: Int
-    private val mListThumbHeight: Int
-    private val mShowFavourited: Boolean = showFavourited
-    private var mListDecoration: MarginItemDecoration? = null
-    private var mGirdDecoration: MarginItemDecoration? = null
-    private var mType = TYPE_INVALID
+    private val layoutManager = AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL)
+    private val paddingTopSB = resources.getDimensionPixelOffset(R.dimen.gallery_padding_top_search_bar)
+    private val listThumbWidth: Int
+    private val listThumbHeight: Int
+    private val listDecoration by lazy {
+        val interval = resources.getDimensionPixelOffset(R.dimen.gallery_list_interval)
+        val paddingH = resources.getDimensionPixelOffset(R.dimen.gallery_list_margin_h)
+        val paddingV = resources.getDimensionPixelOffset(R.dimen.gallery_list_margin_v)
+        MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
+    }
+    private val gridDecoration by lazy {
+        val interval = resources.getDimensionPixelOffset(R.dimen.gallery_grid_interval)
+        val paddingH = resources.getDimensionPixelOffset(R.dimen.gallery_grid_margin_h)
+        val paddingV = resources.getDimensionPixelOffset(R.dimen.gallery_grid_margin_v)
+        MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
+    }
+    private var currentType = TYPE_INVALID
 
     var type: Int
-        get() = mType
+        get() = currentType
 
         @SuppressLint("NotifyDataSetChanged")
-        set(type) {
-            if (type == mType) {
-                return
-            }
-            mType = type
-            val recyclerView = mRecyclerView
-            when (type) {
+        set(value) {
+            if (value == currentType) return
+            currentType = value
+            when (value) {
                 TYPE_LIST -> {
-                    mLayoutManager.setColumnSize(Settings.detailSize)
-                    mLayoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
-                    if (null != mGirdDecoration) {
-                        recyclerView.removeItemDecoration(mGirdDecoration!!)
-                    }
-                    if (null == mListDecoration) {
-                        val interval =
-                            mResources.getDimensionPixelOffset(R.dimen.gallery_list_interval)
-                        val paddingH =
-                            mResources.getDimensionPixelOffset(R.dimen.gallery_list_margin_h)
-                        val paddingV =
-                            mResources.getDimensionPixelOffset(R.dimen.gallery_list_margin_v)
-                        mListDecoration =
-                            MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
-                    }
-                    recyclerView.addItemDecoration(mListDecoration!!)
+                    layoutManager.setColumnSize(Settings.detailSize)
+                    layoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
+                    recyclerView.removeItemDecoration(gridDecoration)
+                    recyclerView.addItemDecoration(listDecoration)
                     notifyDataSetChanged()
                 }
                 TYPE_GRID -> {
-                    mLayoutManager.setColumnSize(Settings.thumbSize)
-                    mLayoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_SUITABLE_SIZE)
-                    if (null != mListDecoration) {
-                        recyclerView.removeItemDecoration(mListDecoration!!)
-                    }
-                    if (null == mGirdDecoration) {
-                        val interval =
-                            mResources.getDimensionPixelOffset(R.dimen.gallery_grid_interval)
-                        val paddingH =
-                            mResources.getDimensionPixelOffset(R.dimen.gallery_grid_margin_h)
-                        val paddingV =
-                            mResources.getDimensionPixelOffset(R.dimen.gallery_grid_margin_v)
-                        mGirdDecoration =
-                            MarginItemDecoration(interval, paddingH, paddingV, paddingH, paddingV)
-                    }
-                    recyclerView.addItemDecoration(mGirdDecoration!!)
+                    layoutManager.setColumnSize(Settings.thumbSize)
+                    layoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_SUITABLE_SIZE)
+                    recyclerView.removeItemDecoration(listDecoration)
+                    recyclerView.addItemDecoration(gridDecoration)
                     notifyDataSetChanged()
                 }
             }
         }
 
     init {
-        mRecyclerView.adapter = this
-        mRecyclerView.layoutManager = mLayoutManager
-        val calculator =
-            mInflater.inflate(R.layout.item_gallery_list_thumb_height, null)
+        recyclerView.adapter = this
+        recyclerView.layoutManager = layoutManager
+        val calculator = inflater.inflate(R.layout.item_gallery_list_thumb_height, null)
         ViewUtils.measureView(calculator, 1024, ViewGroup.LayoutParams.WRAP_CONTENT)
-        mListThumbHeight = calculator.measuredHeight
-        mListThumbWidth = mListThumbHeight * 2 / 3
+        listThumbHeight = calculator.measuredHeight
+        listThumbWidth = listThumbHeight * 2 / 3
         this.type = type
         adjustPaddings()
     }
 
     private fun adjustPaddings() {
-        val recyclerView = mRecyclerView
         recyclerView.setPadding(
             recyclerView.paddingLeft,
-            recyclerView.paddingTop + mPaddingTopSB,
+            recyclerView.paddingTop + paddingTopSB,
             recyclerView.paddingRight,
             recyclerView.paddingBottom,
         )
@@ -138,66 +116,57 @@ internal abstract class GalleryAdapter(
             TYPE_GRID -> R.layout.item_gallery_grid
             else -> throw IllegalStateException("Unexpected value: $viewType")
         }
-        val holder = GalleryHolder(mInflater.inflate(layoutId, parent, false))
+        val holder = GalleryHolder(inflater.inflate(layoutId, parent, false))
 
         when (viewType) {
             TYPE_LIST -> {
-                val lp = holder.thumb.layoutParams
-                lp.width = mListThumbWidth
-                lp.height = mListThumbHeight
-                holder.thumb.layoutParams = lp
+                holder.thumb.layoutParams = holder.thumb.layoutParams.apply {
+                    width = listThumbWidth
+                    height = listThumbHeight
+                }
                 holder.title.maxLines = if (Settings.listTitleSingleLine) 1 else 2
             }
             TYPE_GRID -> {
                 val columnWidth = Settings.thumbSize
-                val textSize = columnWidth / 14
-                val lp = holder.category.layoutParams
-                lp.width = columnWidth / 5
-                lp.height = (lp.width * 0.75).toInt()
-                holder.category.layoutParams = lp
-                holder.simpleLanguage.setTextSize(COMPLEX_UNIT_PX, textSize.toFloat())
-                holder.pages.setTextSize(COMPLEX_UNIT_PX, textSize.toFloat())
-                holder.title.setTextSize(COMPLEX_UNIT_PX, textSize.toFloat())
+                val textSize = columnWidth / 14f
+                holder.category.layoutParams = holder.category.layoutParams.apply {
+                    width = columnWidth / 5
+                    height = (width * 0.75).toInt()
+                }
+                holder.simpleLanguage.setTextSize(COMPLEX_UNIT_PX, textSize)
+                holder.pages.setTextSize(COMPLEX_UNIT_PX, textSize)
+                holder.title.setTextSize(COMPLEX_UNIT_PX, textSize)
                 holder.title.maxLines = 2
             }
         }
         holder.card.setOnClickListener {
-            onItemClick(
-                holder.itemView,
-                holder.bindingAdapterPosition,
-            )
+            onItemClick(holder.itemView, holder.bindingAdapterPosition)
         }
         holder.card.setOnLongClickListener {
-            onItemLongClick(
-                holder.itemView,
-                holder.bindingAdapterPosition,
-            )
+            onItemLongClick(holder.itemView, holder.bindingAdapterPosition)
         }
         return holder
     }
 
     abstract fun onItemClick(view: View, position: Int)
     abstract fun onItemLongClick(view: View, position: Int): Boolean
-    override fun getItemViewType(position: Int): Int = mType
+    override fun getItemViewType(position: Int): Int = currentType
 
     abstract fun getDataAt(position: Int): GalleryInfo?
 
     @SuppressLint("SetTextI18n")
     override fun onBindViewHolder(holder: GalleryHolder, position: Int) {
         val gi = getDataAt(position) ?: return
-        when (mType) {
+        when (currentType) {
             TYPE_LIST -> {
-                holder.thumb.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
+                gi.thumbUrl?.let { holder.thumb.load(getThumbKey(gi.gid), it, hardware = false) }
                 holder.title.text = EhUtils.getSuitableTitle(gi)
-                holder.uploader!!.alpha = if (gi.disowned) .5f else 1f
-                if (gi.uploader.isNullOrEmpty()) {
-                    holder.uploader.text = null
-                    holder.uploader.visibility = View.GONE
-                } else {
-                    holder.uploader.text = gi.uploader
-                    holder.uploader.visibility = View.VISIBLE
+                holder.uploader?.apply {
+                    alpha = if (gi.disowned) .5f else 1f
+                    text = gi.uploader?.takeIf { it.isNotEmpty() }
+                    isVisible = !gi.uploader.isNullOrEmpty()
                 }
-                holder.note!!.text = gi.favoriteNote
+                holder.note?.text = gi.favoriteNote
                 holder.rating.rating = gi.rating
                 val category = holder.category
                 val newCategoryText = EhUtils.getCategory(gi.category)
@@ -205,56 +174,40 @@ internal abstract class GalleryAdapter(
                     category.text = newCategoryText
                     category.setBackgroundColor(EhUtils.getCategoryColor(gi.category))
                 }
-                holder.posted!!.text = gi.posted
-                if (gi.pages == 0 || !Settings.showGalleryPages) {
-                    holder.pages.text = null
-                    holder.pages.visibility = View.GONE
-                } else {
-                    holder.pages.text = gi.pages.toString() + "P"
-                    holder.pages.visibility = View.VISIBLE
-                }
-                if (gi.simpleLanguage.isNullOrEmpty()) {
-                    holder.simpleLanguage.text = null
-                    holder.simpleLanguage.visibility = View.GONE
-                } else {
-                    holder.simpleLanguage.text = gi.simpleLanguage
-                    holder.simpleLanguage.visibility = View.VISIBLE
-                }
-                holder.favourited!!.visibility =
-                    if (mShowFavourited && gi.favoriteSlot >= -1 && gi.favoriteSlot <= 10) View.VISIBLE else View.GONE
-                holder.downloaded!!.visibility =
-                    if (downloadManager.containDownloadInfo(gi.gid)) View.VISIBLE else View.GONE
+                holder.posted?.text = gi.posted
+                val showPages = gi.pages != 0 && Settings.showGalleryPages
+                holder.pages.text = if (showPages) "${gi.pages}P" else null
+                holder.pages.isVisible = showPages
+                holder.simpleLanguage.text = gi.simpleLanguage?.takeIf { it.isNotEmpty() }
+                holder.simpleLanguage.isVisible = !gi.simpleLanguage.isNullOrEmpty()
+                holder.favourited?.isVisible = showFavourited && gi.favoriteSlot in -1..10
+                holder.downloaded?.isVisible = downloadManager.containDownloadInfo(gi.gid)
             }
             TYPE_GRID -> {
                 (holder.thumb as TileThumb).setThumbSize(gi.thumbWidth, gi.thumbHeight)
-                holder.thumb.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
+                gi.thumbUrl?.let { holder.thumb.load(getThumbKey(gi.gid), it, hardware = false) }
                 if (Settings.thumbShowTitle) {
                     holder.title.text = EhUtils.getSuitableTitle(gi)
-                    holder.title.visibility = View.VISIBLE
+                    holder.title.isVisible = true
                     holder.rating.rating = gi.rating
-                    holder.rating.visibility = View.VISIBLE
-                    if (gi.pages == 0 || !Settings.showGalleryPages) {
-                        holder.pages.text = null
-                        holder.pages.visibility = View.GONE
-                    } else {
-                        holder.pages.text = gi.pages.toString() + "P"
-                        holder.pages.visibility = View.VISIBLE
-                    }
+                    holder.rating.isVisible = true
+                    val showPages = gi.pages != 0 && Settings.showGalleryPages
+                    holder.pages.text = if (showPages) "${gi.pages}P" else null
+                    holder.pages.isVisible = showPages
                 } else {
                     holder.title.text = null
-                    holder.title.visibility = View.GONE
-                    holder.rating.visibility = View.GONE
+                    holder.title.isVisible = false
+                    holder.rating.isVisible = false
                     holder.pages.text = null
-                    holder.pages.visibility = View.GONE
+                    holder.pages.isVisible = false
                 }
                 val category: View = holder.category
-                var drawable = category.background
                 val color = EhUtils.getCategoryColor(gi.category)
-                if (drawable !is TriangleDrawable) {
-                    drawable = TriangleDrawable(color)
-                    category.background = drawable
-                } else {
+                val drawable = category.background
+                if (drawable is TriangleDrawable) {
                     drawable.setColor(color)
+                } else {
+                    category.background = TriangleDrawable(color)
                 }
                 holder.simpleLanguage.text = gi.simpleLanguage
             }
@@ -269,6 +222,7 @@ internal abstract class GalleryAdapter(
     @IntDef(TYPE_LIST, TYPE_GRID)
     @Retention(AnnotationRetention.SOURCE)
     annotation class Type
+
     companion object {
         const val TYPE_INVALID = -1
         const val TYPE_LIST = 0

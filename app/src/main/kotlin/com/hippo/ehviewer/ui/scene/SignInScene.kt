@@ -17,15 +17,14 @@ package com.hippo.ehviewer.ui.scene
 
 import android.graphics.Paint
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
-import android.widget.TextView.OnEditorActionListener
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
@@ -39,25 +38,16 @@ import com.hippo.scene.Announcer
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.launchIO
 import com.hippo.util.withUIContext
-import com.hippo.yorozuya.ViewUtils
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-class SignInScene :
-    SolidScene(),
-    OnEditorActionListener,
-    View.OnClickListener {
-    private var mProgress: View? = null
-    private var mUsernameLayout: TextInputLayout? = null
-    private var mPasswordLayout: TextInputLayout? = null
-    private var mUsername: EditText? = null
-    private var mPassword: EditText? = null
-    private var mRegister: View? = null
-    private var mSignIn: View? = null
-    private var mSignInViaWebView: TextView? = null
-    private var mSignInViaCookies: TextView? = null
-    private var mSkipSigningIn: TextView? = null
-    private var mSignInJob: Job? = null
+class SignInScene : SolidScene() {
+    private var progress: View? = null
+    private var usernameLayout: TextInputLayout? = null
+    private var passwordLayout: TextInputLayout? = null
+    private var usernameField: EditText? = null
+    private var passwordField: EditText? = null
+    private var signInJob: Job? = null
 
     override fun needShowLeftDrawer(): Boolean = false
 
@@ -67,99 +57,54 @@ class SignInScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.scene_login, container, false)
-        val loginForm = ViewUtils.requireViewById(view, R.id.login_form)
-        mProgress = ViewUtils.requireViewById(view, R.id.progress)
-        mUsernameLayout = ViewUtils.requireViewById(loginForm, R.id.username_layout) as TextInputLayout
-        mUsername = mUsernameLayout!!.editText!!
-        mPasswordLayout = ViewUtils.requireViewById(loginForm, R.id.password_layout) as TextInputLayout
-        mPassword = mPasswordLayout!!.editText!!
-        mRegister = ViewUtils.requireViewById(loginForm, R.id.register)
-        mSignIn = ViewUtils.requireViewById(loginForm, R.id.sign_in)
-        mSignInViaWebView = ViewUtils.requireViewById(loginForm, R.id.sign_in_via_webview) as TextView
-        mSignInViaCookies = ViewUtils.requireViewById(loginForm, R.id.sign_in_via_cookies) as TextView
-        mSkipSigningIn = ViewUtils.requireViewById(loginForm, R.id.tourist_mode) as TextView
-        mSignInViaWebView!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
+        val loginForm = view.findViewById<View>(R.id.login_form)
+        progress = view.findViewById(R.id.progress)
+        usernameLayout = loginForm.findViewById<TextInputLayout>(R.id.username_layout).also {
+            usernameField = it.editText
         }
-        mSignInViaCookies!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-        }
-        mSkipSigningIn!!.run {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-        }
-        mPassword!!.setOnEditorActionListener(this)
-        mRegister!!.setOnClickListener(this)
-        mSignIn!!.setOnClickListener(this)
-        mSignInViaWebView!!.setOnClickListener(this)
-        mSignInViaCookies!!.setOnClickListener(this)
-        mSkipSigningIn!!.setOnClickListener(this)
-        return view
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        mProgress = null
-        mUsernameLayout = null
-        mPasswordLayout = null
-        mUsername = null
-        mPassword = null
-        mRegister = null
-        mSignIn = null
-        mSignInViaWebView = null
-        mSignInViaCookies = null
-        mSkipSigningIn = null
-        mSignInJob = null
-    }
-
-    private fun showProgress() {
-        if (mProgress?.visibility == View.VISIBLE) return
-        mProgress?.apply {
-            alpha = 0f
-            visibility = View.VISIBLE
-            animate().alpha(1f).setDuration(500).start()
-        }
-    }
-
-    private fun hideProgress() {
-        mProgress?.visibility = View.GONE
-    }
-
-    override fun onSceneResult(requestCode: Int, resultCode: Int, data: Bundle?) {
-        when (requestCode) {
-            REQUEST_CODE_WEBVIEW -> if (resultCode == RESULT_OK) {
-                getProfile()
+        passwordLayout = loginForm.findViewById<TextInputLayout>(R.id.password_layout).also {
+            passwordField = it.editText?.apply {
+                setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_NULL) {
+                        signIn()
+                        true
+                    } else {
+                        false
+                    }
+                }
             }
-            REQUEST_CODE_COOKIE -> if (resultCode == RESULT_OK) {
-                finishSignIn()
-            }
-            else -> super.onSceneResult(requestCode, resultCode, data)
         }
-    }
-
-    override fun onClick(v: View) {
-        val activity = mainActivity ?: return
-        when (v) {
-            mRegister ->
-                UrlOpener.openUrl(activity, EhUrl.URL_REGISTER, false)
-            mSignIn ->
-                signIn()
-            mSignInViaCookies ->
-                startScene(
-                    Announcer(
-                        CookieSignInScene::class.java,
-                        requestFrom = this,
-                        requestCode = REQUEST_CODE_COOKIE,
-                    ),
-                )
-            mSignInViaWebView ->
+        loginForm.findViewById<View>(R.id.register).setOnClickListener {
+            mainActivity?.let { UrlOpener.openUrl(it, EhUrl.URL_REGISTER, false) }
+        }
+        loginForm.findViewById<View>(R.id.sign_in).setOnClickListener { signIn() }
+        loginForm.findViewById<TextView>(R.id.sign_in_via_webview).apply {
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
+            setOnClickListener {
                 startScene(
                     Announcer(
                         WebViewSignInScene::class.java,
-                        requestFrom = this,
+                        requestFrom = this@SignInScene,
                         requestCode = REQUEST_CODE_WEBVIEW,
                     ),
                 )
-            mSkipSigningIn -> {
+            }
+        }
+        loginForm.findViewById<TextView>(R.id.sign_in_via_cookies).apply {
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
+            setOnClickListener {
+                startScene(
+                    Announcer(
+                        CookieSignInScene::class.java,
+                        requestFrom = this@SignInScene,
+                        requestCode = REQUEST_CODE_COOKIE,
+                    ),
+                )
+            }
+        }
+        loginForm.findViewById<TextView>(R.id.tourist_mode).apply {
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
+            setOnClickListener {
                 lifecycleScope.launchIO {
                     EhUtils.signOut()
                     // Set gallery size SITE_E if skip sign in
@@ -169,44 +114,62 @@ class SignInScene :
                 }
             }
         }
+        return view
     }
 
-    override fun onEditorAction(v: TextView, actionId: Int, event: KeyEvent?): Boolean {
-        if (v == mPassword) {
-            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_NULL) {
-                signIn()
-                return true
-            }
+    override fun onDestroyView() {
+        super.onDestroyView()
+        progress = null
+        usernameLayout = null
+        passwordLayout = null
+        usernameField = null
+        passwordField = null
+        signInJob = null
+    }
+
+    private fun showProgress() {
+        val view = progress ?: return
+        if (view.isVisible) return
+        view.apply {
+            alpha = 0f
+            isVisible = true
+            animate().alpha(1f).setDuration(500).start()
         }
-        return false
+    }
+
+    private fun hideProgress() {
+        progress?.isVisible = false
+    }
+
+    override fun onSceneResult(requestCode: Int, resultCode: Int, data: Bundle?) {
+        when (requestCode) {
+            REQUEST_CODE_WEBVIEW -> if (resultCode == RESULT_OK) getProfile()
+            REQUEST_CODE_COOKIE -> if (resultCode == RESULT_OK) finishSignIn()
+            else -> super.onSceneResult(requestCode, resultCode, data)
+        }
     }
 
     private fun signIn() {
-        if (mSignInJob?.isActive == true ||
-            mUsername == null ||
-            mPassword == null ||
-            mUsernameLayout == null ||
-            mPasswordLayout == null
-        ) {
-            return
-        }
-        val username = mUsername!!.text.toString()
-        val password = mPassword!!.text.toString()
+        if (signInJob?.isActive == true) return
+        val userField = usernameField ?: return
+        val passField = passwordField ?: return
+        val userLayout = usernameLayout ?: return
+        val passLayout = passwordLayout ?: return
+        val username = userField.text.toString()
+        val password = passField.text.toString()
         if (username.isEmpty()) {
-            mUsernameLayout!!.error = getString(R.string.error_username_cannot_empty)
+            userLayout.error = getString(R.string.error_username_cannot_empty)
             return
-        } else {
-            mUsernameLayout!!.error = null
         }
+        userLayout.error = null
         if (password.isEmpty()) {
-            mPasswordLayout!!.error = getString(R.string.error_password_cannot_empty)
+            passLayout.error = getString(R.string.error_password_cannot_empty)
             return
-        } else {
-            mPasswordLayout!!.error = null
         }
+        passLayout.error = null
         hideSoftInput()
         showProgress()
-        mSignInJob = viewLifecycleOwner.lifecycleScope.launchIO {
+        signInJob = viewLifecycleOwner.lifecycleScope.launchIO {
             EhUtils.signOut()
             runCatching {
                 EhEngine.signIn(username, password)
@@ -223,9 +186,7 @@ class SignInScene :
 
     private fun getProfile() {
         lifecycleScope.launchIO {
-            withUIContext {
-                showProgress()
-            }
+            withUIContext { showProgress() }
             runCatching {
                 EhEngine.getProfile().run {
                     Settings.putDisplayName(displayName)
@@ -244,9 +205,7 @@ class SignInScene :
 
     private fun finishSignIn(signedIn: Boolean = true) {
         lifecycleScope.launchIO {
-            withUIContext {
-                showProgress()
-            }
+            withUIContext { showProgress() }
             if (signedIn) {
                 runCatching {
                     // For the `star` cookie, https://github.com/Ehviewer-Overhauled/Ehviewer/issues/873
@@ -266,7 +225,7 @@ class SignInScene :
             withUIContext {
                 Settings.putNeedSignIn(false)
                 updateAvatar()
-                if (null != mainActivity) {
+                if (mainActivity != null) {
                     startSceneForCheckStep(CHECK_STEP_SIGN_IN, arguments)
                 }
                 finish()

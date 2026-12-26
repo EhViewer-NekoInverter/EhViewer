@@ -27,10 +27,8 @@ import android.os.Bundle
 import android.text.InputType
 import android.text.Spannable
 import android.text.SpannableStringBuilder
-import android.text.TextUtils
 import android.text.style.ImageSpan
 import android.view.LayoutInflater
-import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -49,13 +47,13 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.datepicker.CalendarConstraints
-import com.google.android.material.datepicker.CalendarConstraints.DateValidator
 import com.google.android.material.datepicker.CompositeDateValidator
 import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.DateValidatorPointForward
@@ -115,7 +113,6 @@ import com.hippo.widget.SearchBarMover
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.ViewUtils
 import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -131,108 +128,94 @@ class GalleryListScene :
     SearchLayout.Helper,
     SearchBarMover.Helper,
     SearchBar.Helper,
-    View.OnClickListener,
     OnClickFabListener,
     OnExpandListener {
-    private val mDownloadManager = DownloadManager
-
     @SuppressLint("NotifyDataSetChanged")
-    private val mDownloadInfoListener: DownloadInfoListener = object : DownloadInfoListener {
+    private val downloadInfoListener = object : DownloadInfoListener {
         override fun onAdd(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
-            mAdapter?.notifyDataSetChanged()
+            adapter?.notifyDataSetChanged()
         }
         override fun onUpdate(info: DownloadInfo, list: List<DownloadInfo>) {}
         override fun onUpdateAll() {}
         override fun onReload() {
-            mAdapter?.notifyDataSetChanged()
+            adapter?.notifyDataSetChanged()
         }
         override fun onChange() {
-            mAdapter?.notifyDataSetChanged()
+            adapter?.notifyDataSetChanged()
         }
         override fun onRenameLabel(from: String, to: String) {}
         override fun onRemove(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
-            mAdapter?.notifyDataSetChanged()
+            adapter?.notifyDataSetChanged()
         }
         override fun onUpdateLabels() {}
     }
 
-    private val mFavouriteStatusRouter: FavouriteStatusRouter = favouriteStatusRouter
-
     @SuppressLint("NotifyDataSetChanged")
-    private val mFavouriteStatusRouterListener: FavouriteStatusRouter.Listener =
-        FavouriteStatusRouter.Listener { _: Long, _: Int ->
-            mAdapter?.notifyDataSetChanged()
-        }
+    private val favouriteStatusRouterListener = FavouriteStatusRouter.Listener { _, _ ->
+        adapter?.notifyDataSetChanged()
+    }
 
-    private val mOnScrollListener: RecyclerView.OnScrollListener =
-        object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {}
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy >= mHideActionFabSlop) {
-                    hideActionFab()
-                } else if (dy <= -mHideActionFabSlop / 2) {
-                    showActionFab()
-                }
+    private val onScrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {}
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (dy >= hideActionFabSlop) {
+                hideActionFab()
+            } else if (dy <= -hideActionFabSlop / 2) {
+                showActionFab()
             }
         }
+    }
 
-    private val mActionFabAnimatorListener: Animator.AnimatorListener =
-        object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                if (null != mFabLayout) {
-                    (mFabLayout!!.primaryFab as View?)!!.visibility = View.INVISIBLE
-                }
-            }
+    private val actionFabAnimatorListener = object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) {
+            fabLayout?.primaryFab?.visibility = View.INVISIBLE
         }
+    }
 
-    private val mSearchFabAnimatorListener: Animator.AnimatorListener =
-        object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                if (null != mSearchFab) {
-                    mSearchFab!!.visibility = View.INVISIBLE
-                }
-            }
+    private val searchFabAnimatorListener = object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) {
+            searchFab?.visibility = View.INVISIBLE
         }
+    }
 
-    private val selectImageLauncher =
-        registerForActivityResult<PickVisualMediaRequest, Uri>(
-            ActivityResultContracts.PickVisualMedia(),
-        ) { result: Uri? -> mSearchLayout?.setImageUri(result) }
+    private val selectImageLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { result: Uri? -> searchLayout?.setImageUri(result) }
 
-    private lateinit var mUrlBuilder: ListUrlBuilder
-    private lateinit var mQuickSearchList: MutableList<QuickSearch>
-    private var mRecyclerView: EasyRecyclerView? = null
-    private var mAdapter: GalleryListAdapter? = null
-    private var mHelper: GalleryListHelper? = null
-    private var mViewTransition: ViewTransition? = null
-    private var mSearchBar: SearchBar? = null
-    private var mSearchBarMover: SearchBarMover? = null
-    private var mSearchFab: View? = null
-    private var mSearchLayout: SearchLayout? = null
-    private var mLeftDrawable: DrawerArrowDrawable? = null
-    private var mRightDrawable: AddDeleteDrawable? = null
+    private lateinit var urlBuilder: ListUrlBuilder
+    private lateinit var quickSearchList: MutableList<QuickSearch>
+    private var recyclerView: EasyRecyclerView? = null
+    private var adapter: GalleryListAdapter? = null
+    private var helper: GalleryListHelper? = null
+    private var viewTransition: ViewTransition? = null
+    private var searchBar: SearchBar? = null
+    private var searchBarMover: SearchBarMover? = null
+    private var searchFab: View? = null
+    private var searchLayout: SearchLayout? = null
+    private var leftDrawable: DrawerArrowDrawable? = null
+    private var rightDrawable: AddDeleteDrawable? = null
     private var fabAnimator: ViewPropertyAnimator? = null
-    private var mActionFabDrawable: AddDeleteDrawable? = null
-    private var mFabLayout: FabLayout? = null
-    private var mHideActionFabSlop = 0
-    private var mShowActionFab = true
-    private var mDrawerViewTransition: ViewTransition? = null
-    private var mItemTouchHelper: ItemTouchHelper? = null
+    private var actionFabDrawable: AddDeleteDrawable? = null
+    private var fabLayout: FabLayout? = null
+    private var hideActionFabSlop = 0
+    private var showActionFab = true
+    private var drawerViewTransition: ViewTransition? = null
+    private var itemTouchHelper: ItemTouchHelper? = null
 
     @State
-    private var mState = STATE_NORMAL
+    private var state = STATE_NORMAL
 
     // Double click to exit
-    private var mPressBackTime: Long = 0
-    private var mNavCheckedId = 0
-    private var mHasFirstRefresh = false
-    private var mIsTopList = false
+    private var pressBackTime: Long = 0
+    private var navCheckedId = 0
+    private var hasFirstRefresh = false
+    private var isTopList = false
 
-    override fun getNavCheckedItem(): Int = mNavCheckedId
+    override fun getNavCheckedItem(): Int = navCheckedId
 
     private fun handleArgs(args: Bundle?) {
         args ?: return
-        mUrlBuilder = when (args.getString(KEY_ACTION)) {
+        urlBuilder = when (args.getString(KEY_ACTION)) {
             ACTION_HOMEPAGE -> ListUrlBuilder()
             ACTION_SUBSCRIPTION -> ListUrlBuilder(MODE_SUBSCRIPTION)
             ACTION_WHATS_HOT -> ListUrlBuilder(MODE_WHATS_HOT)
@@ -246,17 +229,17 @@ class GalleryListScene :
     override fun onNewArguments(args: Bundle) {
         handleArgs(args)
         onUpdateUrlBuilder()
-        mHelper?.refresh()
+        helper?.refresh()
         setState(STATE_NORMAL)
-        mSearchBarMover?.showSearchBar()
+        searchBarMover?.showSearchBar()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mDownloadManager.addDownloadInfoListener(mDownloadInfoListener)
-        mFavouriteStatusRouter.addListener(mFavouriteStatusRouterListener)
+        DownloadManager.addDownloadInfoListener(downloadInfoListener)
+        favouriteStatusRouter.addListener(favouriteStatusRouterListener)
         if (savedInstanceState == null) {
-            onInit()
+            handleArgs(arguments)
         } else {
             onRestore(savedInstanceState)
         }
@@ -264,118 +247,93 @@ class GalleryListScene :
 
     override fun onResume() {
         super.onResume()
-        mAdapter?.type = Settings.listMode
-    }
-
-    private fun onInit() {
-        handleArgs(arguments)
+        adapter?.type = Settings.listMode
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mHasFirstRefresh = savedInstanceState.getBoolean(KEY_HAS_FIRST_REFRESH)
-        mUrlBuilder = savedInstanceState.getParcelableCompat(KEY_LIST_URL_BUILDER)!!
-        mState = savedInstanceState.getInt(KEY_STATE)
+        hasFirstRefresh = savedInstanceState.getBoolean(KEY_HAS_FIRST_REFRESH)
+        urlBuilder = savedInstanceState.getParcelableCompat(KEY_LIST_URL_BUILDER) ?: ListUrlBuilder()
+        state = savedInstanceState.getInt(KEY_STATE)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val hasFirstRefresh: Boolean = if (mHelper != null && 1 == mHelper!!.shownViewIndex) {
-            false
-        } else {
-            mHasFirstRefresh
-        }
-        outState.putBoolean(KEY_HAS_FIRST_REFRESH, hasFirstRefresh)
-        outState.putParcelable(KEY_LIST_URL_BUILDER, mUrlBuilder)
-        outState.putInt(KEY_STATE, mState)
+        val shouldRefreshAgain = helper?.shownViewIndex == 1
+        outState.putBoolean(KEY_HAS_FIRST_REFRESH, if (shouldRefreshAgain) false else hasFirstRefresh)
+        outState.putParcelable(KEY_LIST_URL_BUILDER, urlBuilder)
+        outState.putInt(KEY_STATE, state)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mDownloadManager.removeDownloadInfoListener(mDownloadInfoListener)
-        mFavouriteStatusRouter.removeListener(mFavouriteStatusRouterListener)
+        DownloadManager.removeDownloadInfoListener(downloadInfoListener)
+        favouriteStatusRouter.removeListener(favouriteStatusRouterListener)
     }
 
-    private fun setSearchBarHint(searchBar: SearchBar) {
-        searchBar.setEditTextHint(getString(if (EhUtils.isExHentai) R.string.gallery_list_search_bar_hint_exhentai else R.string.gallery_list_search_bar_hint_e_hentai))
+    private fun setSearchBarHint(bar: SearchBar) {
+        bar.setEditTextHint(getString(if (EhUtils.isExHentai) R.string.gallery_list_search_bar_hint_exhentai else R.string.gallery_list_search_bar_hint_e_hentai))
     }
 
-    private fun setSearchBarSuggestionProvider(searchBar: SearchBar) {
-        searchBar.setSuggestionProvider(object : SuggestionProvider {
+    private fun setSearchBarSuggestionProvider(bar: SearchBar) {
+        bar.setSuggestionProvider(object : SuggestionProvider {
             override fun providerSuggestions(text: String): List<Suggestion>? {
-                val result1 = GalleryDetailUrlParser.parse(text, false)
-                if (result1 != null) {
-                    return listOf<Suggestion>(
-                        GalleryDetailUrlSuggestion(
-                            result1.gid,
-                            result1.token,
-                        ),
-                    )
+                GalleryDetailUrlParser.parse(text, false)?.let {
+                    return listOf(GalleryDetailUrlSuggestion(it.gid, it.token))
                 }
-                val result2 = GalleryPageUrlParser.parse(text, false)
-                if (result2 != null) {
-                    return listOf<Suggestion>(
-                        GalleryPageUrlSuggestion(
-                            result2.gid,
-                            result2.pToken,
-                            result2.page,
-                        ),
-                    )
+                GalleryPageUrlParser.parse(text, false)?.let {
+                    return listOf(GalleryPageUrlSuggestion(it.gid, it.pToken, it.page))
                 }
                 return null
             }
         })
     }
 
-    private fun wrapTagKeyword(keyword: String): String = if (keyword.endsWith(':')) {
-        keyword
-    } else if (keyword.contains(" ")) {
-        val tag = keyword.substringAfter(':')
-        val prefix = keyword.dropLast(tag.length)
-        "$prefix\"$tag$\""
-    } else {
-        "$keyword$"
+    private fun wrapTagKeyword(keyword: String): String = when {
+        keyword.endsWith(':') -> keyword
+        keyword.contains(' ') -> {
+            val tag = keyword.substringAfter(':')
+            val prefix = keyword.dropLast(tag.length)
+            "$prefix\"$tag$\""
+        }
+        else -> "$keyword$"
     }
 
     // Update search bar title, drawer checked item
     private fun onUpdateUrlBuilder() {
-        val resources = resourcesOrNull
-        if (resources == null || mSearchLayout == null || mFabLayout == null) {
-            return
-        }
-        var keyword = mUrlBuilder.keyword
-        val category = mUrlBuilder.category
-        val mode = mUrlBuilder.mode
+        val resources = resourcesOrNull ?: return
+        val layout = searchLayout ?: return
+        val fab = fabLayout ?: return
+
+        var keyword = urlBuilder.keyword
+        val category = urlBuilder.category
+        val mode = urlBuilder.mode
         val isPopular = mode == MODE_WHATS_HOT
-        val isTopList = mode == MODE_TOPLIST
+        val topList = mode == MODE_TOPLIST
 
-        if (isTopList != mIsTopList) {
-            mIsTopList = isTopList
+        if (topList != isTopList) {
+            isTopList = topList
             recreateDrawerView()
-            mFabLayout!!.secondaryFabAt(0)!!.setImageResource(if (isTopList) R.drawable.ic_baseline_format_list_numbered_24 else R.drawable.v_magnify_x24)
+            fab.secondaryFabAt(0)?.setImageResource(
+                if (topList) R.drawable.ic_baseline_format_list_numbered_24 else R.drawable.v_magnify_x24,
+            )
         }
 
-        // Update fab visibility
-        mFabLayout!!.setSecondaryFabVisibilityAt(1, !isPopular)
-        mFabLayout!!.setSecondaryFabVisibilityAt(2, !isTopList && !isPopular)
+        fab.setSecondaryFabVisibilityAt(1, !isPopular)
+        fab.setSecondaryFabVisibilityAt(2, !topList && !isPopular)
+        layout.setNormalSearchMode(if (mode == MODE_SUBSCRIPTION) R.id.search_subscription_search else R.id.search_normal_search)
 
-        // Update normal search mode
-        mSearchLayout!!.setNormalSearchMode(if (mode == MODE_SUBSCRIPTION) R.id.search_subscription_search else R.id.search_normal_search)
-
-        // Update search edit text
-        if (!keyword.isNullOrEmpty() && null != mSearchBar && !mIsTopList) {
+        if (!keyword.isNullOrEmpty() && searchBar != null && !isTopList) {
             if (mode == ListUrlBuilder.MODE_TAG) {
                 keyword = wrapTagKeyword(keyword)
             }
-            mSearchBar?.setText(keyword)
-            mSearchBar?.cursorToEnd()
+            searchBar?.setText(keyword)
+            searchBar?.cursorToEnd()
         }
 
-        // Update title
-        val title = getSuitableTitleForUrlBuilder(resources, mUrlBuilder, true) ?: resources.getString(R.string.search)
-        mSearchBar?.setTitle(title)
+        val title = getSuitableTitleForUrlBuilder(resources, urlBuilder, true) ?: resources.getString(R.string.search)
+        searchBar?.setTitle(title)
 
-        // Update nav checked item
-        val checkedItemId: Int = when (mode) {
+        val checkedItemId = when (mode) {
             ListUrlBuilder.MODE_NORMAL -> if (EhUtils.NONE == category && keyword.isNullOrEmpty()) R.id.nav_homepage else 0
             MODE_SUBSCRIPTION -> R.id.nav_subscription
             MODE_WHATS_HOT -> R.id.nav_whats_hot
@@ -384,7 +342,7 @@ class GalleryListScene :
             else -> throw IllegalStateException("Unexpected value: $mode")
         }
         setNavCheckedItem(checkedItemId)
-        mNavCheckedId = checkedItemId
+        navCheckedId = checkedItemId
     }
 
     override fun onCreateView(
@@ -394,127 +352,120 @@ class GalleryListScene :
     ): View {
         val view = inflater.inflate(R.layout.scene_gallery_list, container, false)
         val context = requireContext()
-        mHideActionFabSlop = ViewConfiguration.get(context).scaledTouchSlop
-        mShowActionFab = true
-        val mainLayout = ViewUtils.requireViewById(view, R.id.main_layout)
-        val mContentLayout = ViewUtils.requireViewById(mainLayout, R.id.content_layout) as ContentLayout
-        mRecyclerView = mContentLayout.recyclerView
-        val fastScroller = mContentLayout.fastScroller
-        mSearchLayout = ViewUtils.requireViewById(mainLayout, R.id.search_layout) as SearchLayout
-        mSearchBar = ViewUtils.requireViewById(mainLayout, R.id.search_bar) as SearchBar
-        mFabLayout = ViewUtils.requireViewById(mainLayout, R.id.fab_layout) as FabLayout
-        mSearchFab = ViewUtils.requireViewById(mainLayout, R.id.search_fab)
+        hideActionFabSlop = ViewConfiguration.get(context).scaledTouchSlop
+        showActionFab = true
+        val mainLayout = view.findViewById<View>(R.id.main_layout)
+        val contentLayout = mainLayout.findViewById<ContentLayout>(R.id.content_layout)
+        val rv = contentLayout.recyclerView.also { recyclerView = it }
+        val fastScroller = contentLayout.fastScroller
+        val layout = mainLayout.findViewById<SearchLayout>(R.id.search_layout).also { searchLayout = it }
+        val bar = mainLayout.findViewById<SearchBar>(R.id.search_bar).also { searchBar = it }
+        val fab = mainLayout.findViewById<FabLayout>(R.id.fab_layout).also { fabLayout = it }
+        val sFab = mainLayout.findViewById<View>(R.id.search_fab).also { searchFab = it }
+
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
             WindowInsetsAnimationHelper(
                 WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP,
-                mFabLayout,
-                mSearchFab!!.parent as View,
+                fab,
+                sFab.parent as View,
             ),
         )
         val paddingTopSB = resources.getDimensionPixelOffset(R.dimen.gallery_padding_top_search_bar)
         val paddingBottomFab = resources.getDimensionPixelOffset(R.dimen.gallery_padding_bottom_fab)
-        mViewTransition = BringOutTransition(mContentLayout, mSearchLayout)
-        mHelper = GalleryListHelper()
-        mContentLayout.setHelper(mHelper!!)
-        mContentLayout.fastScroller.setOnDragHandlerListener(this)
-        mContentLayout.setFitPaddingTop(paddingTopSB)
-        mAdapter = GalleryListAdapter(
-            inflater,
-            resources,
-            mRecyclerView!!,
-            Settings.listMode,
-        )
-        mRecyclerView!!.clipToPadding = false
-        mRecyclerView!!.clipChildren = false
-        mRecyclerView!!.addOnScrollListener(mOnScrollListener)
+        viewTransition = BringOutTransition(contentLayout, layout)
+        val listHelper = GalleryListHelper().also { helper = it }
+        contentLayout.apply {
+            setHelper(listHelper)
+            fastScroller.setOnDragHandlerListener(this@GalleryListScene)
+            setFitPaddingTop(paddingTopSB)
+        }
+        adapter = GalleryListAdapter(inflater, resources, rv, Settings.listMode)
+        rv.apply {
+            clipToPadding = false
+            clipChildren = false
+            addOnScrollListener(onScrollListener)
+        }
         fastScroller.setPadding(
             fastScroller.paddingLeft,
             fastScroller.paddingTop + paddingTopSB,
             fastScroller.paddingRight,
             fastScroller.paddingBottom,
         )
-        mLeftDrawable = DrawerArrowDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
-        mRightDrawable = AddDeleteDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
-        mSearchBar!!.setLeftDrawable(mLeftDrawable!!)
-        mSearchBar!!.setRightDrawable(mRightDrawable!!)
-        mSearchBar!!.setHelper(this)
-        mSearchBar!!.setOnStateChangeListener(this)
-        setSearchBarHint(mSearchBar!!)
-        setSearchBarSuggestionProvider(mSearchBar!!)
-        mSearchLayout!!.setHelper(this)
-        mSearchLayout!!.setPadding(
-            mSearchLayout!!.paddingLeft,
-            mSearchLayout!!.paddingTop + paddingTopSB,
-            mSearchLayout!!.paddingRight,
-            mSearchLayout!!.paddingBottom + paddingBottomFab,
-        )
-        mFabLayout!!.setAutoCancel(true)
-        mFabLayout!!.isExpanded = false
-        mFabLayout!!.setHidePrimaryFab(false)
-        mFabLayout!!.setOnClickFabListener(this)
-        mFabLayout!!.setOnExpandListener(this)
-        addAboveSnackView(mFabLayout!!)
-        mActionFabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
-        mFabLayout!!.primaryFab!!.setImageDrawable(mActionFabDrawable)
-        mSearchFab!!.setOnClickListener(this)
-        mSearchBarMover = SearchBarMover(this, mSearchBar!!, mRecyclerView!!, mSearchLayout!!)
+        val arrow = DrawerArrowDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
+        val addDelete = AddDeleteDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
+        leftDrawable = arrow
+        rightDrawable = addDelete
+        bar.apply {
+            setLeftDrawable(arrow)
+            setRightDrawable(addDelete)
+            setHelper(this@GalleryListScene)
+            setOnStateChangeListener(this@GalleryListScene)
+            setSearchBarHint(this)
+            setSearchBarSuggestionProvider(this)
+        }
+        layout.apply {
+            setHelper(this@GalleryListScene)
+            setPadding(paddingLeft, paddingTop + paddingTopSB, paddingRight, paddingBottom + paddingBottomFab)
+        }
+        val fabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
+        actionFabDrawable = fabDrawable
+        fab.apply {
+            setAutoCancel(true)
+            isExpanded = false
+            setHidePrimaryFab(false)
+            setOnClickFabListener(this@GalleryListScene)
+            setOnExpandListener(this@GalleryListScene)
+            primaryFab?.setImageDrawable(fabDrawable)
+        }
+        addAboveSnackView(fab)
+        sFab.setOnClickListener {
+            if (state != STATE_NORMAL) {
+                searchBar?.applySearch()
+                hideSoftInput()
+            }
+        }
+        searchBarMover = SearchBarMover(this, bar, rv, layout)
 
-        // Update list url builder
         onUpdateUrlBuilder()
 
-        // Restore state
-        val newState = mState
-        mState = STATE_NORMAL
+        val newState = state
+        state = STATE_NORMAL
         setState(newState, false)
 
-        // Only refresh for the first time
-        if (!mHasFirstRefresh) {
-            mHasFirstRefresh = true
-            mHelper!!.firstRefresh()
+        if (!hasFirstRefresh) {
+            hasFirstRefresh = true
+            listHelper.firstRefresh()
         }
         return view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mSearchBarMover) {
-            mSearchBarMover!!.cancelAnimation()
-            mSearchBarMover = null
-        }
-        if (null != mHelper) {
-            mHelper!!.destroy()
-            if (1 == mHelper!!.shownViewIndex) {
-                mHasFirstRefresh = false
+        searchBarMover?.cancelAnimation()
+        searchBarMover = null
+        helper?.let {
+            it.destroy()
+            if (it.shownViewIndex == 1) {
+                hasFirstRefresh = false
             }
         }
-        if (null != mRecyclerView) {
-            mRecyclerView!!.stopScroll()
-            mRecyclerView = null
-        }
-        if (null != mFabLayout) {
-            removeAboveSnackView(mFabLayout!!)
-            mFabLayout = null
-        }
-        mAdapter = null
-        mSearchLayout = null
-        mSearchBar = null
-        mSearchFab = null
-        mViewTransition = null
-        mLeftDrawable = null
-        mRightDrawable = null
-        mActionFabDrawable = null
+        recyclerView?.stopScroll()
+        recyclerView = null
+        fabLayout?.let(::removeAboveSnackView)
+        fabLayout = null
+        adapter = null
+        searchLayout = null
+        searchBar = null
+        searchFab = null
+        viewTransition = null
+        leftDrawable = null
+        rightDrawable = null
+        actionFabDrawable = null
     }
 
     private fun updateDrawerView(animation: Boolean) {
-        if (null == mDrawerViewTransition) {
-            return
-        }
-        if (mIsTopList || mQuickSearchList.isNotEmpty()) {
-            mDrawerViewTransition!!.showView(0, animation)
-        } else {
-            mDrawerViewTransition!!.showView(1, animation)
-        }
+        drawerViewTransition?.showView(if (isTopList || quickSearchList.isNotEmpty()) 0 else 1, animation)
     }
 
     private fun showQuickSearchTipDialog() {
@@ -526,28 +477,25 @@ class GalleryListScene :
             .show()
     }
 
-    private fun showAddQuickSearchDialog(adapter: QsDrawerAdapter) {
-        val context = context
-        if (null == context || null == mHelper) {
-            return
-        }
+    private fun showAddQuickSearchDialog(qsAdapter: QsDrawerAdapter) {
+        val context = context ?: return
+        val currentHelper = helper ?: return
 
         // Can't add image search as quick search
-        if (ListUrlBuilder.MODE_IMAGE_SEARCH == mUrlBuilder.mode) {
+        if (urlBuilder.mode == ListUrlBuilder.MODE_IMAGE_SEARCH) {
             showTip(R.string.image_search_not_quick_search, LENGTH_LONG)
             return
         }
 
-        // Get next gid
-        val gi = mHelper!!.firstVisibleItem
-        val next = if (gi != null) "@" + (gi.gid + 1) else null
+        val gi = currentHelper.firstVisibleItem
+        val next = gi?.let { "@${it.gid + 1}" }
 
-        // Check duplicate
-        for (q in mQuickSearchList) {
-            if (mUrlBuilder.equalsQuickSearch(q)) {
-                val i = q.name!!.lastIndexOf("@")
-                if (i != -1 && q.name!!.substring(i) == next) {
-                    showTip(getString(R.string.duplicate_quick_search, q.name), LENGTH_LONG)
+        for (q in quickSearchList) {
+            if (urlBuilder.equalsQuickSearch(q)) {
+                val qName = q.name ?: continue
+                val i = qName.lastIndexOf('@')
+                if (i != -1 && qName.substring(i) == next) {
+                    showTip(getString(R.string.duplicate_quick_search, qName), LENGTH_LONG)
                     return
                 }
             }
@@ -555,53 +503,40 @@ class GalleryListScene :
 
         val builder = EditTextCheckBoxDialogBuilder(
             context,
-            getSuitableTitleForUrlBuilder(context.resources, mUrlBuilder, false),
+            getSuitableTitleForUrlBuilder(context.resources, urlBuilder, false),
             getString(R.string.quick_search),
             getString(R.string.save_progress),
             Settings.qSSaveProgress,
-        )
-        builder.setTitle(R.string.add_quick_search_dialog_title)
-        builder.setPositiveButton(android.R.string.ok, null)
+        ).apply {
+            setTitle(R.string.add_quick_search_dialog_title)
+            setPositiveButton(android.R.string.ok, null)
+        }
         val dialog = builder.show()
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             lifecycleScope.launchIO {
                 var text = builder.text.trim()
-
-                // Check name empty
                 if (text.isEmpty()) {
-                    withUIContext {
-                        builder.setError(getString(R.string.name_is_empty))
-                    }
+                    withUIContext { builder.setError(getString(R.string.name_is_empty)) }
                     return@launchIO
                 }
 
-                // Add gid
                 val checked = builder.isChecked
                 Settings.putQSSaveProgress(checked)
                 if (checked && next != null) {
                     text += next
                 }
 
-                // Check name duplicate
-                for ((_, name) in mQuickSearchList) {
-                    if (text == name) {
-                        withUIContext {
-                            builder.setError(getString(R.string.duplicate_name))
-                        }
-                        return@launchIO
-                    }
+                if (quickSearchList.any { it.name == text }) {
+                    withUIContext { builder.setError(getString(R.string.duplicate_name)) }
+                    return@launchIO
                 }
-                withUIContext {
-                    builder.setError(null)
-                }
+                withUIContext { builder.setError(null) }
                 dialog.dismiss()
-                val quickSearch = mUrlBuilder.toQuickSearch()
-                quickSearch.name = text
-                mQuickSearchList.add(quickSearch)
-                // DB Actions
+                val quickSearch = urlBuilder.toQuickSearch().apply { name = text }
+                quickSearchList.add(quickSearch)
                 EhDB.insertQuickSearch(quickSearch)
                 withUIContext {
-                    adapter.notifyItemInserted(mQuickSearchList.size - 1)
+                    qsAdapter.notifyItemInserted(quickSearchList.size - 1)
                     updateDrawerView(true)
                 }
             }
@@ -614,34 +549,35 @@ class GalleryListScene :
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.drawer_list_rv, container, false)
-        val toolbar = ViewUtils.requireViewById(view, R.id.toolbar) as Toolbar
-        val tip = ViewUtils.requireViewById(view, R.id.tip) as TextView
-        val recyclerView = view.findViewById<EasyRecyclerView>(R.id.recycler_view_drawer)
-        mDrawerViewTransition = ViewTransition(recyclerView, tip)
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        val decoration = LinearDividerItemDecoration(
-            LinearDividerItemDecoration.VERTICAL,
-            theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dpToPx(requireContext(), 1f),
-        )
-        decoration.setShowLastDivider(true)
-        recyclerView.addItemDecoration(decoration)
-        val qsDrawerAdapter = QsDrawerAdapter(inflater)
-        qsDrawerAdapter.setHasStableIds(true)
-        mItemTouchHelper = ItemTouchHelper(GalleryListQSItemTouchHelperCallback(qsDrawerAdapter))
-        mItemTouchHelper!!.attachToRecyclerView(recyclerView)
+        val toolbar = view.findViewById<Toolbar>(R.id.toolbar)
+        val tip = view.findViewById<TextView>(R.id.tip)
+        val drawerRv = view.findViewById<EasyRecyclerView>(R.id.recycler_view_drawer)
+        drawerViewTransition = ViewTransition(drawerRv, tip)
+        drawerRv.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            addItemDecoration(
+                LinearDividerItemDecoration(
+                    LinearDividerItemDecoration.VERTICAL,
+                    theme.resolveColor(R.attr.dividerColor),
+                    LayoutUtils.dpToPx(requireContext(), 1f),
+                ).apply { setShowLastDivider(true) },
+            )
+        }
+        val qsDrawerAdapter = QsDrawerAdapter(inflater).apply { setHasStableIds(true) }
+        itemTouchHelper = ItemTouchHelper(GalleryListQSItemTouchHelperCallback(qsDrawerAdapter)).also {
+            it.attachToRecyclerView(drawerRv)
+        }
         lifecycleScope.launchIO {
-            // DB Actions
-            mQuickSearchList = EhDB.allQuickSearch.toMutableList()
+            quickSearchList = EhDB.allQuickSearch.toMutableList()
             withUIContext {
-                recyclerView.adapter = qsDrawerAdapter
+                drawerRv.adapter = qsDrawerAdapter
                 updateDrawerView(false)
             }
         }
         tip.setText(R.string.quick_search_tip)
-        toolbar.setTitle(if (mIsTopList) R.string.toplist else R.string.quick_search)
-        if (!mIsTopList) toolbar.inflateMenu(R.menu.drawer_gallery_list)
-        toolbar.setOnMenuItemClickListener { item: MenuItem ->
+        toolbar.setTitle(if (isTopList) R.string.toplist else R.string.quick_search)
+        if (!isTopList) toolbar.inflateMenu(R.menu.drawer_gallery_list)
+        toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_add -> showAddQuickSearchDialog(qsDrawerAdapter)
                 R.id.action_help -> showQuickSearchTipDialog()
@@ -652,13 +588,10 @@ class GalleryListScene :
     }
 
     private fun checkDoubleClickExit(): Boolean {
-        if (stackIndex != 0) {
-            return false
-        }
+        if (stackIndex != 0) return false
         val time = System.currentTimeMillis()
-        return if (time - mPressBackTime > BACK_PRESSED_INTERVAL) {
-            // It is the last scene
-            mPressBackTime = time
+        return if (time - pressBackTime > BACK_PRESSED_INTERVAL) {
+            pressBackTime = time
             showTip(R.string.press_twice_exit, LENGTH_SHORT)
             true
         } else {
@@ -667,35 +600,35 @@ class GalleryListScene :
     }
 
     override fun onBackPressed() {
-        if (null != mFabLayout && mFabLayout!!.isExpanded) {
-            mFabLayout!!.setExpanded(expanded = false, animation = true)
+        val fab = fabLayout
+        if (fab != null && fab.isExpanded) {
+            fab.setExpanded(expanded = false, animation = true)
             return
         }
-        var handle = false
-        when (mState) {
-            STATE_NORMAL -> handle = checkDoubleClickExit()
+        val handled = when (state) {
+            STATE_NORMAL -> checkDoubleClickExit()
             STATE_SIMPLE_SEARCH, STATE_SEARCH -> {
                 setState(STATE_NORMAL)
-                handle = true
+                true
             }
             STATE_SEARCH_SHOW_LIST -> {
                 setState(STATE_SEARCH)
-                handle = true
+                true
             }
+            else -> false
         }
-        if (!handle) {
+        if (!handled) {
             finish()
         }
     }
 
     fun onItemClick(view: View, position: Int) {
-        if (null == mHelper || null == mRecyclerView) {
-            return
+        if (recyclerView == null) return
+        val gi = helper?.dataAt(position) ?: return
+        val args = Bundle().apply {
+            putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
+            putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
         }
-        val gi = mHelper!!.dataAt(position) ?: return
-        val args = Bundle()
-        args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
-        args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
         val announcer = Announcer(
             GalleryDetailScene::class.java,
             args,
@@ -704,92 +637,79 @@ class GalleryListScene :
         startScene(announcer)
     }
 
-    override fun onClick(v: View) {
-        if (STATE_NORMAL != mState && null != mSearchBar) {
-            mSearchBar!!.applySearch()
-            hideSoftInput()
-        }
-    }
-
     override fun onClickPrimaryFab(view: FabLayout, fab: FloatingActionButton) {
-        if (STATE_NORMAL == mState) {
+        if (state == STATE_NORMAL) {
             view.toggle()
         }
     }
 
     private fun showGoToDialog() {
-        val context = context
-        if (null == context || null == mHelper) {
-            return
-        }
-        if (mIsTopList) {
-            val page = mHelper!!.pageForTop + 1
-            val pages = mHelper!!.pages
+        val context = context ?: return
+        val currentHelper = helper ?: return
+        if (isTopList) {
+            val page = currentHelper.pageForTop + 1
+            val pages = currentHelper.pages
             val hint = getString(R.string.go_to_hint, page, pages)
-            val builder = EditTextDialogBuilder(context, null, hint)
-            builder.editText.inputType =
-                InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            val builder = EditTextDialogBuilder(context, null, hint).apply {
+                editText.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
             val dialog = builder.setTitle(R.string.go_to)
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val text = builder.text.trim()
-                val goTo: Int = try {
-                    text.toInt() - 1
-                } catch (_: NumberFormatException) {
+                val goTo = builder.text.trim().toIntOrNull()?.minus(1)
+                if (goTo == null) {
                     builder.setError(getString(R.string.error_invalid_number))
                     return@setOnClickListener
                 }
-                if (goTo < 0 || goTo >= pages) {
+                if (goTo !in 0 until pages) {
                     builder.setError(getString(R.string.error_out_of_range))
                     return@setOnClickListener
                 }
                 builder.setError(null)
-                mHelper!!.goTo(goTo)
+                currentHelper.goTo(goTo)
                 dialog.dismiss()
             }
         } else {
-            val initial = LocalDate(2007, 3, 21)
-            val yesterday = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY)
-            val initialMillis = initial.toEpochMillis()
-            val yesterdayMillis = yesterday.toEpochMillis()
-            val listValidators = mutableListOf<DateValidator>()
-            listValidators.add(DateValidatorPointForward.from(initialMillis))
-            listValidators.add(DateValidatorPointBackward.before(yesterdayMillis))
-            val constraintsBuilder = CalendarConstraints.Builder()
+            val initialMillis = LocalDate(2007, 3, 21).toEpochMillis()
+            val yesterdayMillis = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY).toEpochMillis()
+            val constraints = CalendarConstraints.Builder()
                 .setStart(initialMillis)
                 .setEnd(yesterdayMillis)
-                .setValidator(CompositeDateValidator.allOf(listValidators))
+                .setValidator(
+                    CompositeDateValidator.allOf(
+                        listOf(
+                            DateValidatorPointForward.from(initialMillis),
+                            DateValidatorPointBackward.before(yesterdayMillis),
+                        ),
+                    ),
+                )
+                .build()
             val datePicker = MaterialDatePicker.Builder.datePicker()
-                .setCalendarConstraints(constraintsBuilder.build())
+                .setCalendarConstraints(constraints)
                 .setTitleText(R.string.go_to)
                 .setSelection(yesterdayMillis)
                 .build()
             datePicker.show(requireActivity().supportFragmentManager, "date-picker")
-            datePicker.addOnPositiveButtonClickListener { v: Long? ->
-                mHelper!!.goTo(
-                    v!!,
-                    true,
-                )
+            datePicker.addOnPositiveButtonClickListener { v ->
+                if (v != null) {
+                    currentHelper.goTo(v, true)
+                }
             }
         }
     }
 
     private fun showGidDialog() {
-        val context = context
-        if (null == context || null == mHelper) {
-            return
-        }
+        val context = context ?: return
+        val currentHelper = helper ?: return
         val builder = EditTextDialogBuilder(context, null, getString(R.string.go_to_gid))
         val dialog = builder.setTitle(R.string.go_to)
             .setPositiveButton(android.R.string.ok, null)
             .show()
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            var text = builder.text.trim()
-            if (text.isEmpty()) text = "0"
-            val goTo: Int = try {
-                text.toInt() + 1
-            } catch (_: NumberFormatException) {
+            val text = builder.text.trim().ifEmpty { "0" }
+            val goTo = text.toIntOrNull()?.plus(1)
+            if (goTo == null) {
                 builder.setError(getString(R.string.error_invalid_number))
                 return@setOnClickListener
             }
@@ -798,149 +718,94 @@ class GalleryListScene :
                 return@setOnClickListener
             }
             builder.setError(null)
-            mHelper!!.goTo(goTo.toString(), goTo != 1)
+            currentHelper.goTo(goTo.toString(), goTo != 1)
             dialog.dismiss()
         }
     }
 
     override fun onClickSecondaryFab(view: FabLayout, fab: FloatingActionButton, position: Int) {
-        if (null == mHelper) {
-            return
-        }
+        val currentHelper = helper ?: return
         when (position) {
-            // Open right
             0 -> openDrawer(GravityCompat.END)
-            // Go to
-            1 -> {
-                if (!mIsTopList || mHelper!!.canGoTo()) showGoToDialog()
-            }
-            // Last page
+            1 -> if (!isTopList || currentHelper.canGoTo()) showGoToDialog()
             2 -> showGidDialog()
-            // Refresh
-            3 -> mHelper!!.refresh()
+            3 -> currentHelper.refresh()
         }
         view.isExpanded = false
     }
 
     override fun onExpand(expanded: Boolean) {
-        if (null == mActionFabDrawable) {
-            return
-        }
+        val drawable = actionFabDrawable ?: return
         if (expanded) {
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
-            mActionFabDrawable!!.setDelete(ANIMATE_TIME)
+            drawable.setDelete(ANIMATE_TIME)
         } else {
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
-            mActionFabDrawable!!.setAdd(ANIMATE_TIME)
+            drawable.setAdd(ANIMATE_TIME)
         }
     }
 
     fun onItemLongClick(position: Int): Boolean {
-        val context = context
-        val activity = mainActivity
-        if (null == context || null == activity || null == mHelper) {
-            return false
-        }
-        val gi = mHelper!!.dataAt(position) ?: return true
-        val downloaded = mDownloadManager.getDownloadState(gi.gid) != DownloadInfo.STATE_INVALID
+        val context = context ?: return false
+        val activity = mainActivity ?: return false
+        val gi = helper?.dataAt(position) ?: return true
+        val downloaded = DownloadManager.getDownloadState(gi.gid) != DownloadInfo.STATE_INVALID
         val favourited = gi.favoriteSlot != -2
-        val items = if (downloaded) {
-            arrayOf<CharSequence>(
-                context.getString(R.string.read),
-                context.getString(R.string.delete_downloads),
-                context.getString(if (favourited) R.string.remove_from_favourites else R.string.add_to_favourites),
-                context.getString(R.string.download_move_dialog_title),
-            )
-        } else {
-            arrayOf<CharSequence>(
-                context.getString(R.string.read),
-                context.getString(R.string.download),
-                context.getString(if (favourited) R.string.remove_from_favourites else R.string.add_to_favourites),
-            )
-        }
-        val icons = if (downloaded) {
-            intArrayOf(
-                R.drawable.v_book_open_x24,
-                R.drawable.v_delete_x24,
-                if (favourited) R.drawable.v_heart_broken_x24 else R.drawable.v_heart_x24,
-                R.drawable.v_folder_move_x24,
-            )
-        } else {
-            intArrayOf(
-                R.drawable.v_book_open_x24,
-                R.drawable.v_download_x24,
-                if (favourited) R.drawable.v_heart_broken_x24 else R.drawable.v_heart_x24,
-            )
-        }
+        val items = buildList<CharSequence> {
+            add(context.getString(R.string.read))
+            add(context.getString(if (downloaded) R.string.delete_downloads else R.string.download))
+            add(context.getString(if (favourited) R.string.remove_from_favourites else R.string.add_to_favourites))
+            if (downloaded) add(context.getString(R.string.download_move_dialog_title))
+        }.toTypedArray()
+        val icons = buildList {
+            add(R.drawable.v_book_open_x24)
+            add(if (downloaded) R.drawable.v_delete_x24 else R.drawable.v_download_x24)
+            add(if (favourited) R.drawable.v_heart_broken_x24 else R.drawable.v_heart_x24)
+            if (downloaded) add(R.drawable.v_folder_move_x24)
+        }.toIntArray()
         AlertDialog.Builder(context)
             .setTitle(EhUtils.getSuitableTitle(gi))
-            .setAdapter(
-                SelectItemWithIconAdapter(
-                    context,
-                    items,
-                    icons,
-                ),
-            ) { _: DialogInterface?, which: Int ->
+            .setAdapter(SelectItemWithIconAdapter(context, items, icons)) { _, which ->
                 when (which) {
                     0 -> {
-                        val intent = Intent(activity, GalleryActivity::class.java)
-                        intent.action = GalleryActivity.ACTION_EH
-                        intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, gi)
+                        val intent = Intent(activity, GalleryActivity::class.java).apply {
+                            action = GalleryActivity.ACTION_EH
+                            putExtra(GalleryActivity.KEY_GALLERY_INFO, gi)
+                        }
                         startActivity(intent)
                     }
                     1 -> if (downloaded) {
                         AlertDialog.Builder(context)
                             .setTitle(R.string.download_remove_dialog_title)
-                            .setMessage(
-                                getString(
-                                    R.string.download_remove_dialog_message,
-                                    gi.title,
-                                ),
-                            )
-                            .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                                // DownloadManager Actions
-                                mDownloadManager.deleteDownload(
-                                    gi.gid,
-                                )
+                            .setMessage(getString(R.string.download_remove_dialog_message, gi.title))
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                DownloadManager.deleteDownload(gi.gid)
                             }
                             .show()
                     } else {
-                        // CommonOperations Actions
                         CommonOperations.startDownload(activity, gi, false)
                     }
                     2 -> if (favourited) {
-                        // CommonOperations Actions
-                        CommonOperations.removeFromFavorites(
-                            activity,
-                            gi,
-                            RemoveFromFavoriteListener(context),
-                        )
+                        CommonOperations.removeFromFavorites(activity, gi, RemoveFromFavoriteListener(context))
                     } else {
-                        // CommonOperations Actions
-                        CommonOperations.addToFavorites(
-                            activity,
-                            gi,
-                            AddToFavoriteListener(context),
-                            false,
-                        )
+                        CommonOperations.addToFavorites(activity, gi, AddToFavoriteListener(context), false)
                     }
                     3 -> {
-                        val labelRawList = mDownloadManager.labelList
-                        val labelList: MutableList<String> = ArrayList(labelRawList.size + 1)
-                        labelList.add(getString(R.string.default_download_label_name))
-                        var i = 0
-                        val n = labelRawList.size
-                        while (i < n) {
-                            labelRawList[i].label?.let { labelList.add(it) }
-                            i++
-                        }
-                        val labels = labelList.toTypedArray()
-                        val helper = MoveDialogHelper(labels, gi)
+                        val labels = buildList {
+                            add(getString(R.string.default_download_label_name))
+                            addAll(DownloadManager.labelList.mapNotNull { it.label })
+                        }.toTypedArray()
                         AlertDialog.Builder(context)
                             .setTitle(R.string.download_move_dialog_title)
-                            .setItems(labels, helper)
+                            .setItems(labels) { _, selected ->
+                                this@GalleryListScene.context ?: return@setItems
+                                recyclerView?.outOfCustomChoiceMode()
+                                val downloadInfo = DownloadManager.getDownloadInfo(gi.gid) ?: return@setItems
+                                val targetLabel = if (selected == 0) null else labels[selected]
+                                DownloadManager.changeLabel(listOf(downloadInfo), targetLabel)
+                            }
                             .show()
                     }
                 }
@@ -949,202 +814,133 @@ class GalleryListScene :
     }
 
     private fun showActionFab() {
-        if (null != mFabLayout && STATE_NORMAL == mState && !mShowActionFab) {
-            mShowActionFab = true
-            val fab: View? = mFabLayout!!.primaryFab
+        val fab: View = fabLayout?.primaryFab ?: return
+        if (state == STATE_NORMAL && !showActionFab) {
+            showActionFab = true
             fabAnimator?.cancel()
-            fab!!.visibility = View.VISIBLE
+            fab.isVisible = true
             fab.rotation = -45.0f
             fabAnimator = fab.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
                 .setDuration(ANIMATE_TIME).setStartDelay(0L)
                 .setInterpolator(AnimationUtils.fastSlowInterpolator)
-            fabAnimator!!.start()
+                .also(ViewPropertyAnimator::start)
         }
     }
 
     private fun hideActionFab() {
-        if (null != mFabLayout && STATE_NORMAL == mState && mShowActionFab) {
-            mShowActionFab = false
-            val fab: View? = mFabLayout!!.primaryFab
+        val fab: View = fabLayout?.primaryFab ?: return
+        if (state == STATE_NORMAL && showActionFab) {
+            showActionFab = false
             fabAnimator?.cancel()
-            fabAnimator =
-                fab!!.animate().scaleX(0.0f).scaleY(0.0f).setListener(mActionFabAnimatorListener)
-                    .setDuration(ANIMATE_TIME).setStartDelay(0L)
-                    .setInterpolator(AnimationUtils.slowFastInterpolator)
-            fabAnimator!!.start()
+            fabAnimator = fab.animate().scaleX(0.0f).scaleY(0.0f).setListener(actionFabAnimatorListener)
+                .setDuration(ANIMATE_TIME).setStartDelay(0L)
+                .setInterpolator(AnimationUtils.slowFastInterpolator)
+                .also(ViewPropertyAnimator::start)
         }
     }
 
     private fun selectSearchFab(animation: Boolean) {
-        if (null == mFabLayout || null == mSearchFab) {
-            return
-        }
-        mShowActionFab = false
+        val layout = fabLayout ?: return
+        val sFab = searchFab ?: return
+        val fab: View = layout.primaryFab ?: return
+        showActionFab = false
         if (animation) {
-            val fab: View? = mFabLayout!!.primaryFab
-            val delay: Long
-            if (View.INVISIBLE == fab!!.visibility) {
-                delay = 0L
+            val delay = if (fab.visibility == View.INVISIBLE) {
+                0L
             } else {
-                delay = ANIMATE_TIME
-                mFabLayout!!.setExpanded(expanded = false, animation = true)
-                fab.animate().scaleX(0.0f).scaleY(0.0f).setListener(mActionFabAnimatorListener)
+                layout.setExpanded(expanded = false, animation = true)
+                fab.animate().scaleX(0.0f).scaleY(0.0f).setListener(actionFabAnimatorListener)
                     .setDuration(ANIMATE_TIME).setStartDelay(0L)
                     .setInterpolator(AnimationUtils.slowFastInterpolator).start()
+                ANIMATE_TIME
             }
-            mSearchFab!!.visibility = View.VISIBLE
-            mSearchFab!!.rotation = -45.0f
-            mSearchFab!!.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
+            sFab.isVisible = true
+            sFab.rotation = -45.0f
+            sFab.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
                 .setDuration(ANIMATE_TIME).setStartDelay(delay)
                 .setInterpolator(AnimationUtils.fastSlowInterpolator).start()
         } else {
-            mFabLayout!!.setExpanded(expanded = false, animation = false)
-            val fab: View? = mFabLayout!!.primaryFab
-            fab!!.visibility = View.INVISIBLE
+            layout.setExpanded(expanded = false, animation = false)
+            fab.visibility = View.INVISIBLE
             fab.scaleX = 0.0f
             fab.scaleY = 0.0f
-            mSearchFab!!.visibility = View.VISIBLE
-            mSearchFab!!.scaleX = 1.0f
-            mSearchFab!!.scaleY = 1.0f
+            sFab.isVisible = true
+            sFab.scaleX = 1.0f
+            sFab.scaleY = 1.0f
         }
     }
 
     private fun selectActionFab(animation: Boolean) {
-        if (null == mFabLayout || null == mSearchFab) {
-            return
-        }
-        mShowActionFab = true
+        val layout = fabLayout ?: return
+        val sFab = searchFab ?: return
+        val fab: View = layout.primaryFab ?: return
+        showActionFab = true
         if (animation) {
-            val delay: Long
-            if (View.INVISIBLE == mSearchFab!!.visibility) {
-                delay = 0L
+            val delay = if (sFab.visibility == View.INVISIBLE) {
+                0L
             } else {
-                delay = ANIMATE_TIME
-                mSearchFab!!.animate().scaleX(0.0f).scaleY(0.0f)
-                    .setListener(mSearchFabAnimatorListener)
+                sFab.animate().scaleX(0.0f).scaleY(0.0f)
+                    .setListener(searchFabAnimatorListener)
                     .setDuration(ANIMATE_TIME).setStartDelay(0L)
                     .setInterpolator(AnimationUtils.slowFastInterpolator).start()
+                ANIMATE_TIME
             }
-            val fab: View? = mFabLayout!!.primaryFab
-            fab!!.visibility = View.VISIBLE
+            fab.isVisible = true
             fab.rotation = -45.0f
             fab.animate().scaleX(1.0f).scaleY(1.0f).rotation(0.0f).setListener(null)
                 .setDuration(ANIMATE_TIME).setStartDelay(delay)
                 .setInterpolator(AnimationUtils.fastSlowInterpolator).start()
         } else {
-            mFabLayout!!.setExpanded(expanded = false, animation = false)
-            val fab: View? = mFabLayout!!.primaryFab
-            fab!!.visibility = View.VISIBLE
+            layout.setExpanded(expanded = false, animation = false)
+            fab.isVisible = true
             fab.scaleX = 1.0f
             fab.scaleY = 1.0f
-            mSearchFab!!.visibility = View.INVISIBLE
-            mSearchFab!!.scaleX = 0.0f
-            mSearchFab!!.scaleY = 0.0f
+            sFab.visibility = View.INVISIBLE
+            sFab.scaleX = 0.0f
+            sFab.scaleY = 0.0f
         }
     }
 
-    private fun setState(@State state: Int) {
-        setState(state, true)
-    }
+    private fun setState(@State newState: Int, animation: Boolean = true) {
+        val bar = searchBar ?: return
+        val mover = searchBarMover ?: return
+        val transition = viewTransition ?: return
+        val layout = searchLayout ?: return
+        if (state == newState) return
+        val oldState = state
+        state = newState
 
-    @SuppressLint("SwitchIntDef")
-    private fun setState(@State state: Int, animation: Boolean) {
-        if (null == mSearchBar || null == mSearchBarMover || null == mViewTransition || null == mSearchLayout) {
-            return
+        val wasShowingSearch = oldState == STATE_SEARCH || oldState == STATE_SEARCH_SHOW_LIST
+        val nowShowingSearch = newState == STATE_SEARCH || newState == STATE_SEARCH_SHOW_LIST
+        if (wasShowingSearch != nowShowingSearch) {
+            transition.showView(if (nowShowingSearch) 1 else 0, animation)
         }
-        if (mState != state) {
-            val oldState = mState
-            mState = state
-            when (oldState) {
-                STATE_NORMAL -> when (state) {
-                    STATE_SIMPLE_SEARCH -> {
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                        selectSearchFab(animation)
-                    }
-                    STATE_SEARCH -> {
-                        mViewTransition!!.showView(1, animation)
-                        mSearchLayout!!.scrollSearchContainerToTop()
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                        selectSearchFab(animation)
-                    }
-                    STATE_SEARCH_SHOW_LIST -> {
-                        mViewTransition!!.showView(1, animation)
-                        mSearchLayout!!.scrollSearchContainerToTop()
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                        selectSearchFab(animation)
-                    }
-                }
-                STATE_SIMPLE_SEARCH -> when (state) {
-                    STATE_NORMAL -> {
-                        mSearchBar!!.setState(SearchBar.STATE_NORMAL, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                        selectActionFab(animation)
-                    }
-                    STATE_SEARCH -> {
-                        mViewTransition!!.showView(1, animation)
-                        mSearchLayout!!.scrollSearchContainerToTop()
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                    }
-                    STATE_SEARCH_SHOW_LIST -> {
-                        mViewTransition!!.showView(1, animation)
-                        mSearchLayout!!.scrollSearchContainerToTop()
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                    }
-                }
-                STATE_SEARCH -> when (state) {
-                    STATE_NORMAL -> {
-                        mViewTransition!!.showView(0, animation)
-                        mSearchBar!!.setState(SearchBar.STATE_NORMAL, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                        selectActionFab(animation)
-                    }
-                    STATE_SIMPLE_SEARCH -> {
-                        mViewTransition!!.showView(0, animation)
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                    }
-                    STATE_SEARCH_SHOW_LIST -> {
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                    }
-                }
-                STATE_SEARCH_SHOW_LIST -> when (state) {
-                    STATE_NORMAL -> {
-                        mViewTransition!!.showView(0, animation)
-                        mSearchBar!!.setState(SearchBar.STATE_NORMAL, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                        selectActionFab(animation)
-                    }
-                    STATE_SIMPLE_SEARCH -> {
-                        mViewTransition!!.showView(0, animation)
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                    }
-                    STATE_SEARCH -> {
-                        mSearchBar!!.setState(SearchBar.STATE_SEARCH, animation)
-                        mSearchBarMover!!.returnSearchBarPosition()
-                    }
-                }
-            }
+        if (!wasShowingSearch && nowShowingSearch) {
+            layout.scrollSearchContainerToTop()
+        }
+        val barState = when (newState) {
+            STATE_NORMAL -> SearchBar.STATE_NORMAL
+            STATE_SEARCH -> SearchBar.STATE_SEARCH
+            else -> SearchBar.STATE_SEARCH_LIST
+        }
+        bar.setState(barState, animation)
+        mover.returnSearchBarPosition()
+        if (oldState == STATE_NORMAL) {
+            selectSearchFab(animation)
+        } else if (newState == STATE_NORMAL) {
+            selectActionFab(animation)
         }
     }
 
     override fun onClickTitle() {
-        if (mState == STATE_NORMAL) {
+        if (state == STATE_NORMAL) {
             setState(STATE_SIMPLE_SEARCH)
         }
     }
 
     override fun onClickLeftIcon() {
-        if (null == mSearchBar) {
-            return
-        }
-        if (mSearchBar!!.getState() == SearchBar.STATE_NORMAL) {
+        val bar = searchBar ?: return
+        if (bar.getState() == SearchBar.STATE_NORMAL) {
             toggleDrawer(GravityCompat.START)
         } else {
             setState(STATE_NORMAL)
@@ -1152,49 +948,40 @@ class GalleryListScene :
     }
 
     override fun onClickRightIcon() {
-        if (null == mSearchBar) {
-            return
-        }
-        if (mSearchBar!!.getState() == SearchBar.STATE_NORMAL) {
+        val bar = searchBar ?: return
+        if (bar.getState() == SearchBar.STATE_NORMAL) {
             setState(STATE_SEARCH)
+        } else if (bar.getEditText().length() == 0) {
+            setState(STATE_NORMAL)
         } else {
-            if (mSearchBar!!.getEditText().length() == 0) {
-                setState(STATE_NORMAL)
-            } else {
-                // Clear
-                mSearchBar!!.setText("")
-            }
+            bar.setText("")
         }
     }
 
     override fun onSearchEditTextClick() {
-        if (mState == STATE_SEARCH) {
+        if (state == STATE_SEARCH) {
             setState(STATE_SEARCH_SHOW_LIST)
         }
     }
 
     override fun onApplySearch(query: String) {
-        if (null == mHelper || null == mSearchLayout) {
-            return
-        }
-        if (mState == STATE_SEARCH || mState == STATE_SEARCH_SHOW_LIST) {
+        val currentHelper = helper ?: return
+        val layout = searchLayout ?: return
+        if (state == STATE_SEARCH || state == STATE_SEARCH_SHOW_LIST) {
             try {
-                mSearchLayout!!.formatListUrlBuilder(mUrlBuilder, query)
+                layout.formatListUrlBuilder(urlBuilder, query)
             } catch (e: EhException) {
                 showTip(e.message, LENGTH_LONG)
                 return
             }
         } else {
-            val oldMode = mUrlBuilder.mode
-            // If it's MODE_SUBSCRIPTION, keep it
-            val newMode =
-                if (oldMode == MODE_SUBSCRIPTION) MODE_SUBSCRIPTION else ListUrlBuilder.MODE_NORMAL
-            mUrlBuilder.reset()
-            mUrlBuilder.mode = newMode
-            mUrlBuilder.keyword = query
+            val newMode = if (urlBuilder.mode == MODE_SUBSCRIPTION) MODE_SUBSCRIPTION else ListUrlBuilder.MODE_NORMAL
+            urlBuilder.reset()
+            urlBuilder.mode = newMode
+            urlBuilder.keyword = query
         }
         onUpdateUrlBuilder()
-        mHelper!!.refresh()
+        currentHelper.refresh()
         setState(STATE_NORMAL)
     }
 
@@ -1203,130 +990,101 @@ class GalleryListScene :
     }
 
     override fun onReceiveContent(uri: Uri?) {
-        if (null == mSearchLayout || null == uri) {
-            return
-        }
-        mSearchLayout!!.setSearchMode(SearchLayout.SEARCH_MODE_IMAGE)
-        mSearchLayout!!.setImageUri(uri)
+        val layout = searchLayout ?: return
+        uri ?: return
+        layout.setSearchMode(SearchLayout.SEARCH_MODE_IMAGE)
+        layout.setImageUri(uri)
         setState(STATE_SEARCH)
     }
 
     override fun onStartDragHandler() {
-        // Lock right drawer
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
     }
 
     override fun onEndDragHandler() {
-        // Restore right drawer
         setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
-        if (null != mSearchBarMover) {
-            mSearchBarMover!!.returnSearchBarPosition()
-        }
+        searchBarMover?.returnSearchBarPosition()
     }
 
     override fun onStateChange(searchBar: SearchBar, newState: Int, oldState: Int, animation: Boolean) {
-        if (null == mLeftDrawable || null == mRightDrawable) {
-            return
-        }
+        val left = leftDrawable ?: return
+        val right = rightDrawable ?: return
+        val duration = if (animation) ANIMATE_TIME else 0L
 
         when (oldState) {
             SearchBar.STATE_NORMAL -> {
-                mLeftDrawable!!.setArrow(if (animation) ANIMATE_TIME else 0)
-                mRightDrawable!!.setDelete(if (animation) ANIMATE_TIME else 0)
+                left.setArrow(duration)
+                right.setDelete(duration)
             }
-            SearchBar.STATE_SEARCH -> if (newState == SearchBar.STATE_NORMAL) {
-                mLeftDrawable!!.setMenu(if (animation) ANIMATE_TIME else 0)
-                mRightDrawable!!.setAdd(if (animation) ANIMATE_TIME else 0)
-            }
-            SearchBar.STATE_SEARCH_LIST -> if (newState == SearchBar.STATE_NORMAL) {
-                mLeftDrawable!!.setMenu(if (animation) ANIMATE_TIME else 0)
-                mRightDrawable!!.setAdd(if (animation) ANIMATE_TIME else 0)
+            SearchBar.STATE_SEARCH, SearchBar.STATE_SEARCH_LIST -> if (newState == SearchBar.STATE_NORMAL) {
+                left.setMenu(duration)
+                right.setAdd(duration)
             }
         }
 
-        if (newState == STATE_NORMAL || newState == STATE_SIMPLE_SEARCH) {
-            setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
-            setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
+        val lockMode = if (newState == STATE_NORMAL || newState == STATE_SIMPLE_SEARCH) {
+            DrawerLayout.LOCK_MODE_UNLOCKED
         } else {
-            setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
-            setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
+            DrawerLayout.LOCK_MODE_LOCKED_CLOSED
         }
+        setDrawerLockMode(lockMode, GravityCompat.START)
+        setDrawerLockMode(lockMode, GravityCompat.END)
     }
 
     override fun onChangeSearchMode() {
-        if (null != mSearchBarMover) {
-            mSearchBarMover!!.showSearchBar()
-        }
+        searchBarMover?.showSearchBar()
     }
 
     override fun onSelectImage() {
-        val builder = PickVisualMediaRequest.Builder()
-        builder.setMediaType(ImageOnly)
-        selectImageLauncher.launch(builder.build())
+        selectImageLauncher.launch(PickVisualMediaRequest.Builder().setMediaType(ImageOnly).build())
     }
 
     // SearchBarMover.Helper
-    override fun isValidView(recyclerView: RecyclerView): Boolean = (mState == STATE_NORMAL && recyclerView == mRecyclerView) ||
-        (mState == STATE_SEARCH && recyclerView == mSearchLayout)
+    override fun isValidView(recyclerView: RecyclerView): Boolean = (state == STATE_NORMAL && recyclerView == this.recyclerView) ||
+        (state == STATE_SEARCH && recyclerView == searchLayout)
 
     // SearchBarMover.Helper
-    override fun getValidRecyclerView(): RecyclerView? = if (mState == STATE_NORMAL || mState == STATE_SIMPLE_SEARCH) {
-        mRecyclerView
-    } else {
-        mSearchLayout
-    }
+    override fun getValidRecyclerView(): RecyclerView? = if (state == STATE_NORMAL || state == STATE_SIMPLE_SEARCH) recyclerView else searchLayout
 
     // SearchBarMover.Helper
-    override fun forceShowSearchBar(): Boolean = mState == STATE_SIMPLE_SEARCH || mState == STATE_SEARCH_SHOW_LIST
+    override fun forceShowSearchBar(): Boolean = state == STATE_SIMPLE_SEARCH || state == STATE_SEARCH_SHOW_LIST
 
     private fun onGetGalleryListSuccess(result: GalleryListParser.Result, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            val emptyString =
-                getString(if (mUrlBuilder.mode == MODE_SUBSCRIPTION && result.noWatchedTags) R.string.gallery_list_empty_hit_subscription else R.string.gallery_list_empty_hit)
-            mHelper!!.setEmptyString(emptyString)
-            if (mIsTopList) {
-                mHelper!!.onGetPageData(
-                    taskId,
-                    result.pages,
-                    result.nextPage,
-                    null,
-                    null,
-                    result.galleryInfoList,
-                )
+        val currentHelper = helper ?: return
+        if (!currentHelper.isCurrentTask(taskId)) return
+        val emptyString = getString(
+            if (urlBuilder.mode == MODE_SUBSCRIPTION && result.noWatchedTags) {
+                R.string.gallery_list_empty_hit_subscription
             } else {
-                mHelper!!.onGetPageData(
-                    taskId,
-                    0,
-                    0,
-                    result.prev,
-                    result.next,
-                    result.galleryInfoList,
-                )
-            }
+                R.string.gallery_list_empty_hit
+            },
+        )
+        currentHelper.setEmptyString(emptyString)
+        if (isTopList) {
+            currentHelper.onGetPageData(taskId, result.pages, result.nextPage, null, null, result.galleryInfoList)
+        } else {
+            currentHelper.onGetPageData(taskId, 0, 0, result.prev, result.next, result.galleryInfoList)
         }
     }
 
     private fun onGetGalleryListFailure(e: Exception, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            mHelper!!.onGetException(taskId, e)
-        }
+        helper?.takeIf { it.isCurrentTask(taskId) }?.onGetException(taskId, e)
     }
 
     @IntDef(STATE_NORMAL, STATE_SIMPLE_SEARCH, STATE_SEARCH, STATE_SEARCH_SHOW_LIST)
     @Retention(AnnotationRetention.SOURCE)
     private annotation class State
+
     private inner class GetGalleryListListener(
         context: Context,
-        private val mTaskId: Int,
+        private val taskId: Int,
     ) : EhCallback<GalleryListScene, GalleryListParser.Result>(context) {
         override fun onSuccess(result: GalleryListParser.Result) {
-            val scene = this@GalleryListScene
-            scene.onGetGalleryListSuccess(result, mTaskId)
+            onGetGalleryListSuccess(result, taskId)
         }
 
         override fun onFailure(e: Exception) {
-            val scene = this@GalleryListScene
-            scene.onGetGalleryListFailure(e, mTaskId)
+            onGetGalleryListFailure(e, taskId)
         }
 
         override fun onCancel() {}
@@ -1357,99 +1115,71 @@ class GalleryListScene :
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private inner class QsDrawerHolder(
-        itemView: View,
-    ) : RecyclerView.ViewHolder(itemView),
-        View.OnTouchListener {
-        val key: TextView = ViewUtils.requireViewById(itemView, R.id.tv_key) as TextView
-        val option: ImageView = ViewUtils.requireViewById(itemView, R.id.iv_option) as ImageView
+    private inner class QsDrawerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val key: TextView = itemView.findViewById(R.id.tv_key)
+        val option: ImageView = itemView.findViewById(R.id.iv_option)
 
         init {
-            option.setOnTouchListener(this)
-        }
-
-        override fun onTouch(v: View, event: MotionEvent): Boolean {
-            if (mItemTouchHelper != null && event.action == MotionEvent.ACTION_DOWN) {
-                mItemTouchHelper!!.startDrag(this)
+            option.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    itemTouchHelper?.startDrag(this)
+                }
+                false
             }
-            return false
         }
     }
 
-    private inner class MoveDialogHelper(
-        private val mLabels: Array<String>,
-        private val mGi: GalleryInfo,
-    ) : DialogInterface.OnClickListener {
-        override fun onClick(dialog: DialogInterface, which: Int) {
-            // Cancel check mode
-            context ?: return
-            mRecyclerView?.outOfCustomChoiceMode()
-            val downloadInfo = mDownloadManager.getDownloadInfo(mGi.gid) ?: return
-            val label = if (which == 0) null else mLabels[which]
-            // DownloadManager Actions
-            mDownloadManager.changeLabel(listOf(downloadInfo), label)
-        }
-    }
-
-    private inner class QsDrawerAdapter(private val mInflater: LayoutInflater) : RecyclerView.Adapter<QsDrawerHolder>() {
+    private inner class QsDrawerAdapter(private val inflater: LayoutInflater) : RecyclerView.Adapter<QsDrawerHolder>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): QsDrawerHolder {
-            val holder = QsDrawerHolder(mInflater.inflate(R.layout.item_drawer_list, parent, false))
-            if (!mIsTopList) {
+            val holder = QsDrawerHolder(inflater.inflate(R.layout.item_drawer_list, parent, false))
+            if (!isTopList) {
                 holder.itemView.setOnClickListener {
-                    if (null == mHelper) {
-                        return@setOnClickListener
-                    }
-                    val quickSearch = mQuickSearchList[holder.bindingAdapterPosition]
-                    mUrlBuilder.set(quickSearch)
+                    val currentHelper = helper ?: return@setOnClickListener
+                    val quickSearch = quickSearchList[holder.bindingAdapterPosition]
+                    urlBuilder.set(quickSearch)
                     onUpdateUrlBuilder()
-                    val i = quickSearch.name!!.lastIndexOf("@")
-                    mHelper!!.goTo(if (i != -1) quickSearch.name!!.substring(i + 1) else null, true)
+                    val qName = quickSearch.name.orEmpty()
+                    val i = qName.lastIndexOf('@')
+                    currentHelper.goTo(if (i != -1) qName.substring(i + 1) else null, true)
                     setState(STATE_NORMAL)
                     closeDrawer(GravityCompat.END)
                 }
                 holder.itemView.setOnLongClickListener {
                     val index = holder.bindingAdapterPosition
-                    val quickSearch = mQuickSearchList[index]
-                    val popupMenu = PopupMenu(requireContext(), holder.option)
-                    popupMenu.inflate(R.menu.quicksearch_option)
-                    popupMenu.show()
-                    popupMenu.setOnMenuItemClickListener(
-                        object : PopupMenu.OnMenuItemClickListener {
-                            override fun onMenuItemClick(item: MenuItem): Boolean {
-                                if (item.itemId == R.id.menu_qs_remove) {
-                                    AlertDialog.Builder(requireContext())
-                                        .setTitle(R.string.delete_quick_search_title)
-                                        .setMessage(getString(R.string.delete_quick_search_message, quickSearch.name))
-                                        .setPositiveButton(R.string.delete) { _: DialogInterface?, _: Int ->
-                                            mQuickSearchList.removeAt(index)
-                                            notifyItemRemoved(index)
-                                            updateDrawerView(true)
-                                            lifecycleScope.launchIO {
-                                                // DB Actions
-                                                EhDB.deleteQuickSearch(quickSearch)
-                                            }
-                                        }
-                                        .setNegativeButton(android.R.string.cancel, null)
-                                        .show()
-                                    return true
-                                }
-                                return false
+                    val quickSearch = quickSearchList[index]
+                    PopupMenu(requireContext(), holder.option).apply {
+                        inflate(R.menu.quicksearch_option)
+                        setOnMenuItemClickListener { item ->
+                            if (item.itemId == R.id.menu_qs_remove) {
+                                AlertDialog.Builder(requireContext())
+                                    .setTitle(R.string.delete_quick_search_title)
+                                    .setMessage(getString(R.string.delete_quick_search_message, quickSearch.name))
+                                    .setPositiveButton(R.string.delete) { _, _ ->
+                                        quickSearchList.removeAt(index)
+                                        notifyItemRemoved(index)
+                                        updateDrawerView(true)
+                                        lifecycleScope.launchIO { EhDB.deleteQuickSearch(quickSearch) }
+                                    }
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show()
+                                true
+                            } else {
+                                false
                             }
-                        },
-                    )
-                    return@setOnLongClickListener true
+                        }
+                        show()
+                    }
+                    true
                 }
             } else {
                 val keywords = intArrayOf(15, 13, 12, 11)
                 holder.itemView.setOnClickListener {
-                    if (null == mHelper) {
-                        return@setOnClickListener
-                    }
+                    val currentHelper = helper ?: return@setOnClickListener
                     val keyword = keywords[holder.bindingAdapterPosition].toString()
                     Settings.putDefaultTopList(keyword)
-                    mUrlBuilder.keyword = keyword
+                    urlBuilder.keyword = keyword
                     onUpdateUrlBuilder()
-                    mHelper!!.refresh()
+                    currentHelper.refresh()
                     setState(STATE_NORMAL)
                     closeDrawer(GravityCompat.END)
                 }
@@ -1458,8 +1188,8 @@ class GalleryListScene :
         }
 
         override fun onBindViewHolder(holder: QsDrawerHolder, position: Int) {
-            if (!mIsTopList) {
-                holder.key.text = mQuickSearchList[position].name
+            if (!isTopList) {
+                holder.key.text = quickSearchList[position].name
             } else {
                 val toplists = intArrayOf(
                     R.string.toplist_yesterday,
@@ -1468,36 +1198,35 @@ class GalleryListScene :
                     R.string.toplist_alltime,
                 )
                 holder.key.text = getString(toplists[position])
-                holder.option.visibility = View.GONE
+                holder.option.isVisible = false
             }
         }
 
-        override fun getItemId(position: Int): Long = if (mIsTopList) position.toLong() else mQuickSearchList[position].id!!
+        override fun getItemId(position: Int): Long = if (isTopList) position.toLong() else quickSearchList[position].id ?: position.toLong()
 
-        override fun getItemCount(): Int = if (mIsTopList) 4 else mQuickSearchList.size
+        override fun getItemCount(): Int = if (isTopList) 4 else quickSearchList.size
     }
 
     private abstract inner class UrlSuggestion : Suggestion() {
         override fun getText(textView: TextView): CharSequence? = if (textView.id == android.R.id.text1) {
-            val bookImage =
-                AppCompatResources.getDrawable(textView.context, R.drawable.v_book_open_x24)
-            val ssb = SpannableStringBuilder("    ")
-            ssb.append(getString(R.string.gallery_list_search_bar_open_gallery))
-            val imageSize = (textView.textSize * 1.25).toInt()
-            if (bookImage != null) {
-                bookImage.setBounds(0, 0, imageSize, imageSize)
-                ssb.setSpan(ImageSpan(bookImage), 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val bookImage = AppCompatResources.getDrawable(textView.context, R.drawable.v_book_open_x24)
+            SpannableStringBuilder("    ").apply {
+                append(getString(R.string.gallery_list_search_bar_open_gallery))
+                if (bookImage != null) {
+                    val imageSize = (textView.textSize * 1.25).toInt()
+                    bookImage.setBounds(0, 0, imageSize, imageSize)
+                    setSpan(ImageSpan(bookImage), 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
             }
-            ssb
         } else {
             null
         }
 
         override fun onClick() {
             startScene(createAnnouncer())
-            if (mState == STATE_SIMPLE_SEARCH) {
+            if (state == STATE_SIMPLE_SEARCH) {
                 setState(STATE_NORMAL)
-            } else if (mState == STATE_SEARCH_SHOW_LIST) {
+            } else if (state == STATE_SEARCH_SHOW_LIST) {
                 setState(STATE_SEARCH)
             }
         }
@@ -1506,29 +1235,31 @@ class GalleryListScene :
     }
 
     private inner class GalleryDetailUrlSuggestion(
-        private val mGid: Long,
-        private val mToken: String,
+        private val gid: Long,
+        private val token: String,
     ) : UrlSuggestion() {
         override fun createAnnouncer(): Announcer {
-            val args = Bundle()
-            args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
-            args.putLong(GalleryDetailScene.KEY_GID, mGid)
-            args.putString(GalleryDetailScene.KEY_TOKEN, mToken)
+            val args = Bundle().apply {
+                putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GID_TOKEN)
+                putLong(GalleryDetailScene.KEY_GID, gid)
+                putString(GalleryDetailScene.KEY_TOKEN, token)
+            }
             return Announcer(GalleryDetailScene::class.java, args)
         }
     }
 
     private inner class GalleryPageUrlSuggestion(
-        private val mGid: Long,
-        private val mPToken: String,
-        private val mPage: Int,
+        private val gid: Long,
+        private val pToken: String,
+        private val page: Int,
     ) : UrlSuggestion() {
         override fun createAnnouncer(): Announcer {
-            val args = Bundle()
-            args.putString(ProgressScene.KEY_ACTION, ProgressScene.ACTION_GALLERY_TOKEN)
-            args.putLong(ProgressScene.KEY_GID, mGid)
-            args.putString(ProgressScene.KEY_PTOKEN, mPToken)
-            args.putInt(ProgressScene.KEY_PAGE, mPage)
+            val args = Bundle().apply {
+                putString(ProgressScene.KEY_ACTION, ProgressScene.ACTION_GALLERY_TOKEN)
+                putLong(ProgressScene.KEY_GID, gid)
+                putString(ProgressScene.KEY_PTOKEN, pToken)
+                putInt(ProgressScene.KEY_PAGE, page)
+            }
             return Announcer(ProgressScene::class.java, args)
         }
     }
@@ -1539,7 +1270,7 @@ class GalleryListScene :
         recyclerView: RecyclerView,
         type: Int,
     ) : GalleryAdapter(inflater, resources, recyclerView, type, true) {
-        override fun getItemCount(): Int = mHelper?.size ?: 0
+        override fun getItemCount(): Int = helper?.size ?: 0
 
         override fun onItemClick(view: View, position: Int) {
             this@GalleryListScene.onItemClick(view, position)
@@ -1547,7 +1278,7 @@ class GalleryListScene :
 
         override fun onItemLongClick(view: View, position: Int): Boolean = this@GalleryListScene.onItemLongClick(position)
 
-        override fun getDataAt(position: Int): GalleryInfo? = mHelper?.dataAt(position)
+        override fun getDataAt(position: Int): GalleryInfo? = helper?.dataAt(position)
     }
 
     private inner class GalleryListHelper : GalleryInfoContentHelper() {
@@ -1558,24 +1289,19 @@ class GalleryListScene :
             index: String?,
             isNext: Boolean,
         ) {
-            val activity = mainActivity
-            if (null == activity || null == mHelper) {
-                return
-            }
-            if (mIsTopList) {
-                mUrlBuilder.setJumpTo(page.toString())
+            if (mainActivity == null || helper == null) return
+            if (isTopList) {
+                urlBuilder.setJumpTo(page.toString())
             } else {
-                mUrlBuilder.setIndex(index, isNext)
-                mUrlBuilder.setJumpTo(jumpTo)
+                urlBuilder.setIndex(index, isNext)
+                urlBuilder.setJumpTo(jumpTo)
             }
-            val url = mUrlBuilder.build()
-            val request = EhRequest()
-            request.setMethod(EhClient.METHOD_GET_GALLERY_LIST)
-            request.setCallback(
-                GetGalleryListListener(context, taskId),
-            )
-            request.setArgs(url)
-            request.enqueue(this@GalleryListScene)
+            val url = urlBuilder.build()
+            EhRequest().apply {
+                setMethod(EhClient.METHOD_GET_GALLERY_LIST)
+                setCallback(GetGalleryListListener(context, taskId))
+                setArgs(url)
+            }.enqueue(this@GalleryListScene)
         }
 
         override val context
@@ -1583,36 +1309,33 @@ class GalleryListScene :
 
         @SuppressLint("NotifyDataSetChanged")
         override fun notifyDataSetChanged() {
-            mAdapter?.notifyDataSetChanged()
+            adapter?.notifyDataSetChanged()
         }
 
         override fun notifyItemRangeInserted(positionStart: Int, itemCount: Int) {
-            mAdapter?.notifyItemRangeInserted(positionStart, itemCount)
+            adapter?.notifyItemRangeInserted(positionStart, itemCount)
         }
 
         override fun onShowView(hiddenView: View, shownView: View) {
-            mSearchBarMover?.showSearchBar()
+            searchBarMover?.showSearchBar()
             showActionFab()
         }
 
-        override fun isDuplicate(d1: GalleryInfo?, d2: GalleryInfo?): Boolean = d1?.gid == d2?.gid && d1 != null && d2 != null
+        override fun isDuplicate(d1: GalleryInfo?, d2: GalleryInfo?): Boolean = d1 != null && d2 != null && d1.gid == d2.gid
 
         override fun onScrollToPosition(position: Int) {
-            if (0 == position) {
-                mSearchBarMover?.showSearchBar()
+            if (position == 0) {
+                searchBarMover?.showSearchBar()
                 showActionFab()
             }
         }
     }
 
-    private inner class GalleryListQSItemTouchHelperCallback(private val mAdapter: QsDrawerAdapter) : ItemTouchHelper.Callback() {
+    private inner class GalleryListQSItemTouchHelperCallback(private val qsAdapter: QsDrawerAdapter) : ItemTouchHelper.Callback() {
         override fun getMovementFlags(
             recyclerView: RecyclerView,
             viewHolder: RecyclerView.ViewHolder,
-        ): Int = makeMovementFlags(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
-            0,
-        )
+        ): Int = makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0)
 
         override fun isLongPressDragEnabled(): Boolean = false
 
@@ -1623,16 +1346,10 @@ class GalleryListScene :
         ): Boolean {
             val fromPosition = viewHolder.bindingAdapterPosition
             val toPosition = target.bindingAdapterPosition
-            if (fromPosition == toPosition) {
-                return false
-            }
-            val item = mQuickSearchList.removeAt(fromPosition)
-            mQuickSearchList.add(toPosition, item)
-            mAdapter.notifyItemMoved(fromPosition, toPosition)
-            lifecycleScope.launchIO {
-                // DB Actions
-                EhDB.moveQuickSearch(fromPosition, toPosition)
-            }
+            if (fromPosition == toPosition) return false
+            quickSearchList.add(toPosition, quickSearchList.removeAt(fromPosition))
+            qsAdapter.notifyItemMoved(fromPosition, toPosition)
+            lifecycleScope.launchIO { EhDB.moveQuickSearch(fromPosition, toPosition) }
             return true
         }
 
@@ -1663,40 +1380,29 @@ class GalleryListScene :
         ): String? {
             val keyword = urlBuilder.keyword
             val category = urlBuilder.category
-            return if (ListUrlBuilder.MODE_NORMAL == urlBuilder.mode &&
-                EhUtils.NONE == category &&
+            val noFilters = EhUtils.NONE == category &&
                 keyword.isNullOrEmpty() &&
                 urlBuilder.advanceSearch == -1 &&
                 urlBuilder.minRating == -1 &&
                 urlBuilder.pageFrom == -1 &&
                 urlBuilder.pageTo == -1
-            ) {
-                resources.getString(if (appName) R.string.app_name else R.string.homepage)
-            } else if (MODE_SUBSCRIPTION == urlBuilder.mode &&
-                EhUtils.NONE == category &&
-                keyword.isNullOrEmpty() &&
-                urlBuilder.advanceSearch == -1 &&
-                urlBuilder.minRating == -1 &&
-                urlBuilder.pageFrom == -1 &&
-                urlBuilder.pageTo == -1
-            ) {
-                resources.getString(R.string.subscription)
-            } else if (MODE_WHATS_HOT == urlBuilder.mode) {
-                resources.getString(R.string.whats_hot)
-            } else if (MODE_TOPLIST == urlBuilder.mode) {
-                when (urlBuilder.keyword) {
+            return when {
+                urlBuilder.mode == ListUrlBuilder.MODE_NORMAL && noFilters ->
+                    resources.getString(if (appName) R.string.app_name else R.string.homepage)
+                urlBuilder.mode == MODE_SUBSCRIPTION && noFilters ->
+                    resources.getString(R.string.subscription)
+                urlBuilder.mode == MODE_WHATS_HOT ->
+                    resources.getString(R.string.whats_hot)
+                urlBuilder.mode == MODE_TOPLIST -> when (keyword) {
                     "11" -> resources.getString(R.string.toplist_alltime)
                     "12" -> resources.getString(R.string.toplist_pastyear)
                     "13" -> resources.getString(R.string.toplist_pastmonth)
                     "15" -> resources.getString(R.string.toplist_yesterday)
                     else -> null
                 }
-            } else if (!keyword.isNullOrEmpty()) {
-                keyword
-            } else if (MathUtils.hammingWeight(category) == 1) {
-                EhUtils.getCategory(category)
-            } else {
-                null
+                !keyword.isNullOrEmpty() -> keyword
+                MathUtils.hammingWeight(category) == 1 -> EhUtils.getCategory(category)
+                else -> null
             }
         }
 
@@ -1705,9 +1411,10 @@ class GalleryListScene :
         }
 
         fun getStartAnnouncer(lub: ListUrlBuilder?): Announcer {
-            val args = Bundle()
-            args.putString(KEY_ACTION, ACTION_LIST_URL_BUILDER)
-            args.putParcelable(KEY_LIST_URL_BUILDER, lub)
+            val args = Bundle().apply {
+                putString(KEY_ACTION, ACTION_LIST_URL_BUILDER)
+                putParcelable(KEY_LIST_URL_BUILDER, lub)
+            }
             return Announcer(GalleryListScene::class.java, args)
         }
     }

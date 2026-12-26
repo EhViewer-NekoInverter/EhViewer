@@ -16,9 +16,7 @@
 package com.hippo.ehviewer.ui.scene
 
 import android.annotation.SuppressLint
-import android.app.Dialog
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -48,16 +46,14 @@ import com.hippo.widget.LoadImageView
 import com.hippo.widget.Slider
 import com.hippo.widget.recyclerview.AutoGridLayoutManager
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.ViewUtils
-import java.util.Locale
 
 class GalleryPreviewsScene : ToolbarScene() {
-    private var mGalleryInfo: GalleryInfo? = null
-    private var mRecyclerView: EasyRecyclerView? = null
-    private var mAdapter: GalleryPreviewAdapter? = null
-    private var mHelper: GalleryPreviewHelper? = null
-    private var mHasFirstRefresh = false
-    private var mScrollTo = 0
+    private var galleryInfo: GalleryInfo? = null
+    private var recyclerView: EasyRecyclerView? = null
+    private var adapter: GalleryPreviewAdapter? = null
+    private var helper: GalleryPreviewHelper? = null
+    private var hasFirstRefresh = false
+    private var scrollTo = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,24 +66,20 @@ class GalleryPreviewsScene : ToolbarScene() {
 
     private fun onInit() {
         val args = arguments ?: return
-        mGalleryInfo = args.getParcelableCompat(KEY_GALLERY_INFO)
-        mScrollTo = args.getInt(KEY_SCROLL_TO)
+        galleryInfo = args.getParcelableCompat(KEY_GALLERY_INFO)
+        scrollTo = args.getInt(KEY_SCROLL_TO)
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mGalleryInfo = savedInstanceState.getParcelableCompat(KEY_GALLERY_INFO)
-        mHasFirstRefresh = savedInstanceState.getBoolean(KEY_HAS_FIRST_REFRESH)
+        galleryInfo = savedInstanceState.getParcelableCompat(KEY_GALLERY_INFO)
+        hasFirstRefresh = savedInstanceState.getBoolean(KEY_HAS_FIRST_REFRESH)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val hasFirstRefresh: Boolean = if (mHelper != null && 1 == mHelper!!.shownViewIndex) {
-            false
-        } else {
-            mHasFirstRefresh
-        }
-        outState.putBoolean(KEY_HAS_FIRST_REFRESH, hasFirstRefresh)
-        outState.putParcelable(KEY_GALLERY_INFO, mGalleryInfo)
+        val shouldRefreshAgain = helper?.shownViewIndex == 1
+        outState.putBoolean(KEY_HAS_FIRST_REFRESH, if (shouldRefreshAgain) false else hasFirstRefresh)
+        outState.putParcelable(KEY_GALLERY_INFO, galleryInfo)
     }
 
     override fun onCreateViewWithToolbar(
@@ -95,52 +87,51 @@ class GalleryPreviewsScene : ToolbarScene() {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        val mContentLayout = inflater.inflate(
+        val contentLayout = inflater.inflate(
             R.layout.scene_gallery_previews,
             container,
             false,
         ) as ContentLayout
-        mContentLayout.hideFastScroll()
-        mRecyclerView = mContentLayout.recyclerView
-        mAdapter = GalleryPreviewAdapter()
-        mRecyclerView!!.adapter = mAdapter
-        val columnWidth = Settings.previewSize
-        val layoutManager =
-            AutoGridLayoutManager(requireContext(), columnWidth, LayoutUtils.dpToPx(requireContext(), 16f))
-        layoutManager.setStrategy(AutoGridLayoutManager.STRATEGY_SUITABLE_SIZE)
-        mRecyclerView!!.layoutManager = layoutManager
-        mRecyclerView!!.clipToPadding = false
-        val padding = LayoutUtils.dpToPx(requireContext(), 4f)
-        val decoration = MarginItemDecoration(padding, padding, padding, padding, padding)
-        mRecyclerView!!.addItemDecoration(decoration)
-        mHelper = GalleryPreviewHelper()
-        mContentLayout.setHelper(mHelper!!)
+        contentLayout.hideFastScroll()
+        val adapter = GalleryPreviewAdapter().also { this.adapter = it }
+        val context = requireContext()
+        val padding = LayoutUtils.dpToPx(context, 4f)
+        recyclerView = contentLayout.recyclerView.apply {
+            this.adapter = adapter
+            layoutManager = AutoGridLayoutManager(
+                context,
+                Settings.previewSize,
+                LayoutUtils.dpToPx(context, 16f),
+            ).apply {
+                setStrategy(AutoGridLayoutManager.STRATEGY_SUITABLE_SIZE)
+            }
+            clipToPadding = false
+            addItemDecoration(MarginItemDecoration(padding, padding, padding, padding, padding))
+        }
+        val helper = GalleryPreviewHelper().also { this.helper = it }
+        contentLayout.setHelper(helper)
 
         // Only refresh for the first time
-        if (!mHasFirstRefresh) {
-            mHasFirstRefresh = true
-            if (mScrollTo == -1) {
-                mHelper!!.goTo(1)
-                mScrollTo = 0
+        if (!hasFirstRefresh) {
+            hasFirstRefresh = true
+            if (scrollTo == -1) {
+                helper.goTo(1)
+                scrollTo = 0
             } else {
-                mHelper!!.firstRefresh()
+                helper.firstRefresh()
             }
         }
-        return mContentLayout
+        return contentLayout
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mHelper) {
-            if (1 == mHelper!!.shownViewIndex) {
-                mHasFirstRefresh = false
-            }
+        if (helper?.shownViewIndex == 1) {
+            hasFirstRefresh = false
         }
-        if (null != mRecyclerView) {
-            mRecyclerView!!.stopScroll()
-            mRecyclerView = null
-        }
-        mAdapter = null
+        recyclerView?.stopScroll()
+        recyclerView = null
+        adapter = null
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -149,28 +140,41 @@ class GalleryPreviewsScene : ToolbarScene() {
         setNavigationIcon(R.drawable.v_arrow_left_dark_x24)
     }
 
-    override fun getMenuResId(): Int = if ((mGalleryInfo as GalleryDetail).previewPages > 1) R.menu.scene_gallery_previews else 0
+    override fun getMenuResId(): Int = if ((galleryInfo as? GalleryDetail)?.previewPages?.let { it > 1 } == true) R.menu.scene_gallery_previews else 0
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         val context = context ?: return false
-        val id = item.itemId
-        if (id == R.id.action_go_to) {
-            if (mHelper == null) {
-                return true
-            }
-            val pages = mHelper!!.pages
-            if (pages > 1 && mHelper!!.canGoTo()) {
-                val helper = GoToDialogHelper(pages, mHelper!!.pageForTop)
-                val dialog = AlertDialog.Builder(context).setTitle(R.string.go_to)
-                    .setView(R.layout.dialog_go_to)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .create()
-                dialog.show()
-                helper.setDialog(dialog)
-            }
-            return true
+        if (item.itemId != R.id.action_go_to) return false
+        val helper = helper ?: return true
+        val pages = helper.pages
+        if (pages > 1 && helper.canGoTo()) {
+            showGoToDialog(context, pages, helper.pageForTop)
         }
-        return false
+        return true
+    }
+
+    private fun showGoToDialog(context: Context, pages: Int, currentPage: Int) {
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(R.string.go_to)
+            .setView(R.layout.dialog_go_to)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        dialog.findViewById<TextView>(R.id.start)?.text = "1"
+        dialog.findViewById<TextView>(R.id.end)?.text = pages.toString()
+        val slider = dialog.findViewById<Slider>(R.id.slider)?.apply {
+            setRange(1, pages)
+            progress = currentPage + 1
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val page = (slider?.progress ?: return@setOnClickListener) - 1
+            val currentHelper = helper
+            if (page in 0 until pages && currentHelper != null) {
+                currentHelper.goTo(page)
+                dialog.dismiss()
+            } else {
+                showTip(R.string.error_out_of_range, LENGTH_LONG)
+            }
+        }
     }
 
     override fun onNavigationClick() {
@@ -178,92 +182,71 @@ class GalleryPreviewsScene : ToolbarScene() {
     }
 
     fun onItemClick(position: Int): Boolean {
-        val context = context
-        if (null != context && null != mHelper && null != mGalleryInfo) {
-            val p = mHelper!!.dataAt(position)
-            if (p != null) {
-                val intent = Intent(context, GalleryActivity::class.java)
-                intent.action = GalleryActivity.ACTION_EH
-                intent.putExtra(GalleryActivity.KEY_GALLERY_INFO, mGalleryInfo)
-                intent.putExtra(GalleryActivity.KEY_PAGE, p.position)
-                startActivity(intent)
-            }
+        val context = context ?: return true
+        val info = galleryInfo ?: return true
+        val preview = helper?.dataAt(position) ?: return true
+        val intent = Intent(context, GalleryActivity::class.java).apply {
+            action = GalleryActivity.ACTION_EH
+            putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
+            putExtra(GalleryActivity.KEY_PAGE, preview.position)
         }
+        startActivity(intent)
         return true
     }
 
     private fun onGetPreviewSetSuccess(result: Pair<PreviewSet, Int>, taskId: Int) {
-        if (null != mHelper && mHelper!!.isCurrentTask(taskId) && null != mGalleryInfo) {
-            val previewSet = result.first
-            val size = previewSet.size
-            val list = ArrayList<GalleryPreview>(size)
-            for (i in 0 until size) {
-                list.add(previewSet.galleryPreview(mGalleryInfo!!.gid, i))
-            }
-            mHelper!!.onGetPageData(
-                taskId,
-                result.second,
-                0,
-                null,
-                null,
-                list as List<GalleryPreview>,
-            )
-            if (mScrollTo != 0 && mScrollTo < size) {
-                mHelper!!.scrollTo(mScrollTo)
-                mScrollTo = 0
-            }
+        val currentHelper = helper ?: return
+        val info = galleryInfo ?: return
+        if (!currentHelper.isCurrentTask(taskId)) return
+        val previewSet = result.first
+        val size = previewSet.size
+        val list = List(size) { previewSet.galleryPreview(info.gid, it) }
+        currentHelper.onGetPageData(taskId, result.second, 0, null, null, list)
+        if (scrollTo != 0 && scrollTo < size) {
+            currentHelper.scrollTo(scrollTo)
+            scrollTo = 0
         }
     }
 
     private fun onGetPreviewSetFailure(e: Exception, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            mHelper!!.onGetException(taskId, e)
-        }
+        helper?.takeIf { it.isCurrentTask(taskId) }?.onGetException(taskId, e)
     }
 
     private class GalleryPreviewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        var image: LoadImageView = itemView.findViewById(R.id.image)
-        var text: TextView = itemView.findViewById(R.id.text)
+        val image: LoadImageView = itemView.findViewById(R.id.image)
+        val text: TextView = itemView.findViewById(R.id.text)
     }
 
     private inner class GetPreviewSetListener(
         context: Context,
-        private val mTaskId: Int,
+        private val taskId: Int,
     ) : EhCallback<GalleryPreviewsScene, Pair<PreviewSet, Int>>(context) {
         override fun onSuccess(result: Pair<PreviewSet, Int>) {
-            val scene = this@GalleryPreviewsScene
-            scene.onGetPreviewSetSuccess(result, mTaskId)
+            onGetPreviewSetSuccess(result, taskId)
         }
 
         override fun onFailure(e: Exception) {
-            val scene = this@GalleryPreviewsScene
-            scene.onGetPreviewSetFailure(e, mTaskId)
+            onGetPreviewSetFailure(e, taskId)
         }
 
         override fun onCancel() {}
     }
 
     private inner class GalleryPreviewAdapter : RecyclerView.Adapter<GalleryPreviewHolder>() {
-        private val mInflater: LayoutInflater = layoutInflater
-
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GalleryPreviewHolder = GalleryPreviewHolder(
-            mInflater.inflate(
-                R.layout.item_gallery_preview,
-                parent,
-                false,
-            ),
+            layoutInflater.inflate(R.layout.item_gallery_preview, parent, false),
         )
 
         @SuppressLint("SetTextI18n")
         override fun onBindViewHolder(holder: GalleryPreviewHolder, position: Int) {
-            mHelper?.dataAt(position)?.let {
+            helper?.dataAt(position)?.let {
                 it.load(holder.image)
                 holder.text.text = (it.position + 1).toString()
             }
             holder.itemView.setOnClickListener { onItemClick(holder.bindingAdapterPosition) }
         }
 
-        override fun getItemCount(): Int = if (mHelper != null) mHelper!!.size else 0
+        override fun getItemCount(): Int = helper?.size ?: 0
     }
 
     private inner class GalleryPreviewHelper : ContentHelper<GalleryPreview>() {
@@ -274,20 +257,17 @@ class GalleryPreviewsScene : ToolbarScene() {
             index: String?,
             isNext: Boolean,
         ) {
-            val activity = mainActivity
-            if (null == activity || null == mGalleryInfo) {
+            val info = galleryInfo
+            if (mainActivity == null || info == null) {
                 onGetException(taskId, EhException(getString(R.string.error_cannot_find_gallery)))
                 return
             }
-            val url =
-                EhUrl.getGalleryDetailUrl(mGalleryInfo!!.gid, mGalleryInfo!!.token, page, false)
-            val request = EhRequest()
-            request.setMethod(EhClient.METHOD_GET_PREVIEW_SET)
-            request.setCallback(
-                GetPreviewSetListener(context, taskId),
-            )
-            request.setArgs(url)
-            request.enqueue(this@GalleryPreviewsScene)
+            val url = EhUrl.getGalleryDetailUrl(info.gid, info.token, page, false)
+            EhRequest().apply {
+                setMethod(EhClient.METHOD_GET_PREVIEW_SET)
+                setCallback(GetPreviewSetListener(context, taskId))
+                setArgs(url)
+            }.enqueue(this@GalleryPreviewsScene)
         }
 
         override val context
@@ -295,56 +275,14 @@ class GalleryPreviewsScene : ToolbarScene() {
 
         @SuppressLint("NotifyDataSetChanged")
         override fun notifyDataSetChanged() {
-            if (mAdapter != null) {
-                mAdapter!!.notifyDataSetChanged()
-            }
+            adapter?.notifyDataSetChanged()
         }
 
         override fun notifyItemRangeInserted(positionStart: Int, itemCount: Int) {
-            if (mAdapter != null) {
-                mAdapter!!.notifyItemRangeInserted(positionStart, itemCount)
-            }
+            adapter?.notifyItemRangeInserted(positionStart, itemCount)
         }
 
         override fun isDuplicate(d1: GalleryPreview, d2: GalleryPreview): Boolean = false
-    }
-
-    private inner class GoToDialogHelper(private val mPages: Int, private val mCurrentPage: Int) :
-        View.OnClickListener,
-        DialogInterface.OnDismissListener {
-        private var mSlider: Slider? = null
-        private var mDialog: Dialog? = null
-        fun setDialog(dialog: AlertDialog) {
-            mDialog = dialog
-            (ViewUtils.requireViewById(dialog, R.id.start) as TextView).text = "1"
-            (ViewUtils.requireViewById(dialog, R.id.end) as TextView).text = mPages.toString()
-            mSlider = ViewUtils.requireViewById(dialog, R.id.slider) as Slider
-            mSlider!!.setRange(1, mPages)
-            mSlider!!.progress = mCurrentPage + 1
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(this)
-            dialog.setOnDismissListener(this)
-        }
-
-        override fun onClick(v: View) {
-            if (null == mSlider) {
-                return
-            }
-            val page = mSlider!!.progress - 1
-            if (page in 0 until mPages && mHelper != null) {
-                mHelper!!.goTo(page)
-                if (mDialog != null) {
-                    mDialog!!.dismiss()
-                    mDialog = null
-                }
-            } else {
-                showTip(R.string.error_out_of_range, LENGTH_LONG)
-            }
-        }
-
-        override fun onDismiss(dialog: DialogInterface) {
-            mDialog = null
-            mSlider = null
-        }
     }
 
     companion object {

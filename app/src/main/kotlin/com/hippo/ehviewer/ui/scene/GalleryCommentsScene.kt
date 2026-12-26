@@ -26,7 +26,6 @@ import android.os.Bundle
 import android.os.Looper
 import android.text.Spannable
 import android.text.SpannableStringBuilder
-import android.text.TextUtils
 import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -57,7 +56,6 @@ import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.hippo.app.EditTextDialogBuilder
 import com.hippo.easyrecyclerview.EasyRecyclerView
@@ -90,61 +88,54 @@ import com.hippo.widget.ObservedTextView
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ResourcesUtils
-import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.IntList
 import kotlin.math.hypot
 import rikka.core.res.resolveColor
 
-class GalleryCommentsScene :
-    ToolbarScene(),
-    View.OnClickListener,
-    OnRefreshListener {
-    private var mGalleryDetail: GalleryDetail? = null
-    private var mRecyclerView: EasyRecyclerView? = null
-    private var mFabLayout: FabLayout? = null
-    private var mFab: FloatingActionButton? = null
-    private var mEditPanel: View? = null
-    private var mSendImage: ImageView? = null
-    private var mEditText: EditText? = null
-    private var mAdapter: CommentAdapter? = null
-    private var mViewTransition: ViewTransition? = null
-    private var mRefreshLayout: SwipeRefreshLayout? = null
-    private var mSendDrawable: Drawable? = null
-    private var mPencilDrawable: Drawable? = null
-    private var mCommentId: Long = 0
-    private var mInAnimation = false
-    private var mShowAllComments = false
-    private var mRefreshingComments = false
+class GalleryCommentsScene : ToolbarScene() {
+    private var galleryDetail: GalleryDetail? = null
+    private var recyclerView: EasyRecyclerView? = null
+    private var fabLayout: FabLayout? = null
+    private var fab: FloatingActionButton? = null
+    private var editPanel: View? = null
+    private var sendImage: ImageView? = null
+    private var editText: EditText? = null
+    private var adapter: CommentAdapter? = null
+    private var viewTransition: ViewTransition? = null
+    private var refreshLayout: SwipeRefreshLayout? = null
+    private var sendDrawable: Drawable? = null
+    private var pencilDrawable: Drawable? = null
+    private var commentId: Long = 0
+    private var inAnimation = false
+    private var showAllComments = false
+    private var refreshingComments = false
+
+    private val commentList: Array<GalleryComment>?
+        get() = galleryDetail?.comments?.comments
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
-            onInit()
+            handleArgs(arguments)
         } else {
             onRestore(savedInstanceState)
         }
     }
 
     private fun handleArgs(args: Bundle?) {
-        if (args == null) {
-            return
-        }
-        mGalleryDetail = args.getParcelableCompat(KEY_GALLERY_DETAIL)
-        mShowAllComments = mGalleryDetail != null && mGalleryDetail!!.comments != null && !mGalleryDetail!!.comments!!.hasMore
-    }
-
-    private fun onInit() {
-        handleArgs(arguments)
+        args ?: return
+        galleryDetail = args.getParcelableCompat(KEY_GALLERY_DETAIL)
+        showAllComments = galleryDetail?.comments?.hasMore == false
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mGalleryDetail = savedInstanceState.getParcelableCompat(KEY_GALLERY_DETAIL)
-        mShowAllComments = mGalleryDetail != null && mGalleryDetail!!.comments != null && !mGalleryDetail!!.comments!!.hasMore
+        galleryDetail = savedInstanceState.getParcelableCompat(KEY_GALLERY_DETAIL)
+        showAllComments = galleryDetail?.comments?.hasMore == false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putParcelable(KEY_GALLERY_DETAIL, mGalleryDetail)
+        outState.putParcelable(KEY_GALLERY_DETAIL, galleryDetail)
     }
 
     override fun onCreateViewWithToolbar(
@@ -152,25 +143,33 @@ class GalleryCommentsScene :
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        val view = inflater.inflate(R.layout.scene_gallery_comments, container, false) as View
-        mRecyclerView = ViewUtils.requireViewById(view, R.id.recycler_view) as EasyRecyclerView
-        val tip = ViewUtils.requireViewById(view, R.id.tip) as TextView
-        mEditPanel = ViewUtils.requireViewById(view, R.id.edit_panel)
-        mSendImage = ViewUtils.requireViewById(mEditPanel, R.id.send) as ImageView
-        mEditText = ViewUtils.requireViewById(mEditPanel, R.id.edit_text) as EditText
-        mFabLayout = ViewUtils.requireViewById(view, R.id.fab_layout) as FabLayout
-        mFab = ViewUtils.requireViewById(view, R.id.fab) as FloatingActionButton
-        mRefreshLayout = ViewUtils.requireViewById(view, R.id.refresh_layout) as SwipeRefreshLayout
+        val view = inflater.inflate(R.layout.scene_gallery_comments, container, false)
+        val rv = view.findViewById<EasyRecyclerView>(R.id.recycler_view)
+        val tip = view.findViewById<TextView>(R.id.tip)
+        val panel = view.findViewById<View>(R.id.edit_panel)
+        val send = panel.findViewById<ImageView>(R.id.send)
+        val input = panel.findViewById<EditText>(R.id.edit_text)
+        val fabContainer = view.findViewById<FabLayout>(R.id.fab_layout)
+        val fabButton = view.findViewById<FloatingActionButton>(R.id.fab)
+        val refresh = view.findViewById<SwipeRefreshLayout>(R.id.refresh_layout)
+
+        recyclerView = rv
+        editPanel = panel
+        sendImage = send
+        editText = input
+        fabLayout = fabContainer
+        fab = fabButton
+        refreshLayout = refresh
 
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
             WindowInsetsAnimationHelper(
                 WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP,
-                mEditPanel,
-                mFabLayout,
+                panel,
+                fabContainer,
             ),
         )
-        mRefreshLayout!!.setColorSchemeResources(
+        refresh.setColorSchemeResources(
             R.color.loading_indicator_red,
             R.color.loading_indicator_purple,
             R.color.loading_indicator_blue,
@@ -178,35 +177,30 @@ class GalleryCommentsScene :
             R.color.loading_indicator_green,
             R.color.loading_indicator_yellow,
         )
-        mRefreshLayout!!.setOnRefreshListener(this)
+        refresh.setOnRefreshListener { onRefresh() }
         val context = requireContext()
-        val drawable = ContextCompat.getDrawable(context, R.drawable.big_sad_pandroid)
-        drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-        tip.setCompoundDrawables(null, drawable, null, null)
-        mSendDrawable = ContextCompat.getDrawable(context, R.drawable.v_send_dark_x24)
-        mPencilDrawable = ContextCompat.getDrawable(context, R.drawable.v_pencil_dark_x24)
-        mAdapter = CommentAdapter()
-        mRecyclerView!!.adapter = mAdapter
-        mRecyclerView!!.layoutManager = LinearLayoutManager(
-            context,
-            RecyclerView.VERTICAL,
-            false,
-        )
-        val decoration = LinearDividerItemDecoration(
-            LinearDividerItemDecoration.VERTICAL,
-            theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dpToPx(context, 1.0f),
-        )
-        decoration.setShowLastDivider(true)
-        mRecyclerView!!.addItemDecoration(decoration)
-        mRecyclerView!!.setHasFixedSize(true)
-        // Cancel change animator
-        val itemAnimator = mRecyclerView!!.itemAnimator
-        if (itemAnimator is DefaultItemAnimator) {
-            itemAnimator.supportsChangeAnimations = false
+        ContextCompat.getDrawable(context, R.drawable.big_sad_pandroid)?.let { drawable ->
+            drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+            tip.setCompoundDrawables(null, drawable, null, null)
         }
-        mSendImage!!.setOnClickListener(this)
-        mEditText!!.customSelectionActionModeCallback = object : ActionMode.Callback {
+        sendDrawable = ContextCompat.getDrawable(context, R.drawable.v_send_dark_x24)
+        pencilDrawable = ContextCompat.getDrawable(context, R.drawable.v_pencil_dark_x24)
+        val commentAdapter = CommentAdapter().also { adapter = it }
+        rv.apply {
+            adapter = commentAdapter
+            layoutManager = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
+            addItemDecoration(
+                LinearDividerItemDecoration(
+                    LinearDividerItemDecoration.VERTICAL,
+                    theme.resolveColor(R.attr.dividerColor),
+                    LayoutUtils.dpToPx(context, 1.0f),
+                ).apply { setShowLastDivider(true) },
+            )
+            setHasFixedSize(true)
+            (itemAnimator as? DefaultItemAnimator)?.supportsChangeAnimations = false
+        }
+        send.setOnClickListener { onSendClick() }
+        input.customSelectionActionModeCallback = object : ActionMode.Callback {
             override fun onCreateActionMode(mode: ActionMode?, menu: Menu?): Boolean {
                 requireActivity().menuInflater.inflate(R.menu.context_comment, menu)
                 return true
@@ -215,64 +209,57 @@ class GalleryCommentsScene :
             override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean = true
 
             override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean {
-                item?.let {
-                    val text = mEditText!!.editableText
-                    val start = mEditText!!.selectionStart
-                    val end = mEditText!!.selectionEnd
-                    when (item.itemId) {
-                        R.id.action_bold -> text[start, end] = StyleSpan(Typeface.BOLD)
-                        R.id.action_italic -> text[start, end] = StyleSpan(Typeface.ITALIC)
-                        R.id.action_underline -> text[start, end] = UnderlineSpan()
-                        R.id.action_strikethrough -> text[start, end] = StrikethroughSpan()
-                        R.id.action_url -> {
-                            val oldSpans = text.getSpans<URLSpan>(start, end)
-                            var oldUrl = "https://"
-                            oldSpans.forEach {
-                                if (!it.url.isNullOrEmpty()) {
-                                    oldUrl = it.url
-                                }
+                item ?: return true
+                val text = input.editableText
+                val start = input.selectionStart
+                val end = input.selectionEnd
+                when (item.itemId) {
+                    R.id.action_bold -> text[start, end] = StyleSpan(Typeface.BOLD)
+                    R.id.action_italic -> text[start, end] = StyleSpan(Typeface.ITALIC)
+                    R.id.action_underline -> text[start, end] = UnderlineSpan()
+                    R.id.action_strikethrough -> text[start, end] = StrikethroughSpan()
+                    R.id.action_url -> {
+                        val oldUrl = text.getSpans<URLSpan>(start, end)
+                            .lastOrNull { !it.url.isNullOrEmpty() }?.url ?: "https://"
+                        val builder = EditTextDialogBuilder(
+                            context,
+                            oldUrl,
+                            getString(R.string.format_url),
+                        ).apply {
+                            setTitle(getString(R.string.format_url))
+                            setPositiveButton(android.R.string.ok, null)
+                        }
+                        val dialog = builder.show()
+                        dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
+                            val url = builder.text.trim()
+                            if (url.isEmpty()) {
+                                builder.setError(getString(R.string.text_is_empty))
+                                return@setOnClickListener
                             }
-                            val builder = EditTextDialogBuilder(
-                                context,
-                                oldUrl,
-                                getString(R.string.format_url),
-                            )
-                            builder.setTitle(getString(R.string.format_url))
-                            builder.setPositiveButton(android.R.string.ok, null)
-                            val dialog = builder.show()
-                            val button: View? = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
-                            button?.setOnClickListener(
-                                View.OnClickListener {
-                                    val url = builder.text.trim()
-                                    if (url.isNullOrEmpty()) {
-                                        builder.setError(getString(R.string.text_is_empty))
-                                        return@OnClickListener
-                                    } else {
-                                        builder.setError(null)
-                                    }
-                                    text.clearSpan(start, end, true)
-                                    text[start, end] = URLSpan(url)
-                                    dialog.dismiss()
-                                },
-                            )
+                            builder.setError(null)
+                            text.clearSpan(start, end, true)
+                            text[start, end] = URLSpan(url)
+                            dialog.dismiss()
                         }
-                        R.id.action_clear -> {
-                            text.clearSpan(start, end, false)
-                        }
-                        else -> return false
                     }
-                    mode?.finish()
+                    R.id.action_clear -> text.clearSpan(start, end, false)
+                    else -> return false
                 }
+                mode?.finish()
                 return true
             }
 
-            override fun onDestroyActionMode(mode: ActionMode?) {
+            override fun onDestroyActionMode(mode: ActionMode?) {}
+        }
+        fabButton.setOnClickListener {
+            if (!inAnimation) {
+                prepareNewComment()
+                showEditPanel()
             }
         }
-        mFab!!.setOnClickListener(this)
-        addAboveSnackView(mEditPanel!!)
-        addAboveSnackView(mFabLayout!!)
-        mViewTransition = ViewTransition(mRecyclerView, tip)
+        addAboveSnackView(panel)
+        addAboveSnackView(fabContainer)
+        viewTransition = ViewTransition(rv, tip)
         updateView(false)
         return view
     }
@@ -283,34 +270,25 @@ class GalleryCommentsScene :
             val spanStart = getSpanStart(it)
             val spanEnd = getSpanEnd(it)
             removeSpan(it)
-            if (spanStart < start) {
-                this[spanStart, start] = it
-            }
-            if (spanEnd > end) {
-                this[end, spanEnd] = it
-            }
+            if (spanStart < start) this[spanStart, start] = it
+            if (spanEnd > end) this[end, spanEnd] = it
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mRecyclerView) {
-            mRecyclerView!!.stopScroll()
-            mRecyclerView = null
-        }
-        if (null != mEditPanel) {
-            removeAboveSnackView(mEditPanel!!)
-            mEditPanel = null
-        }
-        if (null != mFabLayout) {
-            removeAboveSnackView(mFabLayout!!)
-            mFabLayout = null
-        }
-        mFab = null
-        mSendImage = null
-        mEditText = null
-        mAdapter = null
-        mViewTransition = null
+        recyclerView?.stopScroll()
+        recyclerView = null
+        editPanel?.let(::removeAboveSnackView)
+        editPanel = null
+        fabLayout?.let(::removeAboveSnackView)
+        fabLayout = null
+        fab = null
+        sendImage = null
+        editText = null
+        adapter = null
+        viewTransition = null
+        refreshLayout = null
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -324,17 +302,17 @@ class GalleryCommentsScene :
     }
 
     private fun showFilterCommenterDialog(commenter: String?, position: Int) {
-        val context = context
-        if (context == null || commenter == null) {
-            return
-        }
+        val context = context ?: return
+        commenter ?: return
         AlertDialog.Builder(context)
             .setMessage(getString(R.string.filter_the_commenter, commenter))
-            .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                val filter = Filter()
-                filter.mode = EhFilter.MODE_COMMENTER
-                filter.text = commenter
-                EhFilter.addFilter(filter)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                EhFilter.addFilter(
+                    Filter().apply {
+                        mode = EhFilter.MODE_COMMENTER
+                        text = commenter
+                    },
+                )
                 hideComment(position)
                 showTip(R.string.filter_added, LENGTH_SHORT)
             }
@@ -344,99 +322,72 @@ class GalleryCommentsScene :
 
     @SuppressLint("NotifyDataSetChanged")
     private fun hideComment(position: Int) {
-        if (mGalleryDetail == null || mGalleryDetail!!.comments == null || mGalleryDetail!!.comments!!.comments == null) {
-            return
-        }
-        val oldCommentsList = mGalleryDetail!!.comments!!.comments
-        val newCommentsList = arrayOfNulls<GalleryComment>(
-            oldCommentsList!!.size - 1,
-        )
-        var i = 0
-        var j = 0
-        while (i < oldCommentsList.size) {
-            if (i != position) {
-                newCommentsList[j] = oldCommentsList[i]
-                j++
-            }
-            i++
-        }
-        mGalleryDetail!!.comments!!.comments = newCommentsList.requireNoNulls()
-        mAdapter!!.notifyDataSetChanged()
+        val currentComments = galleryDetail?.comments ?: return
+        val oldComments = currentComments.comments ?: return
+        currentComments.comments = oldComments.filterIndexed { index, _ -> index != position }.toTypedArray()
+        adapter?.notifyDataSetChanged()
         updateView(true)
     }
 
     private fun voteComment(id: Long, vote: Int) {
-        val context = context
-        val activity = mainActivity
-        if (null == context || null == activity) {
-            return
-        }
-        val request = EhRequest()
-            .setMethod(EhClient.METHOD_VOTE_COMMENT)
-            .setArgs(
-                mGalleryDetail!!.apiUid,
-                mGalleryDetail!!.apiKey,
-                mGalleryDetail!!.gid,
-                mGalleryDetail!!.token,
-                id,
-                vote,
-            )
-            .setCallback(VoteCommentListener(context))
-        request.enqueue(this)
+        val context = context ?: return
+        mainActivity ?: return
+        val detail = galleryDetail ?: return
+        EhRequest().apply {
+            setMethod(EhClient.METHOD_VOTE_COMMENT)
+            setArgs(detail.apiUid, detail.apiKey, detail.gid, detail.token, id, vote)
+            setCallback(VoteCommentListener(context))
+        }.enqueue(this)
     }
 
     @SuppressLint("InflateParams")
     fun showVoteStatusDialog(context: Context?, voteStatus: String?) {
-        var mContext = context
+        context ?: return
         val temp = voteStatus?.split(',')?.filter(String::isNotEmpty) ?: return
-        val length = temp.size
-        val userArray = arrayOfNulls<String>(length)
-        val voteArray = arrayOfNulls<String>(length)
-        for (i in 0 until length) {
-            val str = temp[i].trim()
+        val entries = temp.map { raw ->
+            val str = raw.trim()
             val index = str.lastIndexOf(' ')
             if (index < 0) {
                 Log.d(TAG, "Something wrong happened about vote state")
-                userArray[i] = str
-                voteArray[i] = ""
+                str to ""
             } else {
-                userArray[i] = str.substring(0, index).trim()
-                voteArray[i] = str.substring(index + 1).trim()
+                str.substring(0, index).trim() to str.substring(index + 1).trim()
             }
         }
-        val builder = AlertDialog.Builder(mContext!!)
-        mContext = builder.context
-        val inflater = LayoutInflater.from(mContext)
-        val rv = inflater.inflate(R.layout.dialog_recycler_view, null) as EasyRecyclerView
-        rv.adapter = object : RecyclerView.Adapter<InfoHolder>() {
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): InfoHolder = InfoHolder(inflater.inflate(R.layout.item_drawer_favorites, parent, false))
+        val builder = AlertDialog.Builder(context)
+        val dialogContext = builder.context
+        val inflater = LayoutInflater.from(dialogContext)
+        val rv = (inflater.inflate(R.layout.dialog_recycler_view, null) as EasyRecyclerView).apply {
+            adapter = object : RecyclerView.Adapter<InfoHolder>() {
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): InfoHolder = InfoHolder(inflater.inflate(R.layout.item_drawer_favorites, parent, false))
 
-            override fun onBindViewHolder(holder: InfoHolder, position: Int) {
-                holder.key.text = userArray[position]
-                holder.value.text = voteArray[position]
+                override fun onBindViewHolder(holder: InfoHolder, position: Int) {
+                    val (user, vote) = entries[position]
+                    holder.key.text = user
+                    holder.value.text = vote
+                }
+
+                override fun getItemCount(): Int = entries.size
             }
-
-            override fun getItemCount(): Int = length
+            layoutManager = LinearLayoutManager(dialogContext)
+            addItemDecoration(
+                LinearDividerItemDecoration(
+                    LinearDividerItemDecoration.VERTICAL,
+                    theme.resolveColor(R.attr.dividerColor),
+                    LayoutUtils.dpToPx(dialogContext, 1.0f),
+                ).apply {
+                    setPadding(ResourcesUtils.attrDimensionPixelOffset(dialogContext, androidx.appcompat.R.attr.dialogPreferredPadding))
+                },
+            )
+            clipToPadding = false
         }
-        rv.layoutManager = LinearLayoutManager(mContext)
-        val decoration = LinearDividerItemDecoration(
-            LinearDividerItemDecoration.VERTICAL,
-            theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dpToPx(mContext, 1.0f),
-        )
-        decoration.setPadding(ResourcesUtils.attrDimensionPixelOffset(mContext, androidx.appcompat.R.attr.dialogPreferredPadding))
-        rv.addItemDecoration(decoration)
-        rv.clipToPadding = false
         builder.setView(rv).show()
     }
 
     private fun showCommentDialog(position: Int, text: CharSequence) {
-        val context = context
-        if (context == null || mGalleryDetail == null || mGalleryDetail!!.comments == null || mGalleryDetail!!.comments!!.comments == null || position >= mGalleryDetail!!.comments!!.comments!!.size || position < 0) {
-            return
-        }
-        val comment = mGalleryDetail!!.comments!!.comments!![position]
-        val menu: MutableList<String> = ArrayList()
+        val context = context ?: return
+        val comment = commentList?.getOrNull(position) ?: return
+        val menu = mutableListOf<String>()
         val menuId = IntList()
         val resources = context.resources
         menu.add(resources.getString(R.string.copy_comment_text))
@@ -462,25 +413,19 @@ class GalleryCommentsScene :
             menuId.add(R.id.check_vote_status)
         }
         AlertDialog.Builder(context)
-            .setItems(menu.toTypedArray()) { _: DialogInterface?, which: Int ->
-                if (which < 0 || which >= menuId.size) {
-                    return@setItems
-                }
-                val id = menuId[which]
-                if (id == R.id.copy) {
-                    requireActivity().addTextToClipboard(text, false)
-                } else if (id == R.id.block_commenter) {
-                    showFilterCommenterDialog(comment.user, position)
-                } else if (id == R.id.vote_up) {
-                    voteComment(comment.id, 1)
-                } else if (id == R.id.vote_down) {
-                    voteComment(comment.id, -1)
-                } else if (id == R.id.check_vote_status) {
-                    showVoteStatusDialog(context, comment.voteState)
-                } else if (id == R.id.edit_comment) {
-                    prepareEditComment(comment.id, text)
-                    if (!mInAnimation && mEditPanel != null && mEditPanel!!.visibility != View.VISIBLE) {
-                        showEditPanel()
+            .setItems(menu.toTypedArray()) { _, which ->
+                if (which !in 0 until menuId.size) return@setItems
+                when (menuId[which]) {
+                    R.id.copy -> requireActivity().addTextToClipboard(text, false)
+                    R.id.block_commenter -> showFilterCommenterDialog(comment.user, position)
+                    R.id.vote_up -> voteComment(comment.id, 1)
+                    R.id.vote_down -> voteComment(comment.id, -1)
+                    R.id.check_vote_status -> showVoteStatusDialog(context, comment.voteState)
+                    R.id.edit_comment -> {
+                        prepareEditComment(comment.id, text)
+                        if (!inAnimation && editPanel?.isVisible == false) {
+                            showEditPanel()
+                        }
                     }
                 }
             }.show()
@@ -488,93 +433,83 @@ class GalleryCommentsScene :
 
     fun onItemClick(parent: EasyRecyclerView?, view2: View?, position: Int): Boolean {
         val activity = mainActivity ?: return false
-        val holder = parent!!.getChildViewHolder(view2!!)
+        val rv = parent ?: return false
+        val itemView = view2 ?: return false
+        val holder = rv.getChildViewHolder(itemView)
         if (holder is ActualCommentHolder) {
             val span = holder.comment.currentClickableSpan
             holder.comment.clearCurrentSpan()
             if (span is URLSpan) {
-                UrlOpener.openUrl(activity, span.url, true, mGalleryDetail)
+                UrlOpener.openUrl(activity, span.url, true, galleryDetail)
             } else {
                 showCommentDialog(position, holder.sp)
             }
-        } else if (holder is MoreCommentHolder && !mRefreshingComments && mAdapter != null) {
-            mRefreshingComments = true
-            mShowAllComments = true
-            mAdapter!!.notifyItemChanged(position)
-            val url = galleryDetailUrl
-            if (url != null) {
-                // Request
-                val request = EhRequest()
-                    .setMethod(EhClient.METHOD_GET_GALLERY_DETAIL)
-                    .setArgs(url)
-                    .setCallback(RefreshCommentListener(activity))
-                request.enqueue(this)
+        } else if (holder is MoreCommentHolder && !refreshingComments && adapter != null) {
+            refreshingComments = true
+            showAllComments = true
+            adapter?.notifyItemChanged(position)
+            galleryDetailUrl?.let { url ->
+                EhRequest().apply {
+                    setMethod(EhClient.METHOD_GET_GALLERY_DETAIL)
+                    setArgs(url)
+                    setCallback(RefreshCommentListener(activity))
+                }.enqueue(this)
             }
         }
         return true
     }
 
     private fun updateView(animation: Boolean) {
-        if (null == mViewTransition) {
-            return
-        }
-        if (mGalleryDetail == null || mGalleryDetail!!.comments == null || mGalleryDetail!!.comments!!.comments == null || mGalleryDetail!!.comments!!.comments!!.isEmpty()) {
-            mViewTransition!!.showView(1, animation)
-        } else {
-            mViewTransition!!.showView(0, animation)
-        }
+        viewTransition?.showView(if (commentList.isNullOrEmpty()) 1 else 0, animation)
     }
 
     private fun prepareNewComment() {
-        mCommentId = 0
-        if (mSendImage != null) {
-            mSendImage!!.setImageDrawable(mSendDrawable)
-        }
+        commentId = 0
+        sendImage?.setImageDrawable(sendDrawable)
     }
 
     private fun prepareEditComment(commentId: Long, text: CharSequence) {
-        mCommentId = commentId
-        mEditText?.setText(text)
-        if (mSendImage != null) {
-            mSendImage!!.setImageDrawable(mPencilDrawable)
-        }
+        this.commentId = commentId
+        editText?.setText(text)
+        sendImage?.setImageDrawable(pencilDrawable)
     }
 
     private fun showEditPanelWithAnimation() {
-        if (null == mFab || null == mEditPanel) {
-            return
+        val fabButton = fab ?: return
+        val panel = editPanel ?: return
+        inAnimation = true
+        fabButton.apply {
+            translationX = 0.0f
+            translationY = 0.0f
+            scaleX = 1.0f
+            scaleY = 1.0f
         }
-        mInAnimation = true
-        mFab!!.translationX = 0.0f
-        mFab!!.translationY = 0.0f
-        mFab!!.scaleX = 1.0f
-        mFab!!.scaleY = 1.0f
-        val fabEndX = mEditPanel!!.left + mEditPanel!!.width / 2 - mFab!!.width / 2
-        val fabEndY = mEditPanel!!.top + mEditPanel!!.height / 2 - mFab!!.height / 2
-        mFab!!.animate().x(fabEndX.toFloat()).y(fabEndY.toFloat()).scaleX(0.0f).scaleY(0.0f)
+        val fabEndX = panel.left + panel.width / 2 - fabButton.width / 2
+        val fabEndY = panel.top + panel.height / 2 - fabButton.height / 2
+        fabButton.animate().x(fabEndX.toFloat()).y(fabEndY.toFloat()).scaleX(0.0f).scaleY(0.0f)
             .setInterpolator(AnimationUtils.slowFastSlowInterpolator)
             .setDuration(300L).setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (null == mFab || null == mEditPanel) {
-                        return
-                    }
-                    (mFab as View).visibility = View.INVISIBLE
-                    mEditPanel!!.visibility = View.VISIBLE
-                    val halfW = mEditPanel!!.width / 2
-                    val halfH = mEditPanel!!.height / 2
-                    val animator = ViewAnimationUtils.createCircularReveal(
-                        mEditPanel,
+                    val currentFab = fab ?: return
+                    val currentPanel = editPanel ?: return
+                    currentFab.visibility = View.INVISIBLE
+                    currentPanel.isVisible = true
+                    val halfW = currentPanel.width / 2
+                    val halfH = currentPanel.height / 2
+                    ViewAnimationUtils.createCircularReveal(
+                        currentPanel,
                         halfW,
                         halfH,
                         0f,
                         hypot(halfW.toDouble(), halfH.toDouble()).toFloat(),
-                    ).setDuration(300L)
-                    animator.addListener(object : AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: Animator) {
-                            mInAnimation = false
-                        }
-                    })
-                    animator.start()
+                    ).setDuration(300L).apply {
+                        addListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) {
+                                inAnimation = false
+                            }
+                        })
+                        start()
+                    }
                 }
             }).start()
     }
@@ -584,50 +519,47 @@ class GalleryCommentsScene :
     }
 
     private fun hideEditPanelWithAnimation() {
-        if (null == mFab || null == mEditPanel) {
-            return
-        }
-        mInAnimation = true
-        val halfW = mEditPanel!!.width / 2
-        val halfH = mEditPanel!!.height / 2
-        val animator = ViewAnimationUtils.createCircularReveal(
-            mEditPanel,
+        val panel = editPanel ?: return
+        if (fab == null) return
+        inAnimation = true
+        val halfW = panel.width / 2
+        val halfH = panel.height / 2
+        ViewAnimationUtils.createCircularReveal(
+            panel,
             halfW,
             halfH,
             hypot(halfW.toDouble(), halfH.toDouble()).toFloat(),
             0.0f,
-        ).setDuration(300L)
-        animator.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                if (null == mFab || null == mEditPanel) {
-                    return
+        ).setDuration(300L).apply {
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    val currentFab = fab ?: return
+                    val currentPanel = editPanel ?: return
+                    if (Looper.myLooper() != Looper.getMainLooper()) {
+                        // Some devices may run this block in non-UI thread.
+                        return
+                    }
+                    currentPanel.isVisible = false
+                    currentFab.isVisible = true
+                    val fabStartX = currentPanel.left + currentPanel.width / 2 - currentFab.width / 2
+                    val fabStartY = currentPanel.top + currentPanel.height / 2 - currentFab.height / 2
+                    currentFab.x = fabStartX.toFloat()
+                    currentFab.y = fabStartY.toFloat()
+                    currentFab.scaleX = 0.0f
+                    currentFab.scaleY = 0.0f
+                    currentFab.rotation = -45.0f
+                    currentFab.animate().translationX(0.0f).translationY(0.0f).scaleX(1.0f).scaleY(1.0f)
+                        .rotation(0.0f)
+                        .setInterpolator(AnimationUtils.slowFastSlowInterpolator)
+                        .setDuration(300L).setListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) {
+                                inAnimation = false
+                            }
+                        }).start()
                 }
-                if (Looper.myLooper() != Looper.getMainLooper()) {
-                    // Some devices may run this block in non-UI thread.
-                    // It might be a bug of Android OS.
-                    // Check it here to avoid crash.
-                    return
-                }
-                mEditPanel!!.visibility = View.GONE
-                (mFab as View).visibility = View.VISIBLE
-                val fabStartX = mEditPanel!!.left + mEditPanel!!.width / 2 - mFab!!.width / 2
-                val fabStartY = mEditPanel!!.top + mEditPanel!!.height / 2 - mFab!!.height / 2
-                mFab!!.x = fabStartX.toFloat()
-                mFab!!.y = fabStartY.toFloat()
-                mFab!!.scaleX = 0.0f
-                mFab!!.scaleY = 0.0f
-                mFab!!.rotation = -45.0f
-                mFab!!.animate().translationX(0.0f).translationY(0.0f).scaleX(1.0f).scaleY(1.0f)
-                    .rotation(0.0f)
-                    .setInterpolator(AnimationUtils.slowFastSlowInterpolator)
-                    .setDuration(300L).setListener(object : AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: Animator) {
-                            mInAnimation = false
-                        }
-                    }).start()
-            }
-        })
-        animator.start()
+            })
+            start()
+        }
     }
 
     private fun hideEditPanel() {
@@ -636,57 +568,30 @@ class GalleryCommentsScene :
     }
 
     private val galleryDetailUrl: String?
-        get() = if (mGalleryDetail != null && mGalleryDetail!!.gid != -1L && mGalleryDetail!!.token != null) {
-            EhUrl.getGalleryDetailUrl(
-                mGalleryDetail!!.gid,
-                mGalleryDetail!!.token,
-                0,
-                mShowAllComments,
-            )
-        } else {
-            null
+        get() = galleryDetail?.takeIf { it.gid != -1L && it.token != null }?.let {
+            EhUrl.getGalleryDetailUrl(it.gid, it.token, 0, showAllComments)
         }
 
-    override fun onClick(v: View) {
-        val context = context
-        val activity = mainActivity
-        if (null == context || null == activity || null == mEditText) {
-            return
-        }
-        if (mFab === v) {
-            if (!mInAnimation) {
-                prepareNewComment()
-                showEditPanel()
-            }
-        } else if (mSendImage === v) {
-            if (!mInAnimation) {
-                val comment = mEditText!!.text.toBBCode()
-                if (comment.isNullOrEmpty()) {
-                    // Comment is empty
-                    return
-                }
-                val url = galleryDetailUrl ?: return
-                // Request
-                val request = EhRequest()
-                    .setMethod(EhClient.METHOD_GET_COMMENT_GALLERY)
-                    .setArgs(
-                        url,
-                        comment,
-                        if (mCommentId != 0L) mCommentId.toString() else null,
-                    )
-                    .setCallback(CommentGalleryListener(context, mCommentId))
-                request.enqueue(this)
-                hideSoftInput()
-                hideEditPanel()
-            }
-        }
+    private fun onSendClick() {
+        val context = context ?: return
+        mainActivity ?: return
+        val input = editText ?: return
+        if (inAnimation) return
+        val comment = input.text.toBBCode()
+        if (comment.isEmpty()) return
+        val url = galleryDetailUrl ?: return
+        EhRequest().apply {
+            setMethod(EhClient.METHOD_GET_COMMENT_GALLERY)
+            setArgs(url, comment, if (commentId != 0L) commentId.toString() else null)
+            setCallback(CommentGalleryListener(context, commentId))
+        }.enqueue(this)
+        hideSoftInput()
+        hideEditPanel()
     }
 
     override fun onBackPressed() {
-        if (mInAnimation) {
-            return
-        }
-        if (null != mEditPanel && mEditPanel!!.isVisible) {
+        if (inAnimation) return
+        if (editPanel?.isVisible == true) {
             hideEditPanel()
         } else {
             finish()
@@ -695,133 +600,98 @@ class GalleryCommentsScene :
 
     @SuppressLint("NotifyDataSetChanged")
     private fun onRefreshGallerySuccess(result: GalleryCommentList?) {
-        if (mGalleryDetail == null || mAdapter == null) {
-            return
-        }
-        mRefreshLayout!!.isRefreshing = false
-        mRefreshingComments = false
-        mGalleryDetail!!.comments = result
-        mAdapter!!.notifyDataSetChanged()
+        val detail = galleryDetail ?: return
+        val currentAdapter = adapter ?: return
+        refreshLayout?.isRefreshing = false
+        refreshingComments = false
+        detail.comments = result
+        currentAdapter.notifyDataSetChanged()
         updateView(true)
-
-        val re = Bundle()
-        re.putParcelable(KEY_COMMENT_LIST, result)
-        setResult(RESULT_OK, re)
+        setResult(RESULT_OK, Bundle().apply { putParcelable(KEY_COMMENT_LIST, result) })
     }
 
     private fun onRefreshGalleryFailure() {
-        if (mAdapter == null) {
-            return
-        }
-        mRefreshLayout!!.isRefreshing = false
-        mRefreshingComments = false
-        val position = mAdapter!!.itemCount - 1
+        val currentAdapter = adapter ?: return
+        refreshLayout?.isRefreshing = false
+        refreshingComments = false
+        val position = currentAdapter.itemCount - 1
         if (position >= 0) {
-            mAdapter!!.notifyItemChanged(position)
+            currentAdapter.notifyItemChanged(position)
         }
     }
 
     @SuppressLint("NotifyDataSetChanged")
     private fun onCommentGallerySuccess(result: GalleryCommentList) {
-        if (mGalleryDetail == null || mAdapter == null) {
-            return
-        }
-        mGalleryDetail!!.comments = result
-        mAdapter!!.notifyDataSetChanged()
-        val re = Bundle()
-        re.putParcelable(KEY_COMMENT_LIST, result)
-        setResult(RESULT_OK, re)
-
-        // Remove text
-        if (mEditText != null) {
-            mEditText!!.setText("")
-        }
+        val detail = galleryDetail ?: return
+        val currentAdapter = adapter ?: return
+        detail.comments = result
+        currentAdapter.notifyDataSetChanged()
+        setResult(RESULT_OK, Bundle().apply { putParcelable(KEY_COMMENT_LIST, result) })
+        editText?.setText("")
         updateView(true)
     }
 
     private fun onVoteCommentSuccess(result: VoteCommentParser.Result) {
-        if (mAdapter == null || mGalleryDetail!!.comments == null || mGalleryDetail!!.comments!!.comments == null) {
+        val currentAdapter = adapter ?: return
+        val comments = commentList ?: return
+        val position = comments.indexOfFirst { it.id == result.id }
+        if (position == -1) {
+            Log.d(TAG, "Can't find comment with id ${result.id}")
             return
         }
-        var position = -1
-        var i = 0
-        val n = mGalleryDetail!!.comments!!.comments!!.size
-        while (i < n) {
-            val comment = mGalleryDetail!!.comments!!.comments!![i]
-            if (comment.id == result.id) {
-                position = i
-                break
-            }
-            i++
-        }
-        if (-1 == position) {
-            Log.d(TAG, "Can't find comment with id " + result.id)
-            return
-        }
-
-        // Update comment
-        val comment = mGalleryDetail!!.comments!!.comments!![position]
+        val comment = comments[position]
         comment.score = result.score
         if (result.expectVote > 0) {
-            comment.voteUpEd = 0 != result.vote
+            comment.voteUpEd = result.vote != 0
             comment.voteDownEd = false
         } else {
-            comment.voteDownEd = 0 != result.vote
+            comment.voteDownEd = result.vote != 0
             comment.voteUpEd = false
         }
-        mAdapter!!.notifyItemChanged(position)
-
-        val re = Bundle()
-        val comments = mGalleryDetail!!.comments
-        re.putParcelable(KEY_COMMENT_LIST, comments)
-        setResult(RESULT_OK, re)
+        currentAdapter.notifyItemChanged(position)
+        setResult(RESULT_OK, Bundle().apply { putParcelable(KEY_COMMENT_LIST, galleryDetail?.comments) })
     }
 
-    override fun onRefresh() {
-        if (!mRefreshingComments && mAdapter != null) {
+    private fun onRefresh() {
+        if (!refreshingComments && adapter != null) {
             val activity = requireActivity() as MainActivity
-            mRefreshingComments = true
-            val url = galleryDetailUrl
-            if (url != null) {
-                // Request
-                val request = EhRequest()
-                    .setMethod(EhClient.METHOD_GET_GALLERY_DETAIL)
-                    .setArgs(url)
-                    .setCallback(RefreshCommentListener(activity))
-                request.enqueue(this)
+            refreshingComments = true
+            galleryDetailUrl?.let { url ->
+                EhRequest().apply {
+                    setMethod(EhClient.METHOD_GET_GALLERY_DETAIL)
+                    setArgs(url)
+                    setCallback(RefreshCommentListener(activity))
+                }.enqueue(this)
             }
         }
     }
 
     private inner class RefreshCommentListener(context: Context) : EhCallback<GalleryCommentsScene?, GalleryDetail>(context) {
         override fun onSuccess(result: GalleryDetail) {
-            val scene = this@GalleryCommentsScene
-            scene.onRefreshGallerySuccess(result.comments)
+            onRefreshGallerySuccess(result.comments)
         }
 
         override fun onFailure(e: Exception) {
-            val scene = this@GalleryCommentsScene
-            scene.onRefreshGalleryFailure()
+            onRefreshGalleryFailure()
         }
 
         override fun onCancel() {}
     }
 
-    private inner class CommentGalleryListener(context: Context, private val mCommentId: Long) : EhCallback<GalleryCommentsScene?, GalleryCommentList>(context) {
+    private inner class CommentGalleryListener(context: Context, private val commentId: Long) : EhCallback<GalleryCommentsScene?, GalleryCommentList>(context) {
         override fun onSuccess(result: GalleryCommentList) {
             showTip(
-                if (mCommentId != 0L) R.string.edit_comment_successfully else R.string.comment_successfully,
+                if (commentId != 0L) R.string.edit_comment_successfully else R.string.comment_successfully,
                 LENGTH_SHORT,
             )
-            val scene = this@GalleryCommentsScene
-            scene.onCommentGallerySuccess(result)
+            onCommentGallerySuccess(result)
         }
 
         override fun onFailure(e: Exception) {
             showTip(
                 """
-    ${content.getString(if (mCommentId != 0L) R.string.edit_comment_failed else R.string.comment_failed)}
-    ${ExceptionUtils.getReadableString(e)}
+                ${content.getString(if (commentId != 0L) R.string.edit_comment_failed else R.string.comment_failed)}
+                ${ExceptionUtils.getReadableString(e)}
                 """.trimIndent(),
                 LENGTH_LONG,
             )
@@ -832,18 +702,14 @@ class GalleryCommentsScene :
 
     private inner class VoteCommentListener(context: Context) : EhCallback<GalleryCommentsScene?, VoteCommentParser.Result>(context) {
         override fun onSuccess(result: VoteCommentParser.Result) {
-            showTip(
-                if (result.expectVote > 0) {
-                    if (0 != result.vote) R.string.vote_up_successfully else R.string.cancel_vote_up_successfully
-                } else if (0 != result.vote) {
-                    R.string.vote_down_successfully
-                } else {
-                    R.string.cancel_vote_down_successfully
-                },
-                LENGTH_SHORT,
-            )
-            val scene = this@GalleryCommentsScene
-            scene.onVoteCommentSuccess(result)
+            val tipRes = when {
+                result.expectVote > 0 && result.vote != 0 -> R.string.vote_up_successfully
+                result.expectVote > 0 -> R.string.cancel_vote_up_successfully
+                result.vote != 0 -> R.string.vote_down_successfully
+                else -> R.string.cancel_vote_down_successfully
+            }
+            showTip(tipRes, LENGTH_SHORT)
+            onVoteCommentSuccess(result)
         }
 
         override fun onFailure(e: Exception) {
@@ -853,12 +719,9 @@ class GalleryCommentsScene :
         override fun onCancel() {}
     }
 
-    private class InfoHolder(itemView: View?) :
-        RecyclerView.ViewHolder(
-            itemView!!,
-        ) {
-        val key: TextView = ViewUtils.requireViewById(itemView, R.id.key) as TextView
-        val value: TextView = ViewUtils.requireViewById(itemView, R.id.value) as TextView
+    private class InfoHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val key: TextView = itemView.findViewById(R.id.key)
+        val value: TextView = itemView.findViewById(R.id.value)
     }
 
     private abstract class CommentHolder(inflater: LayoutInflater, resId: Int, parent: ViewGroup?) : RecyclerView.ViewHolder(inflater.inflate(resId, parent, false))
@@ -880,7 +743,7 @@ class GalleryCommentsScene :
         ): CharSequence {
             sp = loadHtml(comment.comment, textView)
             val ssb = SpannableStringBuilder(sp)
-            if (0L != comment.id && 0 != comment.score) {
+            if (comment.id != 0L && comment.score != 0) {
                 val score = comment.score
                 val scoreString = if (score > 0) "+$score" else score.toString()
                 ssb.append("  ").inSpans(
@@ -892,10 +755,7 @@ class GalleryCommentsScene :
                 }
             }
             if (comment.lastEdited != 0L) {
-                val str = context.getString(
-                    R.string.last_edited,
-                    ReadableTime.getTimeAgo(comment.lastEdited),
-                )
+                val str = context.getString(R.string.last_edited, ReadableTime.getTimeAgo(comment.lastEdited))
                 ssb.append("\n\n").inSpans(
                     RelativeSizeSpan(0.8f),
                     StyleSpan(Typeface.BOLD),
@@ -908,19 +768,13 @@ class GalleryCommentsScene :
         }
 
         fun bind(value: GalleryComment) {
-            user.text = if (value.uploader) {
-                getString(
-                    R.string.comment_user_uploader,
-                    value.user,
-                )
-            } else {
-                value.user
-            }
+            user.text = if (value.uploader) getString(R.string.comment_user_uploader, value.user) else value.user
             user.setOnClickListener {
-                if ("Anonymous" != value.user) {
-                    val lub = ListUrlBuilder()
-                    lub.mode = ListUrlBuilder.MODE_UPLOADER
-                    lub.keyword = value.user
+                if (value.user != "Anonymous") {
+                    val lub = ListUrlBuilder().apply {
+                        mode = ListUrlBuilder.MODE_UPLOADER
+                        keyword = value.user
+                    }
                     GalleryListScene.startScene(this@GalleryCommentsScene, lub)
                 }
             }
@@ -930,46 +784,38 @@ class GalleryCommentsScene :
     }
 
     private inner class CommentAdapter : RecyclerView.Adapter<CommentHolder>() {
-        private val mInflater: LayoutInflater = layoutInflater
-
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CommentHolder = when (viewType) {
-            TYPE_COMMENT -> ActualCommentHolder(mInflater, parent)
-            TYPE_MORE -> MoreCommentHolder(mInflater, parent)
-            TYPE_PROGRESS -> ProgressCommentHolder(mInflater, parent)
+            TYPE_COMMENT -> ActualCommentHolder(layoutInflater, parent)
+            TYPE_MORE -> MoreCommentHolder(layoutInflater, parent)
+            TYPE_PROGRESS -> ProgressCommentHolder(layoutInflater, parent)
             else -> throw IllegalStateException("Invalid view type: $viewType")
         }
 
         override fun onBindViewHolder(holder: CommentHolder, position: Int) {
-            val context = context
-            if (context == null || mGalleryDetail == null || mGalleryDetail!!.comments == null) {
-                return
-            }
+            context ?: return
+            val comments = commentList ?: return
             holder.itemView.setOnClickListener {
-                onItemClick(
-                    mRecyclerView,
-                    holder.itemView,
-                    position,
-                )
+                onItemClick(recyclerView, holder.itemView, position)
             }
             holder.itemView.isClickable = true
             holder.itemView.isFocusable = true
             if (holder is ActualCommentHolder) {
-                holder.bind(mGalleryDetail!!.comments!!.comments!![position])
+                comments.getOrNull(position)?.let(holder::bind)
             }
         }
 
-        override fun getItemCount(): Int = if (mGalleryDetail == null || mGalleryDetail!!.comments == null || mGalleryDetail!!.comments!!.comments == null) {
-            0
-        } else if (mGalleryDetail!!.comments!!.hasMore) {
-            mGalleryDetail!!.comments!!.comments!!.size + 1
-        } else {
-            mGalleryDetail!!.comments!!.comments!!.size
+        override fun getItemCount(): Int {
+            val comments = commentList ?: return 0
+            return if (galleryDetail?.comments?.hasMore == true) comments.size + 1 else comments.size
         }
 
-        override fun getItemViewType(position: Int): Int = if (position >= mGalleryDetail!!.comments!!.comments!!.size) {
-            if (mRefreshingComments) TYPE_PROGRESS else TYPE_MORE
-        } else {
-            TYPE_COMMENT
+        override fun getItemViewType(position: Int): Int {
+            val size = commentList?.size ?: 0
+            return if (position >= size) {
+                if (refreshingComments) TYPE_PROGRESS else TYPE_MORE
+            } else {
+                TYPE_COMMENT
+            }
         }
     }
 

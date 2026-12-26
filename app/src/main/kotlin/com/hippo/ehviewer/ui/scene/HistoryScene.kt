@@ -20,7 +20,6 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
@@ -31,6 +30,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -73,112 +73,93 @@ import rikka.core.res.resolveColor
 
 @SuppressLint("NotifyDataSetChanged")
 class HistoryScene : ToolbarScene() {
-    private var mRecyclerView: EasyRecyclerView? = null
-    private val mAdapter: HistoryAdapter by lazy {
+    private var recyclerView: EasyRecyclerView? = null
+    private val adapter: HistoryAdapter by lazy {
         HistoryAdapter(object : DiffUtil.ItemCallback<HistoryInfo>() {
             override fun areItemsTheSame(oldItem: HistoryInfo, newItem: HistoryInfo): Boolean = oldItem.gid == newItem.gid
 
             override fun areContentsTheSame(oldItem: HistoryInfo, newItem: HistoryInfo): Boolean = oldItem.gid == newItem.gid
         })
     }
-    private val mDownloadManager = DownloadManager
-    private val mDownloadInfoListener: DownloadInfoListener by lazy {
-        object : DownloadInfoListener {
-            override fun onAdd(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
-                mAdapter.notifyDataSetChanged()
-            }
-
-            override fun onUpdate(info: DownloadInfo, list: List<DownloadInfo>) {}
-            override fun onUpdateAll() {}
-            override fun onReload() {
-                mAdapter.notifyDataSetChanged()
-            }
-
-            override fun onChange() {
-                mAdapter.notifyDataSetChanged()
-            }
-
-            override fun onRenameLabel(from: String, to: String) {}
-            override fun onRemove(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
-                mAdapter.notifyDataSetChanged()
-            }
-
-            override fun onUpdateLabels() {}
+    private val downloadInfoListener = object : DownloadInfoListener {
+        override fun onAdd(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
+            adapter.notifyDataSetChanged()
         }
+
+        override fun onUpdate(info: DownloadInfo, list: List<DownloadInfo>) {}
+        override fun onUpdateAll() {}
+        override fun onReload() {
+            adapter.notifyDataSetChanged()
+        }
+
+        override fun onChange() {
+            adapter.notifyDataSetChanged()
+        }
+
+        override fun onRenameLabel(from: String, to: String) {}
+        override fun onRemove(info: DownloadInfo, list: List<DownloadInfo>, position: Int) {
+            adapter.notifyDataSetChanged()
+        }
+
+        override fun onUpdateLabels() {}
     }
-    private val mFavouriteStatusRouter = EhApplication.favouriteStatusRouter
-    private val mFavouriteStatusRouterListener: FavouriteStatusRouter.Listener by lazy {
-        FavouriteStatusRouter.Listener { _: Long, _: Int ->
-            mAdapter.notifyDataSetChanged()
-        }
+    private val favouriteStatusRouterListener = FavouriteStatusRouter.Listener { _, _ ->
+        adapter.notifyDataSetChanged()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mDownloadManager.removeDownloadInfoListener(mDownloadInfoListener)
-        mFavouriteStatusRouter.removeListener(mFavouriteStatusRouterListener)
+        DownloadManager.removeDownloadInfoListener(downloadInfoListener)
+        EhApplication.favouriteStatusRouter.removeListener(favouriteStatusRouterListener)
     }
 
     override fun getNavCheckedItem(): Int = R.id.nav_history
 
-    @SuppressLint("NotifyDataSetChanged")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mDownloadManager.addDownloadInfoListener(mDownloadInfoListener)
-        mFavouriteStatusRouter.addListener(mFavouriteStatusRouterListener)
+        DownloadManager.addDownloadInfoListener(downloadInfoListener)
+        EhApplication.favouriteStatusRouter.addListener(favouriteStatusRouterListener)
     }
 
     override fun onCreateViewWithToolbar(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View? {
+    ): View {
         val view = inflater.inflate(R.layout.scene_history, container, false)
-        val content = ViewUtils.requireViewById(view, R.id.content)
-        val recyclerView = ViewUtils.requireViewById(content, R.id.recycler_view) as EasyRecyclerView
-        val mFastScroller = ViewUtils.requireViewById(content, R.id.fast_scroller) as FastScroller
-        val mTip = ViewUtils.requireViewById(view, R.id.tip) as TextView
-        val mViewTransition = ViewTransition(content, mTip)
-        val drawable = ContextCompat.getDrawable(requireContext(), R.drawable.big_history)
-        drawable!!.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-        mTip.setCompoundDrawables(null, drawable, null, null)
-        val historyData = Pager(
-            PagingConfig(20),
-        ) {
-            // DB Actions
+        val content = view.findViewById<View>(R.id.content)
+        val rv = content.findViewById<EasyRecyclerView>(R.id.recycler_view)
+        val fastScroller = content.findViewById<FastScroller>(R.id.fast_scroller)
+        val tip = view.findViewById<TextView>(R.id.tip)
+        val viewTransition = ViewTransition(content, tip)
+        ContextCompat.getDrawable(requireContext(), R.drawable.big_history)?.let { drawable ->
+            drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+            tip.setCompoundDrawables(null, drawable, null, null)
+        }
+        val historyData = Pager(PagingConfig(20)) {
             EhDB.historyLazyList
         }.flow.cachedIn(viewLifecycleOwner.lifecycleScope)
-        recyclerView.adapter = mAdapter
-        val layoutManager = AutoStaggeredGridLayoutManager(
-            0,
-            StaggeredGridLayoutManager.VERTICAL,
-        )
-        layoutManager.setColumnSize(Settings.detailSize)
-        layoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
-        recyclerView.layoutManager = layoutManager
-        recyclerView.clipToPadding = false
-        recyclerView.clipChildren = false
-        val itemTouchHelper = ItemTouchHelper(HistoryItemTouchHelperCallback())
-        itemTouchHelper.attachToRecyclerView(recyclerView)
-        mFastScroller.attachToRecyclerView(recyclerView)
-        mRecyclerView = recyclerView
-        val handlerDrawable = HandlerDrawable()
-        handlerDrawable.setColor(theme.resolveColor(R.attr.widgetColorThemeAccent))
-        mFastScroller.setHandlerDrawable(handlerDrawable)
-        viewLifecycleOwner.lifecycleScope.launch {
-            historyData.collectLatest { value ->
-                mAdapter.submitData(
-                    value,
-                )
+        rv.apply {
+            adapter = this@HistoryScene.adapter
+            layoutManager = AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL).apply {
+                setColumnSize(Settings.detailSize)
+                setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
             }
+            clipToPadding = false
+            clipChildren = false
+        }
+        ItemTouchHelper(HistoryItemTouchHelperCallback()).attachToRecyclerView(rv)
+        fastScroller.attachToRecyclerView(rv)
+        fastScroller.setHandlerDrawable(
+            HandlerDrawable().apply { setColor(theme.resolveColor(R.attr.widgetColorThemeAccent)) },
+        )
+        recyclerView = rv
+        viewLifecycleOwner.lifecycleScope.launch {
+            historyData.collectLatest(adapter::submitData)
         }
         viewLifecycleOwner.lifecycleScope.launch {
-            mAdapter.onPagesUpdatedFlow.collectLatest {
-                if (mAdapter.itemCount == 0) {
-                    mViewTransition.showView(1, true)
-                } else {
-                    mViewTransition.showView(0, true)
-                }
+            adapter.onPagesUpdatedFlow.collectLatest {
+                viewTransition.showView(if (adapter.itemCount == 0) 1 else 0, true)
             }
         }
         return view
@@ -192,8 +173,8 @@ class HistoryScene : ToolbarScene() {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        mRecyclerView?.stopScroll()
-        mRecyclerView = null
+        recyclerView?.stopScroll()
+        recyclerView = null
     }
 
     @SuppressLint("RtlHardcoded")
@@ -206,16 +187,11 @@ class HistoryScene : ToolbarScene() {
     private fun showClearAllDialog() {
         AlertDialog.Builder(requireContext())
             .setMessage(R.string.clear_all_history)
-            .setPositiveButton(R.string.clear_all) { _: DialogInterface?, which: Int ->
-                if (DialogInterface.BUTTON_POSITIVE != which) {
-                    return@setPositiveButton
-                }
+            .setPositiveButton(R.string.clear_all) { _, which ->
+                if (which != DialogInterface.BUTTON_POSITIVE) return@setPositiveButton
                 lifecycleScope.launchIO {
-                    // DB Actions
                     EhDB.clearHistoryInfo()
-                    withUIContext {
-                        mAdapter.refresh()
-                    }
+                    withUIContext { adapter.refresh() }
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -223,8 +199,7 @@ class HistoryScene : ToolbarScene() {
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
-        val id = item.itemId
-        if (id == R.id.action_clear_all) {
+        if (item.itemId == R.id.action_clear_all) {
             showClearAllDialog()
             return true
         }
@@ -232,12 +207,13 @@ class HistoryScene : ToolbarScene() {
     }
 
     fun onItemClick(view: View, gi: GalleryInfo): Boolean {
-        val args = Bundle()
-        args.putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
-        args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
-        val announcer = Announcer(GalleryDetailScene::class.java, args)
-        val thumb: View? = view.findViewById(R.id.thumb)
-        announcer.tranHelper = thumb?.let(::EnterGalleryDetailTransaction)
+        val args = Bundle().apply {
+            putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
+            putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
+        }
+        val announcer = Announcer(GalleryDetailScene::class.java, args).apply {
+            tranHelper = view.findViewById<View>(R.id.thumb)?.let(::EnterGalleryDetailTransaction)
+        }
         startScene(announcer)
         return true
     }
@@ -245,49 +221,25 @@ class HistoryScene : ToolbarScene() {
     fun onItemLongClick(gi: GalleryInfo): Boolean {
         val context = requireContext()
         val activity = mainActivity ?: return false
-        val downloaded = mDownloadManager.getDownloadState(gi.gid) != DownloadInfo.STATE_INVALID
+        val downloaded = DownloadManager.getDownloadState(gi.gid) != DownloadInfo.STATE_INVALID
         val favourited = gi.favoriteSlot != -2
-        val items = if (downloaded) {
-            arrayOf<CharSequence>(
-                context.getString(R.string.read),
-                context.getString(R.string.delete_downloads),
-                context.getString(if (favourited) R.string.remove_from_favourites else R.string.add_to_favourites),
-                context.getString(R.string.delete),
-                context.getString(R.string.download_move_dialog_title),
-            )
-        } else {
-            arrayOf<CharSequence>(
-                context.getString(R.string.read),
-                context.getString(R.string.download),
-                context.getString(if (favourited) R.string.remove_from_favourites else R.string.add_to_favourites),
-                context.getString(R.string.delete),
-            )
-        }
-        val icons = if (downloaded) {
-            intArrayOf(
-                R.drawable.v_book_open_x24,
-                R.drawable.v_delete_x24,
-                if (favourited) R.drawable.v_heart_broken_x24 else R.drawable.v_heart_x24,
-                R.drawable.v_delete_x24,
-                R.drawable.v_folder_move_x24,
-            )
-        } else {
-            intArrayOf(
-                R.drawable.v_book_open_x24,
-                R.drawable.v_download_x24,
-                if (favourited) R.drawable.v_heart_broken_x24 else R.drawable.v_heart_x24,
-                R.drawable.v_delete_x24,
-            )
-        }
+        val items = buildList<CharSequence> {
+            add(context.getString(R.string.read))
+            add(context.getString(if (downloaded) R.string.delete_downloads else R.string.download))
+            add(context.getString(if (favourited) R.string.remove_from_favourites else R.string.add_to_favourites))
+            add(context.getString(R.string.delete))
+            if (downloaded) add(context.getString(R.string.download_move_dialog_title))
+        }.toTypedArray()
+        val icons = buildList {
+            add(R.drawable.v_book_open_x24)
+            add(if (downloaded) R.drawable.v_delete_x24 else R.drawable.v_download_x24)
+            add(if (favourited) R.drawable.v_heart_broken_x24 else R.drawable.v_heart_x24)
+            add(R.drawable.v_delete_x24)
+            if (downloaded) add(R.drawable.v_folder_move_x24)
+        }.toIntArray()
         AlertDialog.Builder(context)
             .setTitle(EhUtils.getSuitableTitle(gi))
-            .setAdapter(
-                SelectItemWithIconAdapter(
-                    context,
-                    items,
-                    icons,
-                ),
-            ) { _: DialogInterface?, which: Int ->
+            .setAdapter(SelectItemWithIconAdapter(context, items, icons)) { _, which ->
                 when (which) {
                     0 -> {
                         val intent = Intent(activity, GalleryActivity::class.java).apply {
@@ -299,64 +251,35 @@ class HistoryScene : ToolbarScene() {
                     1 -> if (downloaded) {
                         AlertDialog.Builder(context)
                             .setTitle(R.string.download_remove_dialog_title)
-                            .setMessage(
-                                getString(
-                                    R.string.download_remove_dialog_message,
-                                    gi.title,
-                                ),
-                            )
-                            .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                                // DownloadManager Actions
-                                mDownloadManager.deleteDownload(
-                                    gi.gid,
-                                )
+                            .setMessage(getString(R.string.download_remove_dialog_message, gi.title))
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                DownloadManager.deleteDownload(gi.gid)
                             }
                             .show()
                     } else {
-                        // CommonOperations Actions
                         CommonOperations.startDownload(activity, gi, false)
                     }
                     2 -> if (favourited) {
-                        // CommonOperations Actions
-                        CommonOperations.removeFromFavorites(
-                            activity,
-                            gi,
-                            RemoveFromFavoriteListener(context),
-                        )
+                        CommonOperations.removeFromFavorites(activity, gi, RemoveFromFavoriteListener(context))
                     } else {
-                        // CommonOperations Actions
-                        CommonOperations.addToFavorites(
-                            activity,
-                            gi,
-                            AddToFavoriteListener(context),
-                            false,
-                        )
+                        CommonOperations.addToFavorites(activity, gi, AddToFavoriteListener(context), false)
                     }
-                    3 -> {
-                        lifecycleScope.launchIO {
-                            val hi: HistoryInfo? = gi as? HistoryInfo
-                            // DB Actions
-                            hi?.let { EhDB.deleteHistoryInfo(hi) }
-                            withUIContext {
-                                mAdapter.refresh()
-                            }
-                        }
+                    3 -> lifecycleScope.launchIO {
+                        (gi as? HistoryInfo)?.let(EhDB::deleteHistoryInfo)
+                        withUIContext { adapter.refresh() }
                     }
                     4 -> {
-                        val labelRawList = mDownloadManager.labelList
-                        val labelList: MutableList<String> = ArrayList(labelRawList.size + 1)
-                        labelList.add(getString(R.string.default_download_label_name))
-                        var i = 0
-                        val n = labelRawList.size
-                        while (i < n) {
-                            labelRawList[i].label?.let { labelList.add(it) }
-                            i++
-                        }
-                        val labels = labelList.toTypedArray()
-                        val helper = MoveDialogHelper(labels, gi)
+                        val labels = buildList {
+                            add(getString(R.string.default_download_label_name))
+                            addAll(DownloadManager.labelList.mapNotNull { it.label })
+                        }.toTypedArray()
                         AlertDialog.Builder(context)
                             .setTitle(R.string.download_move_dialog_title)
-                            .setItems(labels, helper)
+                            .setItems(labels) { _, selected ->
+                                val downloadInfo = DownloadManager.getDownloadInfo(gi.gid) ?: return@setItems
+                                val label = if (selected == 0) null else labels[selected]
+                                DownloadManager.changeLabel(listOf(downloadInfo), label)
+                            }
                             .show()
                     }
                 }
@@ -402,47 +325,30 @@ class HistoryScene : ToolbarScene() {
         val favourited: ImageView = itemView.findViewById(R.id.favourited)
     }
 
-    private inner class MoveDialogHelper(
-        private val mLabels: Array<String>,
-        private val mGi: GalleryInfo,
-    ) : DialogInterface.OnClickListener {
-        override fun onClick(dialog: DialogInterface, which: Int) {
-            val downloadInfo = mDownloadManager.getDownloadInfo(mGi.gid) ?: return
-            val label = if (which == 0) null else mLabels[which]
-            // DownloadManager Actions
-            mDownloadManager.changeLabel(listOf(downloadInfo), label)
-        }
-    }
-
     private inner class HistoryAdapter(diffCallback: DiffUtil.ItemCallback<HistoryInfo>) : PagingDataAdapter<HistoryInfo, HistoryHolder>(diffCallback) {
-        private val mInflater: LayoutInflater = layoutInflater
-        private val mListThumbWidth: Int
-        private val mListThumbHeight: Int
+        private val listThumbWidth: Int
+        private val listThumbHeight: Int
 
         init {
             @SuppressLint("InflateParams")
-            val calculator =
-                mInflater.inflate(R.layout.item_gallery_list_thumb_height, null)
+            val calculator = layoutInflater.inflate(R.layout.item_gallery_list_thumb_height, null)
             ViewUtils.measureView(calculator, 1024, ViewGroup.LayoutParams.WRAP_CONTENT)
-            mListThumbHeight = calculator.measuredHeight
-            mListThumbWidth = mListThumbHeight * 2 / 3
+            listThumbHeight = calculator.measuredHeight
+            listThumbWidth = listThumbHeight * 2 / 3
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HistoryHolder {
-            val holder = HistoryHolder(mInflater.inflate(R.layout.item_history, parent, false))
-            val lp = holder.thumb.layoutParams
-            lp.width = mListThumbWidth
-            lp.height = mListThumbHeight
-            holder.thumb.layoutParams = lp
+            val holder = HistoryHolder(layoutInflater.inflate(R.layout.item_history, parent, false))
+            holder.thumb.layoutParams = holder.thumb.layoutParams.apply {
+                width = listThumbWidth
+                height = listThumbHeight
+            }
             return holder
         }
 
         override fun onBindViewHolder(holder: HistoryHolder, position: Int) {
-            val gi: GalleryInfo? = getItem(position)
-            gi ?: return
-            gi.thumb?.let {
-                holder.thumb.load(getThumbKey(gi.gid), gi.thumbUrl!!, hardware = false)
-            }
+            val gi: GalleryInfo = getItem(position) ?: return
+            gi.thumbUrl?.let { holder.thumb.load(getThumbKey(gi.gid), it, hardware = false) }
             holder.title.text = EhUtils.getSuitableTitle(gi)
             holder.uploader.text = gi.uploader
             holder.rating.rating = gi.rating
@@ -454,18 +360,11 @@ class HistoryScene : ToolbarScene() {
             }
             holder.posted.text = gi.posted
             holder.pages.text = null
-            holder.pages.visibility = View.GONE
-            if (gi.simpleLanguage.isNullOrEmpty()) {
-                holder.simpleLanguage.text = null
-                holder.simpleLanguage.visibility = View.GONE
-            } else {
-                holder.simpleLanguage.text = gi.simpleLanguage
-                holder.simpleLanguage.visibility = View.VISIBLE
-            }
-            holder.downloaded.visibility =
-                if (mDownloadManager.containDownloadInfo(gi.gid)) View.VISIBLE else View.GONE
-            holder.favourited.visibility =
-                if (gi.favoriteSlot != -2) View.VISIBLE else View.GONE
+            holder.pages.isVisible = false
+            holder.simpleLanguage.text = gi.simpleLanguage?.takeIf { it.isNotEmpty() }
+            holder.simpleLanguage.isVisible = !gi.simpleLanguage.isNullOrEmpty()
+            holder.downloaded.isVisible = DownloadManager.containDownloadInfo(gi.gid)
+            holder.favourited.isVisible = gi.favoriteSlot != -2
             // Update transition name
             ViewCompat.setTransitionName(
                 holder.thumb,
@@ -491,14 +390,10 @@ class HistoryScene : ToolbarScene() {
         ): Boolean = false
 
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-            val mPosition = viewHolder.bindingAdapterPosition
+            val position = viewHolder.bindingAdapterPosition
             lifecycleScope.launchIO {
-                val info: HistoryInfo? = mAdapter.peek(mPosition)
-                // DB Actions
-                info?.let { EhDB.deleteHistoryInfo(info) }
-                withUIContext {
-                    mAdapter.refresh()
-                }
+                adapter.peek(position)?.let(EhDB::deleteHistoryInfo)
+                withUIContext { adapter.refresh() }
             }
         }
     }

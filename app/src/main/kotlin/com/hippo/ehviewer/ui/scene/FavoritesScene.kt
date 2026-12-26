@@ -16,16 +16,13 @@
 package com.hippo.ehviewer.ui.scene
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.Resources
 import android.net.Uri
 import android.os.Bundle
-import android.text.TextUtils
 import android.util.Log
 import android.view.LayoutInflater
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -40,7 +37,6 @@ import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.datepicker.CalendarConstraints
-import com.google.android.material.datepicker.CalendarConstraints.DateValidator
 import com.google.android.material.datepicker.CompositeDateValidator
 import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.DateValidatorPointForward
@@ -75,7 +71,6 @@ import com.hippo.widget.FabLayout.OnExpandListener
 import com.hippo.widget.SearchBarMover
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.SimpleHandler
-import com.hippo.yorozuya.ViewUtils
 import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -94,56 +89,54 @@ class FavoritesScene :
     OnExpandListener,
     CustomChoiceListener {
     // For modify action
-    private val mModifyGiList: MutableList<GalleryInfo> = ArrayList()
+    private val modifyGiList = mutableListOf<GalleryInfo>()
     var current = 0 // -1 for error
     var limit = 0 // -1 for error
-    private var mRecyclerView: EasyRecyclerView? = null
-    private var mSearchBar: SearchBar? = null
-    private var mFabLayout: FabLayout? = null
-    private var mAdapter: FavoritesAdapter? = null
-    private var mHelper: FavoritesHelper? = null
-    private var mSearchBarMover: SearchBarMover? = null
-    private var mLeftDrawable: DrawerArrowDrawable? = null
-    private var mActionFabDrawable: AddDeleteDrawable? = null
-    private var mDrawerLayout: DrawerLayout? = null
-    private var mDrawerAdapter: FavDrawerAdapter? = null
-    private var mClient: EhClient? = null
-    private var mFavCatArray: Array<String>? = Settings.favCat
-    private var mFavCountArray: IntArray? = Settings.favCount
-    private var mUrlBuilder: FavListUrlBuilder? = null
+    private var recyclerView: EasyRecyclerView? = null
+    private var searchBar: SearchBar? = null
+    private var fabLayout: FabLayout? = null
+    private var adapter: FavoritesAdapter? = null
+    private var helper: FavoritesHelper? = null
+    private var searchBarMover: SearchBarMover? = null
+    private var leftDrawable: DrawerArrowDrawable? = null
+    private var actionFabDrawable: AddDeleteDrawable? = null
+    private var drawerLayout: DrawerLayout? = null
+    private var drawerAdapter: FavDrawerAdapter? = null
+    private var favCatArray: Array<String>? = Settings.favCat
+    private var favCountArray: IntArray? = Settings.favCount
+    private var urlBuilder = FavListUrlBuilder()
     private val showNormalFabsRunnable = Runnable {
-        if (mFabLayout != null) {
+        fabLayout?.apply {
             updateJumpFab() // Index: 1, 2
-            mFabLayout!!.setSecondaryFabVisibilityAt(0, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(3, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(4, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(5, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(6, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(7, false)
+            setSecondaryFabVisibilityAt(0, true)
+            setSecondaryFabVisibilityAt(3, true)
+            setSecondaryFabVisibilityAt(4, false)
+            setSecondaryFabVisibilityAt(5, false)
+            setSecondaryFabVisibilityAt(6, false)
+            setSecondaryFabVisibilityAt(7, false)
         }
     }
-    private var mFavLocalCount = 0
-    private var mFavCountSum = 0
-    private var mHasFirstRefresh = false
-    private var mSearchMode = false
+    private var favLocalCount = 0
+    private var favCountSum = 0
+    private var hasFirstRefresh = false
+    private var searchMode = false
 
     // Avoid unnecessary search bar update
-    private var mOldFavCat: String? = null
-    private var mOldKeyword: String? = null
+    private var oldFavCat: String? = null
+    private var oldKeyword: String? = null
 
     // For modify action
-    private var mEnableModify = false
-    private var mModifyAdd = false
-    private var mModifyFavCat = 0
-    private var mFavSlot = -2
+    private var enableModify = false
+    private var modifyAdd = false
+    private var modifyFavCat = 0
+    private var favSlot = -2
 
     override fun getNavCheckedItem(): Int = R.id.nav_favourite
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mClient = EhClient
-        mFavLocalCount = Settings.favLocalCount
-        mFavCountSum = Settings.favCloudCount
+        favLocalCount = Settings.favLocalCount
+        favCountSum = Settings.favCloudCount
         if (savedInstanceState == null) {
             onInit()
         } else {
@@ -153,45 +146,35 @@ class FavoritesScene :
 
     override fun onResume() {
         super.onResume()
-        mAdapter?.type = Settings.listMode
+        adapter?.type = Settings.listMode
     }
 
     private fun onInit() {
-        mUrlBuilder = FavListUrlBuilder()
-        mUrlBuilder!!.favCat = Settings.recentFavCat
-        mSearchMode = false
+        urlBuilder = FavListUrlBuilder().apply { favCat = Settings.recentFavCat }
+        searchMode = false
     }
 
     private fun onRestore(savedInstanceState: Bundle) {
-        mUrlBuilder = savedInstanceState.getParcelableCompat(KEY_URL_BUILDER)
-        if (mUrlBuilder == null) {
-            mUrlBuilder = FavListUrlBuilder()
-        }
-        mSearchMode = savedInstanceState.getBoolean(KEY_SEARCH_MODE)
-        mHasFirstRefresh = savedInstanceState.getBoolean(KEY_HAS_FIRST_REFRESH)
-        mFavCountArray = savedInstanceState.getIntArray(KEY_FAV_COUNT_ARRAY)
+        urlBuilder = savedInstanceState.getParcelableCompat(KEY_URL_BUILDER) ?: FavListUrlBuilder()
+        searchMode = savedInstanceState.getBoolean(KEY_SEARCH_MODE)
+        hasFirstRefresh = savedInstanceState.getBoolean(KEY_HAS_FIRST_REFRESH)
+        favCountArray = savedInstanceState.getIntArray(KEY_FAV_COUNT_ARRAY)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val hasFirstRefresh: Boolean = if (mHelper != null && 1 == mHelper!!.shownViewIndex) {
-            false
-        } else {
-            mHasFirstRefresh
-        }
-        outState.putBoolean(KEY_HAS_FIRST_REFRESH, hasFirstRefresh)
-        outState.putParcelable(KEY_URL_BUILDER, mUrlBuilder)
-        outState.putBoolean(KEY_SEARCH_MODE, mSearchMode)
-        outState.putIntArray(KEY_FAV_COUNT_ARRAY, mFavCountArray)
+        val shouldRefreshAgain = helper?.shownViewIndex == 1
+        outState.putBoolean(KEY_HAS_FIRST_REFRESH, if (shouldRefreshAgain) false else hasFirstRefresh)
+        outState.putParcelable(KEY_URL_BUILDER, urlBuilder)
+        outState.putBoolean(KEY_SEARCH_MODE, searchMode)
+        outState.putIntArray(KEY_FAV_COUNT_ARRAY, favCountArray)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mClient = null
-        mFavCatArray = null
-        mFavCountArray = null
-        mFavCountSum = 0
-        mUrlBuilder = null
+        favCatArray = null
+        favCountArray = null
+        favCountSum = 0
     }
 
     override fun onCreateView(
@@ -201,311 +184,282 @@ class FavoritesScene :
     ): View {
         val view = inflater.inflate(R.layout.scene_favorites, container, false)
         val context = requireContext()
-        val mContentLayout = view.findViewById<ContentLayout>(R.id.content_layout)
-        val activity = mainActivity!!
-        mDrawerLayout = ViewUtils.requireViewById(activity, R.id.draw_view) as DrawerLayout
-        mRecyclerView = mContentLayout.recyclerView
-        val fastScroller = mContentLayout.fastScroller
-        mSearchBar = ViewUtils.requireViewById(view, R.id.search_bar) as SearchBar
-        mFabLayout = ViewUtils.requireViewById(view, R.id.fab_layout) as FabLayout
+        val contentLayout = view.findViewById<ContentLayout>(R.id.content_layout)
+        val activity = requireNotNull(mainActivity)
+        drawerLayout = activity.findViewById(R.id.draw_view)
+        val rv = contentLayout.recyclerView.also { recyclerView = it }
+        val fastScroller = contentLayout.fastScroller
+        val bar = view.findViewById<SearchBar>(R.id.search_bar).also { searchBar = it }
+        val fab = view.findViewById<FabLayout>(R.id.fab_layout).also { fabLayout = it }
+
         ViewCompat.setWindowInsetsAnimationCallback(
             view,
             WindowInsetsAnimationHelper(
                 WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP,
-                mFabLayout,
+                fab,
             ),
         )
         val paddingTopSB = resources.getDimensionPixelOffset(R.dimen.gallery_padding_top_search_bar)
-        mHelper = FavoritesHelper()
-        mHelper!!.setEmptyString(resources.getString(R.string.gallery_list_empty_hit))
-        mContentLayout.setHelper(mHelper!!)
-        mContentLayout.fastScroller.setOnDragHandlerListener(this)
-        mContentLayout.setFitPaddingTop(paddingTopSB)
-        mAdapter = FavoritesAdapter(inflater, resources, mRecyclerView!!, Settings.listMode)
-        mRecyclerView!!.clipToPadding = false
-        mRecyclerView!!.clipChildren = false
-        mRecyclerView!!.setChoiceMode(EasyRecyclerView.CHOICE_MODE_MULTIPLE_CUSTOM)
-        mRecyclerView!!.setCustomCheckedListener(this)
+        val favHelper = FavoritesHelper().apply {
+            setEmptyString(resources.getString(R.string.gallery_list_empty_hit))
+        }
+        helper = favHelper
+        contentLayout.apply {
+            setHelper(favHelper)
+            fastScroller.setOnDragHandlerListener(this@FavoritesScene)
+            setFitPaddingTop(paddingTopSB)
+        }
+        adapter = FavoritesAdapter(inflater, resources, rv, Settings.listMode)
+        rv.apply {
+            clipToPadding = false
+            clipChildren = false
+            setChoiceMode(EasyRecyclerView.CHOICE_MODE_MULTIPLE_CUSTOM)
+            setCustomCheckedListener(this@FavoritesScene)
+        }
         fastScroller.setPadding(
             fastScroller.paddingLeft,
             fastScroller.paddingTop + paddingTopSB,
             fastScroller.paddingRight,
             fastScroller.paddingBottom,
         )
-        mLeftDrawable = DrawerArrowDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
-        mSearchBar!!.setLeftDrawable(mLeftDrawable!!)
-        mSearchBar!!.setRightDrawable(AppCompatResources.getDrawable(context, R.drawable.v_magnify_x24)!!)
-        mSearchBar!!.setHelper(this)
-        mSearchBar!!.setAllowEmptySearch(false)
+        val arrowDrawable = DrawerArrowDrawable(context, theme.resolveColor(android.R.attr.colorControlNormal))
+        leftDrawable = arrowDrawable
+        bar.apply {
+            setLeftDrawable(arrowDrawable)
+            AppCompatResources.getDrawable(context, R.drawable.v_magnify_x24)?.let(::setRightDrawable)
+            setHelper(this@FavoritesScene)
+            setAllowEmptySearch(false)
+        }
         updateSearchBar()
         updateJumpFab()
-        mSearchBarMover = SearchBarMover(this, mSearchBar!!, mRecyclerView!!)
-        mActionFabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
-        mFabLayout!!.primaryFab!!.setImageDrawable(mActionFabDrawable)
-        mFabLayout!!.setExpanded(expanded = false, animation = false)
-        mFabLayout!!.setAutoCancel(true)
-        mFabLayout!!.setHidePrimaryFab(false)
-        mFabLayout!!.setOnClickFabListener(this)
-        mFabLayout!!.setOnExpandListener(this)
-        addAboveSnackView(mFabLayout!!)
+        searchBarMover = SearchBarMover(this, bar, rv)
+        val fabDrawable = AddDeleteDrawable(context, context.getColor(R.color.primary_drawable_dark))
+        actionFabDrawable = fabDrawable
+        fab.apply {
+            primaryFab?.setImageDrawable(fabDrawable)
+            setExpanded(expanded = false, animation = false)
+            setAutoCancel(true)
+            setHidePrimaryFab(false)
+            setOnClickFabListener(this@FavoritesScene)
+            setOnExpandListener(this@FavoritesScene)
+        }
+        addAboveSnackView(fab)
 
         // Restore search mode
-        if (mSearchMode) {
-            mSearchMode = false
+        if (searchMode) {
+            searchMode = false
             enterSearchMode(false)
         }
 
         // Only refresh for the first time
-        if (!mHasFirstRefresh) {
-            mHasFirstRefresh = true
-            mHelper!!.firstRefresh()
+        if (!hasFirstRefresh) {
+            hasFirstRefresh = true
+            favHelper.firstRefresh()
         }
         return view
     }
 
-    // keyword of mUrlBuilder, fav cat of mUrlBuilder, mFavCatArray.
+    // keyword of urlBuilder, fav cat of urlBuilder, favCatArray.
     // They changed, call it
     private fun updateSearchBar() {
-        val context = context
-        if (null == context || null == mUrlBuilder || null == mSearchBar || null == mFavCatArray) {
-            return
-        }
+        context ?: return
+        val bar = searchBar ?: return
+        val cats = favCatArray ?: return
 
         // Update title
-        val favCatName: String = when (val favCat = mUrlBuilder!!.favCat) {
-            in 0..9 -> {
-                mFavCatArray!![favCat]
-            }
-            FavListUrlBuilder.FAV_CAT_LOCAL -> {
-                getString(R.string.local_favorites)
-            }
-            else -> {
-                getString(R.string.cloud_favorites)
-            }
+        val favCatName = when (val favCat = urlBuilder.favCat) {
+            in 0..9 -> cats[favCat]
+            FavListUrlBuilder.FAV_CAT_LOCAL -> getString(R.string.local_favorites)
+            else -> getString(R.string.cloud_favorites)
         }
-        val keyword = mUrlBuilder!!.keyword
+        val keyword = urlBuilder.keyword
         if (keyword.isNullOrEmpty()) {
-            if (favCatName != mOldFavCat) {
-                mSearchBar!!.setTitle(getString(R.string.favorites_title, favCatName))
+            if (favCatName != oldFavCat) {
+                bar.setTitle(getString(R.string.favorites_title, favCatName))
             }
-        } else {
-            if (favCatName != mOldFavCat ||
-                keyword != mOldKeyword
-            ) {
-                mSearchBar!!.setTitle(getString(R.string.favorites_title_2, favCatName, keyword))
-            }
+        } else if (favCatName != oldFavCat || keyword != oldKeyword) {
+            bar.setTitle(getString(R.string.favorites_title_2, favCatName, keyword))
         }
 
         // Update hint
-        if (favCatName != mOldFavCat) {
-            mSearchBar!!.setEditTextHint(getString(R.string.favorites_search_bar_hint, favCatName))
+        if (favCatName != oldFavCat) {
+            bar.setEditTextHint(getString(R.string.favorites_search_bar_hint, favCatName))
         }
-        mOldFavCat = favCatName
-        mOldKeyword = keyword
+        oldFavCat = favCatName
+        oldKeyword = keyword
 
         // Save recent fav cat
-        Settings.putRecentFavCat(mUrlBuilder!!.favCat)
+        Settings.putRecentFavCat(urlBuilder.favCat)
     }
 
     // Hide jump fab on local fav cat
     private fun updateJumpFab() {
-        if (mFabLayout != null && mUrlBuilder != null) {
-            mFabLayout!!.setSecondaryFabVisibilityAt(
-                1,
-                mUrlBuilder!!.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
-            )
-            mFabLayout!!.setSecondaryFabVisibilityAt(
-                2,
-                mUrlBuilder!!.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
-            )
+        val showJump = urlBuilder.favCat != FavListUrlBuilder.FAV_CAT_LOCAL
+        fabLayout?.apply {
+            setSecondaryFabVisibilityAt(1, showJump)
+            setSecondaryFabVisibilityAt(2, showJump)
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        if (null != mHelper) {
-            mHelper!!.destroy()
-            if (1 == mHelper!!.shownViewIndex) {
-                mHasFirstRefresh = false
+        helper?.let {
+            it.destroy()
+            if (it.shownViewIndex == 1) {
+                hasFirstRefresh = false
             }
         }
-        if (null != mRecyclerView) {
-            mRecyclerView!!.stopScroll()
-            mRecyclerView = null
-        }
-        if (null != mFabLayout) {
-            removeAboveSnackView(mFabLayout!!)
-            mFabLayout = null
-        }
-        mAdapter = null
-        mSearchBar = null
-        mSearchBarMover = null
-        mLeftDrawable = null
-        mOldFavCat = null
-        mOldKeyword = null
+        recyclerView?.stopScroll()
+        recyclerView = null
+        fabLayout?.let(::removeAboveSnackView)
+        fabLayout = null
+        adapter = null
+        searchBar = null
+        searchBarMover = null
+        leftDrawable = null
+        oldFavCat = null
+        oldKeyword = null
     }
 
     override fun onCreateDrawerView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View? {
+    ): View {
         val view = inflater.inflate(R.layout.drawer_list_rv, container, false)
         val context = requireContext()
-        val toolbar = ViewUtils.requireViewById(view, R.id.toolbar) as Toolbar
-        toolbar.setTitle(R.string.collections)
-        toolbar.inflateMenu(R.menu.drawer_favorites)
-        toolbar.setOnMenuItemClickListener { item: MenuItem ->
-            val id = item.itemId
-            if (id == R.id.action_default_favorites_slot) {
-                val items = arrayOfNulls<String>(12)
-                items[0] = getString(R.string.let_me_select)
-                items[1] = getString(R.string.local_favorites)
-                val favCat = Settings.favCat
-                System.arraycopy(favCat, 0, items, 2, 10)
-                AlertDialog.Builder(context)
-                    .setTitle(R.string.default_favorites_collection)
-                    .setItems(items) { _: DialogInterface?, which: Int ->
-                        Settings.putDefaultFavSlot(
-                            which - 2,
-                        )
-                        if (which == 0) {
-                            Settings.putNeverAddFavNotes(false)
+        view.findViewById<Toolbar>(R.id.toolbar).apply {
+            setTitle(R.string.collections)
+            inflateMenu(R.menu.drawer_favorites)
+            setOnMenuItemClickListener { item ->
+                if (item.itemId == R.id.action_default_favorites_slot) {
+                    val items = buildList {
+                        add(getString(R.string.let_me_select))
+                        add(getString(R.string.local_favorites))
+                        addAll(Settings.favCat)
+                    }.toTypedArray()
+                    AlertDialog.Builder(context)
+                        .setTitle(R.string.default_favorites_collection)
+                        .setItems(items) { _, which ->
+                            Settings.putDefaultFavSlot(which - 2)
+                            if (which == 0) {
+                                Settings.putNeverAddFavNotes(false)
+                            }
                         }
-                    }
-                    .show()
-                return@setOnMenuItemClickListener true
+                        .show()
+                    true
+                } else {
+                    false
+                }
             }
-            false
         }
-        val recyclerView = view.findViewById<EasyRecyclerView>(R.id.recycler_view_drawer)
-        recyclerView.layoutManager = LinearLayoutManager(context)
-        val decoration = LinearDividerItemDecoration(
-            LinearDividerItemDecoration.VERTICAL,
-            theme.resolveColor(R.attr.dividerColor),
-            LayoutUtils.dpToPx(context, 1f),
-        )
-        decoration.setShowLastDivider(true)
-        recyclerView.addItemDecoration(decoration)
-        mDrawerAdapter = FavDrawerAdapter(inflater)
-        recyclerView.adapter = mDrawerAdapter
+        val favDrawerAdapter = FavDrawerAdapter(inflater).also { drawerAdapter = it }
+        view.findViewById<EasyRecyclerView>(R.id.recycler_view_drawer).apply {
+            layoutManager = LinearLayoutManager(context)
+            addItemDecoration(
+                LinearDividerItemDecoration(
+                    LinearDividerItemDecoration.VERTICAL,
+                    theme.resolveColor(R.attr.dividerColor),
+                    LayoutUtils.dpToPx(context, 1f),
+                ).apply { setShowLastDivider(true) },
+            )
+            adapter = favDrawerAdapter
+        }
         return view
     }
 
     override fun onDestroyDrawerView() {
         super.onDestroyDrawerView()
-        mDrawerAdapter = null
+        drawerAdapter = null
     }
 
     override fun onBackPressed() {
-        if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-            mRecyclerView!!.outOfCustomChoiceMode()
-        } else if (mFabLayout != null && mFabLayout!!.isExpanded) {
-            mFabLayout!!.toggle()
-        } else if (mSearchMode) {
-            exitSearchMode()
-        } else {
-            finish()
+        val rv = recyclerView
+        val fab = fabLayout
+        when {
+            rv != null && rv.isInCustomChoice -> rv.outOfCustomChoiceMode()
+            fab != null && fab.isExpanded -> fab.toggle()
+            searchMode -> exitSearchMode()
+            else -> finish()
         }
     }
 
     override fun onStartDragHandler() {
-        // Lock right drawer
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
     }
 
     override fun onEndDragHandler() {
-        // Restore right drawer
-        if (null != mRecyclerView && !mRecyclerView!!.isInCustomChoice) {
+        if (recyclerView?.isInCustomChoice == false) {
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
         }
-        mSearchBarMover?.returnSearchBarPosition()
+        searchBarMover?.returnSearchBarPosition()
     }
 
     fun onItemClick(view: View, position: Int): Boolean {
-        if (mDrawerLayout != null && mDrawerLayout!!.isDrawerOpen(GravityCompat.END)) {
-            // Skip if in search mode
-            if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-                return false
-            }
-            if (mUrlBuilder == null || mHelper == null) {
-                return false
-            }
-
+        val rv = recyclerView
+        val currentHelper = helper
+        if (drawerLayout?.isDrawerOpen(GravityCompat.END) == true) {
+            if (rv?.isInCustomChoice == true || currentHelper == null) return false
             // Local favorite position is 0, All favorite position is 1, so position - 2 is OK
             val newFavCat = position - 2
-
-            // Check is the same
-            if (mUrlBuilder!!.favCat == newFavCat) {
-                return true
-            }
+            if (urlBuilder.favCat == newFavCat) return true
             exitSearchMode()
-            mUrlBuilder!!.keyword = null
-            mUrlBuilder!!.favCat = newFavCat
+            urlBuilder.keyword = null
+            urlBuilder.favCat = newFavCat
             updateSearchBar()
             updateJumpFab()
-            mHelper!!.refresh()
+            currentHelper.refresh()
             closeDrawer(GravityCompat.END)
-        } else {
-            if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-                mRecyclerView!!.toggleItemChecked(position)
-            } else if (mHelper != null) {
-                val gi = mHelper!!.dataAt(position) ?: return false
-                val args = Bundle()
-                args.putString(
-                    GalleryDetailScene.KEY_ACTION,
-                    GalleryDetailScene.ACTION_GALLERY_INFO,
-                )
-                args.putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
-                val announcer = Announcer(
-                    GalleryDetailScene::class.java,
-                    args,
-                    view.findViewById<View>(R.id.thumb)?.let(::EnterGalleryDetailTransaction),
-                )
-                startScene(announcer)
+        } else if (rv?.isInCustomChoice == true) {
+            rv.toggleItemChecked(position)
+        } else if (currentHelper != null) {
+            val gi = currentHelper.dataAt(position) ?: return false
+            val args = Bundle().apply {
+                putString(GalleryDetailScene.KEY_ACTION, GalleryDetailScene.ACTION_GALLERY_INFO)
+                putParcelable(GalleryDetailScene.KEY_GALLERY_INFO, gi)
             }
+            val announcer = Announcer(
+                GalleryDetailScene::class.java,
+                args,
+                view.findViewById<View>(R.id.thumb)?.let(::EnterGalleryDetailTransaction),
+            )
+            startScene(announcer)
         }
         return true
     }
 
     fun onItemLongClick(position: Int): Boolean {
-        // Can not into
-        if (mRecyclerView != null && !mSearchMode) {
-            if (!mRecyclerView!!.isInCustomChoice) {
-                mRecyclerView!!.intoCustomChoiceMode()
+        val rv = recyclerView ?: return true
+        if (!searchMode) {
+            if (!rv.isInCustomChoice) {
+                rv.intoCustomChoiceMode()
             }
-            mRecyclerView!!.toggleItemChecked(position)
+            rv.toggleItemChecked(position)
         }
         return true
     }
 
     // SearchBarMover.Helper
-    override fun isValidView(recyclerView: RecyclerView): Boolean = recyclerView == mRecyclerView
+    override fun isValidView(recyclerView: RecyclerView): Boolean = recyclerView == this.recyclerView
 
     // SearchBarMover.Helper
-    override fun getValidRecyclerView(): RecyclerView? = mRecyclerView
+    override fun getValidRecyclerView(): RecyclerView? = recyclerView
 
     // SearchBarMover.Helper
     override fun forceShowSearchBar(): Boolean = false
 
     // SearchBar.Helper
     override fun onClickTitle() {
-        // Skip if in search mode
-        if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-            return
-        }
-        if (!mSearchMode) {
+        if (recyclerView?.isInCustomChoice == true) return
+        if (!searchMode) {
             enterSearchMode(true)
         }
     }
 
     // SearchBar.Helper
     override fun onClickLeftIcon() {
-        // Skip if in search mode
-        if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-            return
-        }
-        if (mSearchMode) {
+        if (recyclerView?.isInCustomChoice == true) return
+        if (searchMode) {
             exitSearchMode()
         } else {
             toggleDrawer(GravityCompat.START)
@@ -514,17 +468,16 @@ class FavoritesScene :
 
     // SearchBar.Helper
     override fun onClickRightIcon() {
-        // Skip if in search mode
-        if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-            return
-        }
-        if (!mSearchMode) {
+        if (recyclerView?.isInCustomChoice == true) return
+        if (!searchMode) {
             enterSearchMode(true)
-        } else if (mSearchBar != null) {
-            if (mSearchBar!!.getEditText().length() == 0) {
-                exitSearchMode()
-            } else {
-                mSearchBar!!.applySearch()
+        } else {
+            searchBar?.let { bar ->
+                if (bar.getEditText().length() == 0) {
+                    exitSearchMode()
+                } else {
+                    bar.applySearch()
+                }
             }
         }
     }
@@ -534,17 +487,12 @@ class FavoritesScene :
 
     // SearchBar.Helper
     override fun onApplySearch(query: String) {
-        // Skip if in search mode
-        if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-            return
-        }
-        if (mUrlBuilder == null || mHelper == null) {
-            return
-        }
+        if (recyclerView?.isInCustomChoice == true) return
+        val currentHelper = helper ?: return
         exitSearchMode()
-        mUrlBuilder!!.keyword = query
+        urlBuilder.keyword = query
         updateSearchBar()
-        mHelper!!.refresh()
+        currentHelper.refresh()
     }
 
     // SearchBar.Helper
@@ -557,168 +505,197 @@ class FavoritesScene :
 
     override fun onExpand(expanded: Boolean) {
         if (expanded) {
-            mActionFabDrawable!!.setDelete(ANIMATE_TIME)
+            actionFabDrawable?.setDelete(ANIMATE_TIME)
         } else {
-            mActionFabDrawable!!.setAdd(ANIMATE_TIME)
+            actionFabDrawable?.setAdd(ANIMATE_TIME)
         }
     }
 
     override fun onClickPrimaryFab(view: FabLayout, fab: FloatingActionButton) {
-        if (mRecyclerView != null && mFabLayout != null) {
-            if (mRecyclerView!!.isInCustomChoice) {
-                mRecyclerView!!.outOfCustomChoiceMode()
-            } else {
-                mFabLayout!!.toggle()
-            }
+        val rv = recyclerView ?: return
+        val layout = fabLayout ?: return
+        if (rv.isInCustomChoice) {
+            rv.outOfCustomChoiceMode()
+        } else {
+            layout.toggle()
         }
     }
 
     private fun showGoToDialog() {
-        val context = context
-        if (null == context || null == mHelper) {
-            return
-        }
-        val initial = LocalDate(2007, 3, 21)
-        val yesterday = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY)
-        val initialMillis = initial.toEpochMillis()
-        val yesterdayMillis = yesterday.toEpochMillis()
-        val listValidators = mutableListOf<DateValidator>()
-        listValidators.add(DateValidatorPointForward.from(initialMillis))
-        listValidators.add(DateValidatorPointBackward.before(yesterdayMillis))
-        val constraintsBuilder = CalendarConstraints.Builder()
+        context ?: return
+        helper ?: return
+        val initialMillis = LocalDate(2007, 3, 21).toEpochMillis()
+        val yesterdayMillis = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY).toEpochMillis()
+        val constraints = CalendarConstraints.Builder()
             .setStart(initialMillis)
             .setEnd(yesterdayMillis)
-            .setValidator(CompositeDateValidator.allOf(listValidators))
+            .setValidator(
+                CompositeDateValidator.allOf(
+                    listOf(
+                        DateValidatorPointForward.from(initialMillis),
+                        DateValidatorPointBackward.before(yesterdayMillis),
+                    ),
+                ),
+            )
+            .build()
         val datePicker = MaterialDatePicker.Builder.datePicker()
-            .setCalendarConstraints(constraintsBuilder.build())
+            .setCalendarConstraints(constraints)
             .setTitleText(R.string.go_to)
             .setSelection(yesterdayMillis)
             .build()
         datePicker.show(requireActivity().supportFragmentManager, "date-picker")
-        datePicker.addOnPositiveButtonClickListener { v: Long? ->
-            mHelper!!.goTo(
-                v!!,
-                true,
-            )
+        datePicker.addOnPositiveButtonClickListener { v ->
+            if (v != null) {
+                helper?.goTo(v, true)
+            }
         }
     }
 
     override fun onClickSecondaryFab(view: FabLayout, fab: FloatingActionButton, position: Int) {
-        val context = context
-        if (null == context || null == mRecyclerView || null == mHelper) {
-            return
-        }
-        if (!mRecyclerView!!.isInCustomChoice) {
+        val context = context ?: return
+        val rv = recyclerView ?: return
+        val currentHelper = helper ?: return
+        if (!rv.isInCustomChoice) {
             when (position) {
-                // Open right
-                0 -> openDrawer(GravityCompat.END)
-                // Go to
-                1 -> showGoToDialog()
-                // Last page
-                2 -> mHelper!!.goTo("1-0", false)
-                // Refresh
-                3 -> mHelper!!.refresh()
+                0 -> openDrawer(GravityCompat.END) // Open right
+                1 -> showGoToDialog() // Go to
+                2 -> currentHelper.goTo("1-0", false) // Last page
+                3 -> currentHelper.refresh() // Refresh
             }
             view.isExpanded = false
             return
         }
-        mModifyGiList.clear()
-        mRecyclerView!!.checkedItemPositions?.let {
-            for (i in 0 until it.size) {
-                if (it.valueAt(i)) {
-                    mHelper!!.dataAt(it.keyAt(i))?.let { gi ->
-                        mModifyGiList.add(gi)
-                    }
+        modifyGiList.clear()
+        rv.checkedItemPositions?.let { checked ->
+            for (i in 0 until checked.size) {
+                if (checked.valueAt(i)) {
+                    currentHelper.dataAt(checked.keyAt(i))?.let(modifyGiList::add)
                 }
             }
         }
         when (position) {
-            // Check all
-            4 -> mRecyclerView!!.checkAll()
-            // Download
-            5 -> {
-                val activity: Activity? = mainActivity
-                if (activity != null) {
-                    // CommonOperations Actions
-                    CommonOperations.startDownload(mainActivity!!, mModifyGiList, false)
-                }
-                mModifyGiList.clear()
-                if (mRecyclerView != null && mRecyclerView!!.isInCustomChoice) {
-                    mRecyclerView!!.outOfCustomChoiceMode()
+            4 -> rv.checkAll() // Check all
+            5 -> { // Download
+                mainActivity?.let { CommonOperations.startDownload(it, modifyGiList, false) }
+                modifyGiList.clear()
+                if (rv.isInCustomChoice) {
+                    rv.outOfCustomChoiceMode()
                 }
             }
-            // Delete
-            6 -> {
-                val helper = DeleteDialogHelper()
-                AlertDialog.Builder(context)
-                    .setTitle(R.string.delete_favorites_dialog_title)
-                    .setMessage(
-                        getString(
-                            R.string.delete_favorites_dialog_message,
-                            mModifyGiList.size,
-                        ),
-                    )
-                    .setPositiveButton(android.R.string.ok, helper)
-                    .setOnCancelListener(helper)
-                    .show()
-            }
-            // Move
-            7 -> {
-                val helper = MoveDialogHelper()
-                // First is local favorite, the other 10 is cloud favorite
-                val array = arrayOfNulls<String>(11)
-                array[0] = getString(R.string.local_favorites)
-                System.arraycopy(Settings.favCat, 0, array, 1, 10)
-                AlertDialog.Builder(context)
-                    .setTitle(R.string.move_favorites_dialog_title)
-                    .setItems(array, helper)
-                    .setOnCancelListener(helper)
-                    .show()
-            }
+            6 -> showDeleteDialog(context) // Delete
+            7 -> showMoveDialog(context) // Move
         }
     }
 
+    private fun showDeleteDialog(context: Context) {
+        AlertDialog.Builder(context)
+            .setTitle(R.string.delete_favorites_dialog_title)
+            .setMessage(getString(R.string.delete_favorites_dialog_message, modifyGiList.size))
+            .setPositiveButton(android.R.string.ok) { _, which ->
+                if (which != DialogInterface.BUTTON_POSITIVE) return@setPositiveButton
+                val rv = recyclerView ?: return@setPositiveButton
+                val currentHelper = helper ?: return@setPositiveButton
+                rv.outOfCustomChoiceMode()
+                favSlot = -2
+                if (urlBuilder.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
+                    val gidArray = modifyGiList.map { it.gid }.toLongArray()
+                    EhDB.removeLocalFavorites(gidArray)
+                    updateHistoryFavSlot(gidArray, favSlot)
+                    modifyGiList.clear()
+                    currentHelper.refresh()
+                } else {
+                    enableModify = true
+                    modifyFavCat = -1
+                    modifyAdd = false
+                    currentHelper.refresh()
+                }
+            }
+            .setOnCancelListener { modifyGiList.clear() }
+            .show()
+    }
+
+    private fun showMoveDialog(context: Context) {
+        // First is local favorite, the other 10 is cloud favorite
+        val array = buildList {
+            add(getString(R.string.local_favorites))
+            addAll(Settings.favCat)
+        }.toTypedArray()
+        AlertDialog.Builder(context)
+            .setTitle(R.string.move_favorites_dialog_title)
+            .setItems(array) { _, which ->
+                val rv = recyclerView ?: return@setItems
+                val currentHelper = helper ?: return@setItems
+                val srcCat = urlBuilder.favCat
+                val dstCat = if (which == 0) FavListUrlBuilder.FAV_CAT_LOCAL else which - 1
+                if (srcCat == dstCat) return@setItems
+                rv.outOfCustomChoiceMode()
+                when {
+                    srcCat == FavListUrlBuilder.FAV_CAT_LOCAL -> {
+                        val gidArray = modifyGiList.map { it.gid }.toLongArray()
+                        EhDB.removeLocalFavorites(gidArray)
+                        enableModify = true
+                        modifyFavCat = dstCat
+                        modifyAdd = true
+                        favSlot = dstCat
+                    }
+                    dstCat == FavListUrlBuilder.FAV_CAT_LOCAL -> {
+                        EhDB.putLocalFavorites(modifyGiList)
+                        enableModify = true
+                        modifyFavCat = -1
+                        modifyAdd = false
+                        favSlot = -1
+                    }
+                    else -> {
+                        enableModify = true
+                        modifyFavCat = dstCat
+                        modifyAdd = false
+                        favSlot = dstCat
+                    }
+                }
+                currentHelper.refresh()
+            }
+            .setOnCancelListener { modifyGiList.clear() }
+            .show()
+    }
+
     private fun showNormalFabs() {
-        // Delay showing normal fabs to avoid mutation
         SimpleHandler.instance.removeCallbacks(showNormalFabsRunnable)
         SimpleHandler.instance.postDelayed(showNormalFabsRunnable, 300)
     }
 
     private fun showSelectionFabs() {
         SimpleHandler.instance.removeCallbacks(showNormalFabsRunnable)
-        if (mFabLayout != null) {
-            mFabLayout!!.setSecondaryFabVisibilityAt(0, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(1, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(2, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(3, false)
-            mFabLayout!!.setSecondaryFabVisibilityAt(4, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(5, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(6, true)
-            mFabLayout!!.setSecondaryFabVisibilityAt(7, true)
+        fabLayout?.apply {
+            setSecondaryFabVisibilityAt(0, false)
+            setSecondaryFabVisibilityAt(1, false)
+            setSecondaryFabVisibilityAt(2, false)
+            setSecondaryFabVisibilityAt(3, false)
+            setSecondaryFabVisibilityAt(4, true)
+            setSecondaryFabVisibilityAt(5, true)
+            setSecondaryFabVisibilityAt(6, true)
+            setSecondaryFabVisibilityAt(7, true)
         }
     }
 
     override fun onIntoCustomChoice(view: EasyRecyclerView) {
-        if (mFabLayout != null) {
+        fabLayout?.let { fab ->
             showSelectionFabs()
-            mFabLayout!!.setAutoCancel(false)
+            fab.setAutoCancel(false)
             // Delay expanding action to make layout work fine
-            SimpleHandler.instance.post { mFabLayout!!.isExpanded = true }
+            SimpleHandler.instance.post { fab.isExpanded = true }
         }
-        mHelper?.setRefreshLayoutEnable(false)
-        // Lock drawer
+        helper?.setRefreshLayoutEnable(false)
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
     }
 
     override fun onOutOfCustomChoice(view: EasyRecyclerView) {
-        if (mFabLayout != null) {
+        fabLayout?.let { fab ->
             showNormalFabs()
-            mFabLayout!!.setAutoCancel(true)
-            mFabLayout!!.isExpanded = false
+            fab.setAutoCancel(true)
+            fab.isExpanded = false
         }
-        mHelper?.setRefreshLayoutEnable(true)
-        // Unlock drawer
+        helper?.setRefreshLayoutEnable(true)
         setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
         setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
     }
@@ -735,106 +712,85 @@ class FavoritesScene :
     }
 
     private fun enterSearchMode(animation: Boolean) {
-        if (mSearchMode || mSearchBar == null || mSearchBarMover == null || mLeftDrawable == null) {
-            return
-        }
-        mSearchMode = true
-        mSearchBar!!.setState(SearchBar.STATE_SEARCH_LIST, animation)
-        mSearchBarMover!!.returnSearchBarPosition(animation)
-        mLeftDrawable!!.setArrow(ANIMATE_TIME)
+        if (searchMode) return
+        val bar = searchBar ?: return
+        val mover = searchBarMover ?: return
+        val drawable = leftDrawable ?: return
+        searchMode = true
+        bar.setState(SearchBar.STATE_SEARCH_LIST, animation)
+        mover.returnSearchBarPosition(animation)
+        drawable.setArrow(ANIMATE_TIME)
     }
 
     private fun exitSearchMode() {
-        if (!mSearchMode || mSearchBar == null || mSearchBarMover == null || mLeftDrawable == null) {
-            return
-        }
-        mSearchMode = false
-        mSearchBar!!.setState(SearchBar.STATE_NORMAL, true)
-        mSearchBarMover!!.returnSearchBarPosition()
-        mLeftDrawable!!.setMenu(ANIMATE_TIME)
+        if (!searchMode) return
+        val bar = searchBar ?: return
+        val mover = searchBarMover ?: return
+        val drawable = leftDrawable ?: return
+        searchMode = false
+        bar.setState(SearchBar.STATE_NORMAL, true)
+        mover.returnSearchBarPosition()
+        drawable.setMenu(ANIMATE_TIME)
     }
 
     private fun onGetFavoritesSuccess(result: FavoritesParser.Result, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            if (mFavCatArray != null) {
-                System.arraycopy(result.catArray, 0, mFavCatArray!!, 0, 10)
-            }
-            mFavCountArray = result.countArray
-            mFavCountSum = 0
-            for (i in 0..9) {
-                mFavCountSum += mFavCountArray!![i]
-            }
-            Settings.putFavCloudCount(mFavCountSum)
-            updateSearchBar()
-            mHelper!!.onGetPageData(taskId, 0, 0, result.prev, result.next, result.galleryInfoList)
-            mDrawerAdapter?.notifyDataSetChanged()
-        }
+        val currentHelper = helper ?: return
+        if (!currentHelper.isCurrentTask(taskId)) return
+        favCatArray?.let { System.arraycopy(result.catArray, 0, it, 0, 10) }
+        val counts = result.countArray
+        favCountArray = counts
+        favCountSum = counts.take(10).sum()
+        Settings.putFavCloudCount(favCountSum)
+        updateSearchBar()
+        currentHelper.onGetPageData(taskId, 0, 0, result.prev, result.next, result.galleryInfoList)
+        drawerAdapter?.notifyDataSetChanged()
     }
 
     private fun onGetFavoritesFailure(e: Exception, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            mHelper!!.onGetException(taskId, e)
-        }
+        helper?.takeIf { it.isCurrentTask(taskId) }?.onGetException(taskId, e)
     }
 
     private fun onGetFavoritesLocal(keyword: String?, taskId: Int) {
-        if (mHelper != null && mHelper!!.isCurrentTask(taskId)) {
-            val list: List<GalleryInfo> = if (keyword.isNullOrEmpty()) {
-                // DB Actions
-                EhDB.allLocalFavorites
-            } else {
-                // DB Actions
-                EhDB.searchLocalFavorites(keyword)
-            }
-            if (list.isEmpty()) {
-                mHelper!!.onGetPageData(taskId, 0, 0, null, null, list)
-            } else {
-                mHelper!!.onGetPageData(taskId, 1, 0, null, null, list)
-            }
-            if (keyword.isNullOrEmpty()) {
-                mFavLocalCount = list.size
-                Settings.putFavLocalCount(mFavLocalCount)
-                mDrawerAdapter?.notifyDataSetChanged()
-            }
+        val currentHelper = helper ?: return
+        if (!currentHelper.isCurrentTask(taskId)) return
+        val list = if (keyword.isNullOrEmpty()) {
+            EhDB.allLocalFavorites
+        } else {
+            EhDB.searchLocalFavorites(keyword)
+        }
+        currentHelper.onGetPageData(taskId, if (list.isEmpty()) 0 else 1, 0, null, null, list)
+        if (keyword.isNullOrEmpty()) {
+            favLocalCount = list.size
+            Settings.putFavLocalCount(favLocalCount)
+            drawerAdapter?.notifyDataSetChanged()
         }
     }
 
-    // Update fav cat on history
     private fun updateHistoryFavSlot(gidArray: LongArray?, slot: Int) {
-        if (gidArray != null) {
-            for (gid in gidArray) {
-                // DB Actions
-                EhDB.updateHistoryFavSlot(gid, slot)
-            }
-        }
+        gidArray?.forEach { gid -> EhDB.updateHistoryFavSlot(gid, slot) }
     }
 
     private class FavDrawerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        val key: TextView = ViewUtils.requireViewById(itemView, R.id.key) as TextView
-        val value: TextView = ViewUtils.requireViewById(itemView, R.id.value) as TextView
+        val key: TextView = itemView.findViewById(R.id.key)
+        val value: TextView = itemView.findViewById(R.id.value)
     }
 
     private inner class AddFavoritesListener(
         context: Context,
-        private val mTaskId: Int,
-        private val mKeyword: String?,
-        private val mBackup: List<GalleryInfo>,
-        private val mGidArray: LongArray?,
-        private val mSlot: Int,
+        private val taskId: Int,
+        private val keyword: String?,
+        private val backup: List<GalleryInfo>,
+        private val gidArray: LongArray?,
+        private val slot: Int,
     ) : EhCallback<FavoritesScene?, Void?>(context) {
         override fun onSuccess(result: Void?) {
-            val scene = this@FavoritesScene
-            scene.updateHistoryFavSlot(mGidArray, mSlot)
-            scene.onGetFavoritesLocal(mKeyword, mTaskId)
+            updateHistoryFavSlot(gidArray, slot)
+            onGetFavoritesLocal(keyword, taskId)
         }
 
         override fun onFailure(e: Exception) {
-            // TODO It's a failure, add all of backup back to db.
-            // But how to known which one is failed?
-            // DB Actions
-            EhDB.putLocalFavorites(mBackup)
-            val scene = this@FavoritesScene
-            scene.onGetFavoritesLocal(mKeyword, mTaskId)
+            EhDB.putLocalFavorites(backup)
+            onGetFavoritesLocal(keyword, taskId)
         }
 
         override fun onCancel() {}
@@ -842,166 +798,67 @@ class FavoritesScene :
 
     private inner class GetFavoritesListener(
         context: Context,
-        private val mTaskId: Int,
+        private val taskId: Int,
         // Local fav is shown now, but operation need be done for cloud fav
-        private val mLocal: Boolean,
-        private val mKeyword: String?,
-        private val mGidArray: LongArray?,
-        private val mSlot: Int,
+        private val local: Boolean,
+        private val keyword: String?,
+        private val gidArray: LongArray?,
+        private val slot: Int,
     ) : EhCallback<FavoritesScene?, FavoritesParser.Result>(context) {
         override fun onSuccess(result: FavoritesParser.Result) {
-            // Put fav cat
             Settings.favCat = result.catArray
             Settings.favCount = result.countArray
-            val scene = this@FavoritesScene
-            scene.updateHistoryFavSlot(mGidArray, mSlot)
-            if (mLocal) {
-                scene.onGetFavoritesLocal(mKeyword, mTaskId)
+            updateHistoryFavSlot(gidArray, slot)
+            if (local) {
+                onGetFavoritesLocal(keyword, taskId)
             } else {
-                scene.onGetFavoritesSuccess(result, mTaskId)
+                onGetFavoritesSuccess(result, taskId)
             }
         }
 
         override fun onFailure(e: Exception) {
-            val scene = this@FavoritesScene
-            if (mLocal) {
+            if (local) {
                 Log.e("FavoritesScene", "Error", e)
-                scene.onGetFavoritesLocal(mKeyword, mTaskId)
+                onGetFavoritesLocal(keyword, taskId)
             } else {
-                scene.onGetFavoritesFailure(e, mTaskId)
+                onGetFavoritesFailure(e, taskId)
             }
         }
 
         override fun onCancel() {}
     }
 
-    private inner class FavDrawerAdapter(private val mInflater: LayoutInflater) : RecyclerView.Adapter<FavDrawerHolder>() {
+    private inner class FavDrawerAdapter(private val inflater: LayoutInflater) : RecyclerView.Adapter<FavDrawerHolder>() {
         override fun getItemViewType(position: Int): Int = position
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FavDrawerHolder = FavDrawerHolder(mInflater.inflate(R.layout.item_drawer_favorites, parent, false))
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FavDrawerHolder = FavDrawerHolder(inflater.inflate(R.layout.item_drawer_favorites, parent, false))
 
         @SuppressLint("SetTextI18n")
         override fun onBindViewHolder(holder: FavDrawerHolder, position: Int) {
             when (position) {
                 0 -> {
                     holder.key.setText(R.string.local_favorites)
-                    holder.value.text = mFavLocalCount.toString()
+                    holder.value.text = favLocalCount.toString()
                     holder.itemView.isEnabled = true
                 }
                 1 -> {
                     holder.key.setText(R.string.cloud_favorites)
-                    holder.value.text = mFavCountSum.toString()
+                    holder.value.text = favCountSum.toString()
                     holder.itemView.isEnabled = true
                 }
                 else -> {
-                    if (null == mFavCatArray || null == mFavCountArray || mFavCatArray!!.size < position - 1 || mFavCountArray!!.size < position - 1) {
-                        return
-                    }
-                    holder.key.text = mFavCatArray!![position - 2]
-                    holder.value.text = mFavCountArray!![position - 2].toString()
+                    val cats = favCatArray ?: return
+                    val counts = favCountArray ?: return
+                    if (cats.size < position - 1 || counts.size < position - 1) return
+                    holder.key.text = cats[position - 2]
+                    holder.value.text = counts[position - 2].toString()
                     holder.itemView.isEnabled = true
                 }
             }
             holder.itemView.setOnClickListener { onItemClick(holder.itemView, position) }
         }
 
-        override fun getItemCount(): Int = if (null == mFavCatArray) {
-            2
-        } else {
-            12
-        }
-    }
-
-    private inner class DeleteDialogHelper :
-        DialogInterface.OnClickListener,
-        DialogInterface.OnCancelListener {
-        override fun onClick(dialog: DialogInterface, which: Int) {
-            if (which != DialogInterface.BUTTON_POSITIVE) {
-                return
-            }
-            if (mRecyclerView == null || mHelper == null || mUrlBuilder == null) {
-                return
-            }
-            mRecyclerView!!.outOfCustomChoiceMode()
-            mFavSlot = -2
-            if (mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) { // Delete local fav
-                val gidArray = LongArray(mModifyGiList.size)
-                var i = 0
-                val n = mModifyGiList.size
-                while (i < n) {
-                    gidArray[i] = mModifyGiList[i].gid
-                    i++
-                }
-                // DB Actions
-                EhDB.removeLocalFavorites(gidArray)
-                updateHistoryFavSlot(gidArray, mFavSlot)
-                mModifyGiList.clear()
-                mHelper!!.refresh()
-            } else { // Delete cloud fav
-                mEnableModify = true
-                mModifyFavCat = -1
-                mModifyAdd = false
-                mHelper!!.refresh()
-            }
-        }
-
-        override fun onCancel(dialog: DialogInterface) {
-            mModifyGiList.clear()
-        }
-    }
-
-    private inner class MoveDialogHelper :
-        DialogInterface.OnClickListener,
-        DialogInterface.OnCancelListener {
-        override fun onClick(dialog: DialogInterface, which: Int) {
-            if (mRecyclerView == null || mHelper == null || mUrlBuilder == null) {
-                return
-            }
-            val srcCat = mUrlBuilder!!.favCat
-            val dstCat: Int = if (which == 0) {
-                FavListUrlBuilder.FAV_CAT_LOCAL
-            } else {
-                which - 1
-            }
-            if (srcCat == dstCat) {
-                return
-            }
-            mRecyclerView!!.outOfCustomChoiceMode()
-            if (srcCat == FavListUrlBuilder.FAV_CAT_LOCAL) { // Move from local to cloud
-                val gidArray = LongArray(mModifyGiList.size)
-                var i = 0
-                val n = mModifyGiList.size
-                while (i < n) {
-                    gidArray[i] = mModifyGiList[i].gid
-                    i++
-                }
-                // DB Actions
-                EhDB.removeLocalFavorites(gidArray)
-                mEnableModify = true
-                mModifyFavCat = dstCat
-                mModifyAdd = true
-                mFavSlot = dstCat
-                mHelper!!.refresh()
-            } else if (dstCat == FavListUrlBuilder.FAV_CAT_LOCAL) { // Move from cloud to local
-                // DB Actions
-                EhDB.putLocalFavorites(mModifyGiList)
-                mEnableModify = true
-                mModifyFavCat = -1
-                mModifyAdd = false
-                mFavSlot = -1
-                mHelper!!.refresh()
-            } else {
-                mEnableModify = true
-                mModifyFavCat = dstCat
-                mModifyAdd = false
-                mFavSlot = dstCat
-                mHelper!!.refresh()
-            }
-        }
-
-        override fun onCancel(dialog: DialogInterface) {
-            mModifyGiList.clear()
-        }
+        override fun getItemCount(): Int = if (favCatArray == null) 2 else 12
     }
 
     private inner class FavoritesAdapter(
@@ -1010,7 +867,7 @@ class FavoritesScene :
         recyclerView: RecyclerView,
         type: Int,
     ) : GalleryAdapter(inflater, resources, recyclerView, type, false) {
-        override fun getItemCount(): Int = if (null != mHelper) mHelper!!.size else 0
+        override fun getItemCount(): Int = helper?.size ?: 0
 
         override fun onItemClick(view: View, position: Int) {
             this@FavoritesScene.onItemClick(view, position)
@@ -1018,7 +875,7 @@ class FavoritesScene :
 
         override fun onItemLongClick(view: View, position: Int): Boolean = this@FavoritesScene.onItemLongClick(position)
 
-        override fun getDataAt(position: Int): GalleryInfo? = if (null != mHelper) mHelper!!.dataAt(position) else null
+        override fun getDataAt(position: Int): GalleryInfo? = helper?.dataAt(position)
     }
 
     private inner class FavoritesHelper : GalleryInfoContentHelper() {
@@ -1029,91 +886,48 @@ class FavoritesScene :
             index: String?,
             isNext: Boolean,
         ) {
-            val activity = mainActivity
-            if (null == activity || null == mUrlBuilder || null == mClient) {
-                return
-            }
-            if (mEnableModify) {
-                mEnableModify = false
-                val local = mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL
-                val gidArray = LongArray(mModifyGiList.size)
-                if (mModifyAdd) {
-                    val tokenArray = arrayOfNulls<String>(mModifyGiList.size)
-                    var i = 0
-                    val n = mModifyGiList.size
-                    while (i < n) {
-                        val gi = mModifyGiList[i]
-                        gidArray[i] = gi.gid
-                        tokenArray[i] = gi.token
-                        i++
-                    }
-                    val modifyGiListBackup: List<GalleryInfo> = ArrayList(mModifyGiList)
-                    mModifyGiList.clear()
-                    val request = EhRequest()
-                    request.setMethod(EhClient.METHOD_ADD_FAVORITES_RANGE)
-                    request.setCallback(
-                        AddFavoritesListener(
-                            context,
-                            taskId,
-                            mUrlBuilder!!.keyword,
-                            modifyGiListBackup,
-                            gidArray,
-                            mFavSlot,
-                        ),
-                    )
-                    request.setArgs(gidArray, tokenArray, mModifyFavCat)
-                    request.enqueue(this@FavoritesScene)
+            mainActivity ?: return
+            if (enableModify) {
+                enableModify = false
+                val local = urlBuilder.favCat == FavListUrlBuilder.FAV_CAT_LOCAL
+                val gidArray = modifyGiList.map { it.gid }.toLongArray()
+                if (modifyAdd) {
+                    val tokenArray = modifyGiList.map { it.token }.toTypedArray()
+                    val modifyGiListBackup = modifyGiList.toList()
+                    modifyGiList.clear()
+                    EhRequest().apply {
+                        setMethod(EhClient.METHOD_ADD_FAVORITES_RANGE)
+                        setCallback(
+                            AddFavoritesListener(context, taskId, urlBuilder.keyword, modifyGiListBackup, gidArray, favSlot),
+                        )
+                        setArgs(gidArray, tokenArray, modifyFavCat)
+                    }.enqueue(this@FavoritesScene)
                 } else {
-                    var i = 0
-                    val n = mModifyGiList.size
-                    while (i < n) {
-                        gidArray[i] = mModifyGiList[i].gid
-                        i++
-                    }
-                    mModifyGiList.clear()
-                    val url: String = if (local) {
-                        // Local fav is shown now, but operation need be done for cloud fav
-                        EhUrl.favoritesUrl
-                    } else {
-                        mUrlBuilder!!.build()
-                    }
-                    mUrlBuilder!!.setIndex(index, true)
-                    val request = EhRequest()
-                    request.setMethod(EhClient.METHOD_MODIFY_FAVORITES)
-                    request.setCallback(
-                        GetFavoritesListener(
-                            context,
-                            taskId,
-                            local,
-                            mUrlBuilder!!.keyword,
-                            gidArray,
-                            mFavSlot,
-                        ),
-                    )
-                    request.setArgs(url, gidArray, mModifyFavCat)
-                    request.enqueue(this@FavoritesScene)
+                    modifyGiList.clear()
+                    val url = if (local) EhUrl.favoritesUrl else urlBuilder.build()
+                    urlBuilder.setIndex(index, true)
+                    EhRequest().apply {
+                        setMethod(EhClient.METHOD_MODIFY_FAVORITES)
+                        setCallback(
+                            GetFavoritesListener(context, taskId, local, urlBuilder.keyword, gidArray, favSlot),
+                        )
+                        setArgs(url, gidArray, modifyFavCat)
+                    }.enqueue(this@FavoritesScene)
                 }
-            } else if (mUrlBuilder!!.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
-                val keyword = mUrlBuilder!!.keyword
+            } else if (urlBuilder.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
+                val keyword = urlBuilder.keyword
                 SimpleHandler.instance.post { onGetFavoritesLocal(keyword, taskId) }
             } else {
-                mUrlBuilder!!.setIndex(index, isNext)
-                mUrlBuilder!!.jumpTo = jumpTo
-                val url = mUrlBuilder!!.build()
-                val request = EhRequest()
-                request.setMethod(EhClient.METHOD_GET_FAVORITES)
-                request.setCallback(
-                    GetFavoritesListener(
-                        context,
-                        taskId,
-                        false,
-                        mUrlBuilder!!.keyword,
-                        null,
-                        -2,
-                    ),
-                )
-                request.setArgs(url)
-                request.enqueue(this@FavoritesScene)
+                urlBuilder.setIndex(index, isNext)
+                urlBuilder.jumpTo = jumpTo
+                val url = urlBuilder.build()
+                EhRequest().apply {
+                    setMethod(EhClient.METHOD_GET_FAVORITES)
+                    setCallback(
+                        GetFavoritesListener(context, taskId, false, urlBuilder.keyword, null, -2),
+                    )
+                    setArgs(url)
+                }.enqueue(this@FavoritesScene)
             }
         }
 
@@ -1121,24 +935,23 @@ class FavoritesScene :
             get() = this@FavoritesScene.requireContext()
 
         override fun notifyDataSetChanged() {
-            // Ensure outOfCustomChoiceMode to avoid error
-            mRecyclerView?.outOfCustomChoiceMode()
-            mAdapter?.notifyDataSetChanged()
+            recyclerView?.outOfCustomChoiceMode()
+            adapter?.notifyDataSetChanged()
         }
 
         override fun notifyItemRangeInserted(positionStart: Int, itemCount: Int) {
-            mAdapter?.notifyItemRangeInserted(positionStart, itemCount)
+            adapter?.notifyItemRangeInserted(positionStart, itemCount)
         }
 
         override fun onShowView(hiddenView: View, shownView: View) {
-            mSearchBarMover?.showSearchBar()
+            searchBarMover?.showSearchBar()
         }
 
-        override fun isDuplicate(d1: GalleryInfo?, d2: GalleryInfo?): Boolean = d1?.gid == d2?.gid && d1 != null && d2 != null
+        override fun isDuplicate(d1: GalleryInfo?, d2: GalleryInfo?): Boolean = d1 != null && d2 != null && d1.gid == d2.gid
 
         override fun onScrollToPosition(position: Int) {
-            if (0 == position) {
-                mSearchBarMover?.showSearchBar()
+            if (position == 0) {
+                searchBarMover?.showSearchBar()
             }
         }
     }

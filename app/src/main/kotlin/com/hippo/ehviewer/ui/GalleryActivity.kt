@@ -378,58 +378,48 @@ class GalleryActivity :
 
     private fun initializeGallery() {
         setContentView(R.layout.activity_gallery)
-        gLRootView = ViewUtils.requireViewById(this, R.id.gl_root_view) as GLRootView
-        maskView = ViewUtils.requireViewById(this, R.id.mask) as ColorView
-        clock = ViewUtils.requireViewById(this, R.id.clock)
-        progress = ViewUtils.requireViewById(this, R.id.progress) as TextView
-        battery = ViewUtils.requireViewById(this, R.id.battery)
-        seekBarPanel = ViewUtils.requireViewById(this, R.id.seek_bar_panel)
-        gLLoading = ViewUtils.requireViewById(this, R.id.gl_loading)
-        leftText = ViewUtils.requireViewById(seekBarPanel, R.id.left) as TextView
-        rightText = ViewUtils.requireViewById(seekBarPanel, R.id.right) as TextView
-        seekBar = ViewUtils.requireViewById(seekBarPanel, R.id.seek_bar) as ReversibleSeekBar
-        autoTransfer = ViewUtils.requireViewById(seekBarPanel, R.id.auto_transfer) as ImageView
-        clock!!.visibility = if (Settings.showClock) View.VISIBLE else View.GONE
-        progress!!.visibility = if (Settings.showProgress) View.VISIBLE else View.GONE
-        battery!!.visibility = if (Settings.showBattery) View.VISIBLE else View.GONE
-        maskView!!.setOnGenericMotionListener { _: View?, event: MotionEvent ->
-            if (galleryView == null) {
-                return@setOnGenericMotionListener false
-            }
+        val root = findViewById<GLRootView>(R.id.gl_root_view).also { gLRootView = it }
+        val mask = findViewById<ColorView>(R.id.mask).also { maskView = it }
+        clock = findViewById<View>(R.id.clock).apply { isVisible = Settings.showClock }
+        progress = findViewById<TextView>(R.id.progress).apply { isVisible = Settings.showProgress }
+        battery = findViewById<View>(R.id.battery).apply { isVisible = Settings.showBattery }
+        val panel = findViewById<View>(R.id.seek_bar_panel).also { seekBarPanel = it }
+        gLLoading = findViewById(R.id.gl_loading)
+        leftText = panel.findViewById(R.id.left)
+        rightText = panel.findViewById(R.id.right)
+        seekBar = panel.findViewById<ReversibleSeekBar>(R.id.seek_bar).apply {
+            setOnSeekBarChangeListener(this@GalleryActivity)
+        }
+        autoTransfer = panel.findViewById<ImageView>(R.id.auto_transfer).apply {
+            setOnClickListener { autoTransfer() }
+        }
+        mask.setOnGenericMotionListener { _, event ->
+            val gv = galleryView ?: return@setOnGenericMotionListener false
             if (event.action == MotionEvent.ACTION_SCROLL) {
                 val scroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL) * 300
                 val isNext = scroll < 0.0f
 
                 when (layoutMode) {
-                    GalleryView.LAYOUT_RIGHT_TO_LEFT -> {
-                        galleryView?.run { if (isNext) pageLeft() else pageRight() }
-                    }
-                    GalleryView.LAYOUT_LEFT_TO_RIGHT -> {
-                        galleryView?.run { if (isNext) pageRight() else pageLeft() }
-                    }
-                    GalleryView.LAYOUT_TOP_TO_BOTTOM -> {
-                        galleryView?.onScroll(0f, -scroll, 0f, -scroll, 0f, -scroll)
-                    }
+                    GalleryView.LAYOUT_RIGHT_TO_LEFT -> if (isNext) gv.pageLeft() else gv.pageRight()
+                    GalleryView.LAYOUT_LEFT_TO_RIGHT -> if (isNext) gv.pageRight() else gv.pageLeft()
+                    GalleryView.LAYOUT_TOP_TO_BOTTOM -> gv.onScroll(0f, -scroll, 0f, -scroll, 0f, -scroll)
                 }
             }
             false
         }
-        seekBar!!.setOnSeekBarChangeListener(this)
-        autoTransfer!!.setOnClickListener { autoTransfer() }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        if (Settings.readingFullscreen) {
-            insetsController!!.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            insetsController!!.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            insetsController!!.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            insetsController!!.show(WindowInsetsCompat.Type.systemBars())
-        }
         val night = resources.configuration.isNight()
-        insetsController!!.isAppearanceLightStatusBars = !night
+        insetsController = WindowCompat.getInsetsController(window, window.decorView).apply {
+            if (Settings.readingFullscreen) {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                show(WindowInsetsCompat.Type.systemBars())
+            }
+            isAppearanceLightStatusBars = !night
+        }
 
         // Cutout
         if (isAtLeastP) {
@@ -469,14 +459,16 @@ class GalleryActivity :
         // TODO: Not well place to call it
         dialog.dismiss()
 
-        gLLoading?.visibility = View.GONE
-        gLRootView?.visibility = View.VISIBLE
+        gLLoading?.isVisible = false
+        val rootView = gLRootView ?: return
+        val provider = galleryProvider ?: return
+        rootView.isVisible = true
         // Get start page
-        if (currentIndex == 0) currentIndex = if (page >= 0) page else galleryProvider!!.startPage
+        if (currentIndex == 0) currentIndex = if (page >= 0) page else provider.startPage
         currentEndIndex = currentIndex
-        galleryAdapter = GalleryAdapter(gLRootView!!, galleryProvider!!)
+        val adapter = GalleryAdapter(rootView, provider).also { galleryAdapter = it }
         val resources = resources
-        galleryView = GalleryView.Builder(this, galleryAdapter!!)
+        val gv = GalleryView.Builder(this, adapter)
             .setListener(this)
             .setLayoutMode(Settings.readingDirection)
             .setDoublePageEnabled(DoublePageMode.isEnabled(Settings.doublePageMode, resources.configuration.orientation))
@@ -498,13 +490,12 @@ class GalleryActivity :
             .setErrorTextSize(resources.getDimensionPixelOffset(R.dimen.gallery_error_text_size))
             .setEmptyString(resources.getString(R.string.error_empty))
             .build()
-        gLRootView!!.setContentPane(galleryView)
-        galleryProvider!!.setListener(galleryAdapter)
-        galleryProvider!!.setGLRoot(gLRootView!!)
-        if (galleryView != null) {
-            layoutMode = galleryView!!.layoutMode
-        }
-        size = galleryProvider!!.size
+        galleryView = gv
+        rootView.setContentPane(gv)
+        provider.setListener(adapter)
+        provider.setGLRoot(rootView)
+        layoutMode = gv.layoutMode
+        size = provider.size
         updateSlider()
     }
 
@@ -560,15 +551,13 @@ class GalleryActivity :
         autoTransferJob?.cancel()
         gLRootView = null
         galleryView = null
-        if (galleryAdapter != null) {
-            galleryAdapter!!.clearUploader()
-            galleryAdapter = null
+        galleryAdapter?.clearUploader()
+        galleryAdapter = null
+        galleryProvider?.apply {
+            setListener(null)
+            stop()
         }
-        if (galleryProvider != null) {
-            galleryProvider!!.setListener(null)
-            galleryProvider!!.stop()
-            galleryProvider = null
-        }
+        galleryProvider = null
         maskView = null
         clock = null
         progress = null
@@ -615,8 +604,14 @@ class GalleryActivity :
             }
             KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_UP -> pageTurn(true).let { true }
             KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_DPAD_DOWN -> pageTurn(false).let { true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> galleryView!!.pageLeft().let { true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> galleryView!!.pageRight().let { true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                galleryView?.pageLeft()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                galleryView?.pageRight()
+                true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MENU -> {
                 onTapMenuArea()
                 true
@@ -671,41 +666,28 @@ class GalleryActivity :
 
     @SuppressLint("SetTextI18n")
     private fun updateSlider() {
-        if (seekBar == null || rightText == null || leftText == null || size <= 0 || currentIndex < 0) {
-            return
-        }
-        val start: TextView
-        val end: TextView
-        if (layoutMode == GalleryView.LAYOUT_RIGHT_TO_LEFT) {
-            start = rightText!!
-            end = leftText!!
-            seekBar!!.setReverse(true)
-        } else {
-            start = leftText!!
-            end = rightText!!
-            seekBar!!.setReverse(false)
-        }
-        seekBar!!.max = size - 1
+        val bar = seekBar ?: return
+        val left = leftText ?: return
+        val right = rightText ?: return
+        if (size <= 0 || currentIndex < 0) return
+        val isRtl = layoutMode == GalleryView.LAYOUT_RIGHT_TO_LEFT
+        val start = if (isRtl) right else left
+        val end = if (isRtl) left else right
+        bar.setReverse(isRtl)
+        bar.max = size - 1
         if (!trackingSeekBar) {
             start.text = (currentIndex + 1).toString()
-            seekBar!!.progress = currentIndex
+            bar.progress = currentIndex
         }
         end.text = size.toString()
     }
 
     @SuppressLint("SetTextI18n")
     override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-        val start = if (layoutMode == GalleryView.LAYOUT_RIGHT_TO_LEFT) {
-            rightText
-        } else {
-            leftText
-        }
-        if (fromUser && null != start) {
-            start.text = (progress + 1).toString()
-        }
-        if (fromUser && null != galleryView) {
-            galleryView!!.setCurrentPage(progress)
-        }
+        if (!fromUser) return
+        val start = if (layoutMode == GalleryView.LAYOUT_RIGHT_TO_LEFT) rightText else leftText
+        start?.text = (progress + 1).toString()
+        galleryView?.setCurrentPage(progress)
     }
 
     override fun onStartTrackingTouch(seekBar: SeekBar) {
@@ -750,33 +732,28 @@ class GalleryActivity :
     }
 
     private fun showSlider(sliderPanel: View) {
-        if (null != seekBarPanelAnimator) {
-            seekBarPanelAnimator!!.cancel()
-            seekBarPanelAnimator = null
-        }
+        seekBarPanelAnimator?.cancel()
         sliderPanel.translationY = sliderPanel.height.toFloat()
-        sliderPanel.visibility = View.VISIBLE
-        seekBarPanelAnimator = ObjectAnimator.ofFloat(sliderPanel, "translationY", 0.0f)
-        seekBarPanelAnimator!!.duration = SLIDER_ANIMATION_DURING
-        seekBarPanelAnimator!!.interpolator = AnimationUtils.fastSlowInterpolator
-        seekBarPanelAnimator!!.addUpdateListener(updateSliderListener)
-        seekBarPanelAnimator!!.addListener(showSliderListener)
-        seekBarPanelAnimator!!.start()
+        sliderPanel.isVisible = true
+        seekBarPanelAnimator = ObjectAnimator.ofFloat(sliderPanel, "translationY", 0.0f).apply {
+            duration = SLIDER_ANIMATION_DURING
+            interpolator = AnimationUtils.fastSlowInterpolator
+            addUpdateListener(updateSliderListener)
+            addListener(showSliderListener)
+            start()
+        }
         if (Settings.readingFullscreen) insetsController?.show(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun hideSlider(sliderPanel: View) {
-        if (null != seekBarPanelAnimator) {
-            seekBarPanelAnimator!!.cancel()
-            seekBarPanelAnimator = null
+        seekBarPanelAnimator?.cancel()
+        seekBarPanelAnimator = ObjectAnimator.ofFloat(sliderPanel, "translationY", sliderPanel.height.toFloat()).apply {
+            duration = SLIDER_ANIMATION_DURING
+            interpolator = AnimationUtils.slowFastInterpolator
+            addUpdateListener(updateSliderListener)
+            addListener(hideSliderListener)
+            start()
         }
-        seekBarPanelAnimator =
-            ObjectAnimator.ofFloat(sliderPanel, "translationY", sliderPanel.height.toFloat())
-        seekBarPanelAnimator!!.duration = SLIDER_ANIMATION_DURING
-        seekBarPanelAnimator!!.interpolator = AnimationUtils.slowFastInterpolator
-        seekBarPanelAnimator!!.addUpdateListener(updateSliderListener)
-        seekBarPanelAnimator!!.addListener(hideSliderListener)
-        seekBarPanelAnimator!!.start()
         if (Settings.readingFullscreen) insetsController?.hide(WindowInsetsCompat.Type.systemBars())
     }
 
@@ -784,75 +761,52 @@ class GalleryActivity :
      * @param lightness 0 - 200
      */
     private fun setScreenLightness(enable: Boolean, lightness: Int) {
-        var lightness = lightness
-        if (null == maskView) {
-            return
-        }
+        val mask = maskView ?: return
         val w = window
         val lp = w.attributes
         if (enable) {
-            lightness = MathUtils.clamp(lightness, 0, 200)
-            if (lightness > 100) {
-                maskView!!.setColor(0)
+            val clamped = lightness.coerceIn(0, 200)
+            if (clamped > 100) {
+                mask.setColor(0)
                 // Avoid BRIGHTNESS_OVERRIDE_OFF,
                 // screen may be off when lp.screenBrightness is 0.0f
-                lp.screenBrightness = ((lightness - 100) / 100.0f).coerceAtLeast(0.01f)
+                lp.screenBrightness = ((clamped - 100) / 100.0f).coerceAtLeast(0.01f)
             } else {
-                maskView!!.setColor(MathUtils.lerp(0xde, 0x00, lightness / 100.0f) shl 24)
+                mask.setColor(MathUtils.lerp(0xde, 0x00, clamped / 100.0f) shl 24)
                 lp.screenBrightness = 0.01f
             }
         } else {
-            maskView!!.setColor(0)
+            mask.setColor(0)
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
         w.attributes = lp
     }
 
     private fun shareImage(page: Int) {
-        if (null == galleryProvider) {
-            return
-        }
+        val provider = galleryProvider ?: return
         val dir = AppConfig.externalTempDir
-        if (null == dir) {
+        if (dir == null) {
             Toast.makeText(this, R.string.error_cant_create_temp_file, Toast.LENGTH_SHORT).show()
             return
         }
-        val file = galleryProvider!!.save(
-            page,
-            UniFile.fromFile(dir),
-            galleryProvider!!.getImageFilename(page),
-        )
-        if (file == null) {
-            Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val filename = file.name
+        val file = provider.save(page, UniFile.fromFile(dir), provider.getImageFilename(page))
+        val filename = file?.name
         if (filename == null) {
             Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
             return
         }
-        var mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
-            MimeTypeMap.getFileExtensionFromUrl(filename),
-        )
-        if (mimeType.isNullOrEmpty()) {
-            mimeType = "image/jpeg"
+        val mimeType = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(filename))
+            ?.takeIf { it.isNotEmpty() } ?: "image/jpeg"
+        val uri = FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.fileprovider", File(dir, filename))
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            galleryInfo?.let {
+                putExtra(Intent.EXTRA_TEXT, EhUrl.getGalleryDetailUrl(it.gid, it.token))
+            }
+            setDataAndType(uri, mimeType)
         }
-        val uri = FileProvider.getUriForFile(
-            this,
-            BuildConfig.APPLICATION_ID + ".fileprovider",
-            File(dir, filename),
-        )
-        val intent = Intent()
-        intent.action = Intent.ACTION_SEND
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        intent.putExtra(Intent.EXTRA_STREAM, uri)
-        if (galleryInfo != null) {
-            intent.putExtra(
-                Intent.EXTRA_TEXT,
-                EhUrl.getGalleryDetailUrl(galleryInfo!!.gid, galleryInfo!!.token),
-            )
-        }
-        intent.setDataAndType(uri, mimeType)
         try {
             startActivity(Intent.createChooser(intent, getString(R.string.share_image)))
         } catch (e: Throwable) {
@@ -862,45 +816,26 @@ class GalleryActivity :
     }
 
     private fun copyImage(page: Int) {
-        if (null == galleryProvider) {
-            return
-        }
+        val provider = galleryProvider ?: return
         val dir = AppConfig.externalCopyTempDir
-        if (null == dir) {
+        if (dir == null) {
             Toast.makeText(this, R.string.error_cant_create_temp_file, Toast.LENGTH_SHORT).show()
             return
         }
-        val file = galleryProvider!!.save(
-            page,
-            UniFile.fromFile(dir),
-            galleryProvider!!.getImageFilename(page),
-        )
-        if (file == null) {
-            Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val filename = file.name
+        val filename = provider.save(page, UniFile.fromFile(dir), provider.getImageFilename(page))?.name
         if (filename == null) {
             Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
             return
         }
-        val uri = FileProvider.getUriForFile(
-            this,
-            BuildConfig.APPLICATION_ID + ".fileprovider",
-            File(dir, filename),
-        )
-        val clipboardManager = getSystemService(ClipboardManager::class.java)
-        if (clipboardManager != null) {
-            val clipData = ClipData.newUri(contentResolver, "ehviewer", uri)
-            clipboardManager.setPrimaryClip(clipData)
+        val uri = FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.fileprovider", File(dir, filename))
+        getSystemService(ClipboardManager::class.java)?.let { clipboardManager ->
+            clipboardManager.setPrimaryClip(ClipData.newUri(contentResolver, "ehviewer", uri))
             Toast.makeText(this, getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun saveImage(page: Int) {
-        if (null == galleryProvider) {
-            return
-        }
+        val provider = galleryProvider ?: return
         if (!isAtLeastQ &&
             ContextCompat.checkSelfPermission(
                 this,
@@ -911,44 +846,39 @@ class GalleryActivity :
             requestStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             return
         }
-        val filename = galleryProvider!!.getImageFilenameWithExtension(page)
-        var mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
-            MimeTypeMap.getFileExtensionFromUrl(filename),
-        )
-        if (mimeType.isNullOrEmpty()) {
-            mimeType = "image/jpeg"
-        }
+        val filename = provider.getImageFilenameWithExtension(page)
+        val mimeType = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(filename))
+            ?.takeIf { it.isNotEmpty() } ?: "image/jpeg"
         val realPath: String
         val resolver = contentResolver
-        val values = ContentValues()
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-        values.put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis())
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-        if (isAtLeastQ) {
-            values.put(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                Environment.DIRECTORY_PICTURES + File.separator + AppConfig.APP_DIRNAME,
-            )
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1)
-            realPath = Environment.DIRECTORY_PICTURES + File.separator + AppConfig.APP_DIRNAME
-        } else {
-            val path = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                AppConfig.APP_DIRNAME,
-            )
-            realPath = path.toString()
-            if (!FileUtils.ensureDirectory(path)) {
-                Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
-                return
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis())
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            if (isAtLeastQ) {
+                realPath = "${Environment.DIRECTORY_PICTURES}${File.separator}${AppConfig.APP_DIRNAME}"
+                put(MediaStore.MediaColumns.RELATIVE_PATH, realPath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            } else {
+                val path = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    AppConfig.APP_DIRNAME,
+                )
+                realPath = path.toString()
+                if (!FileUtils.ensureDirectory(path)) {
+                    Toast.makeText(this@GalleryActivity, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
+                    return
+                }
+                put(MediaStore.MediaColumns.DATA, "$path${File.separator}$filename")
             }
-            values.put(MediaStore.MediaColumns.DATA, path.toString() + File.separator + filename)
         }
         val imageUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
         if (imageUri == null) {
             Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
             return
         }
-        if (!galleryProvider!!.save(page, UniFile.fromMediaUri(this, imageUri))) {
+        if (!provider.save(page, UniFile.fromMediaUri(this, imageUri))) {
             try {
                 resolver.delete(imageUri, null, null)
             } catch (e: Exception) {
@@ -957,71 +887,42 @@ class GalleryActivity :
             Toast.makeText(this, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
             return
         } else if (isAtLeastQ) {
-            val contentValues = ContentValues()
-            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(imageUri, contentValues, null, null)
+            resolver.update(
+                imageUri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                null,
+                null,
+            )
         }
         Toast.makeText(
             this,
-            getString(R.string.image_saved, realPath + File.separator + filename),
+            getString(R.string.image_saved, "$realPath${File.separator}$filename"),
             Toast.LENGTH_SHORT,
         ).show()
     }
 
     private fun saveImageTo(page: Int, original: Boolean = false) {
         lifecycleScope.launchIO {
-            if (null == galleryProvider) {
-                return@launchIO
-            }
+            val provider = galleryProvider ?: return@launchIO
             val dir = AppConfig.externalTempDir
-            if (null == dir) {
+            if (dir == null) {
                 withUIContext {
-                    Toast.makeText(
-                        this@GalleryActivity,
-                        R.string.error_cant_create_temp_file,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    Toast.makeText(this@GalleryActivity, R.string.error_cant_create_temp_file, Toast.LENGTH_SHORT).show()
                 }
                 return@launchIO
             }
             val file = if (original) {
                 withUIContext {
-                    Toast.makeText(
-                        this@GalleryActivity,
-                        R.string.start_download_original,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    Toast.makeText(this@GalleryActivity, R.string.start_download_original, Toast.LENGTH_SHORT).show()
                 }
-                galleryProvider!!.downloadOriginal(
-                    page,
-                    UniFile.fromFile(dir),
-                    galleryProvider!!.getImageFilename(page),
-                )
+                provider.downloadOriginal(page, UniFile.fromFile(dir), provider.getImageFilename(page))
             } else {
-                galleryProvider!!.save(
-                    page,
-                    UniFile.fromFile(dir),
-                    galleryProvider!!.getImageFilename(page),
-                )
+                provider.save(page, UniFile.fromFile(dir), provider.getImageFilename(page))
             }
-            if (file == null) {
-                withUIContext {
-                    Toast.makeText(
-                        this@GalleryActivity,
-                        R.string.error_cant_save_image,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-                return@launchIO
-            }
-            val filename = file.name
+            val filename = file?.name
             if (filename == null) {
                 withUIContext {
-                    Toast.makeText(
-                        this@GalleryActivity,
-                        R.string.error_cant_save_image,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    Toast.makeText(this@GalleryActivity, R.string.error_cant_save_image, Toast.LENGTH_SHORT).show()
                 }
                 return@launchIO
             }
@@ -1031,11 +932,7 @@ class GalleryActivity :
             } catch (e: Throwable) {
                 ExceptionUtils.throwIfFatal(e)
                 withUIContext {
-                    Toast.makeText(
-                        this@GalleryActivity,
-                        R.string.error_cant_find_activity,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    Toast.makeText(this@GalleryActivity, R.string.error_cant_find_activity, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1064,14 +961,12 @@ class GalleryActivity :
         items: Array<CharSequence>,
         page: Int,
     ) {
-        builder.setItems(items) { _: DialogInterface?, which: Int ->
-            if (galleryProvider == null) {
-                return@setItems
-            }
+        builder.setItems(items) { _, which ->
+            val provider = galleryProvider ?: return@setItems
             when (which) {
                 0 -> {
-                    galleryProvider!!.removeCache(page)
-                    galleryProvider!!.forceRequest(page)
+                    provider.removeCache(page)
+                    provider.forceRequest(page)
                 }
                 1 -> shareImage(page)
                 2 -> copyImage(page)
@@ -1218,22 +1113,24 @@ class GalleryActivity :
                 3 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
                 else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
-            galleryView!!.layoutMode = layoutMode
-            galleryView!!.setDoublePageOffset(doublePageOffset)
-            galleryView!!.setDoublePageEnabled(DoublePageMode.isEnabled(doublePageMode, resources.configuration.orientation))
-            galleryView!!.setScaleMode(scaleMode)
-            galleryView!!.setStartPosition(startPosition)
+            val pageIntervalPixels = LayoutUtils.dpToPx(this@GalleryActivity, pageInterval.toFloat())
+            galleryView?.apply {
+                this.layoutMode = layoutMode
+                setDoublePageOffset(doublePageOffset)
+                setDoublePageEnabled(DoublePageMode.isEnabled(doublePageMode, resources.configuration.orientation))
+                setScaleMode(scaleMode)
+                setStartPosition(startPosition)
+                setPagerInterval(pageIntervalPixels)
+                setScrollInterval(pageIntervalPixels)
+            }
             if (keepScreenOn) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            clock?.visibility = if (showClock) View.VISIBLE else View.GONE
-            progress?.visibility = if (showProgress) View.VISIBLE else View.GONE
-            battery?.visibility = if (showBattery) View.VISIBLE else View.GONE
-            val pageIntervalPixels = LayoutUtils.dpToPx(this@GalleryActivity, pageInterval.toFloat())
-            galleryView!!.setPagerInterval(pageIntervalPixels)
-            galleryView!!.setScrollInterval(pageIntervalPixels)
+            clock?.isVisible = showClock
+            progress?.isVisible = showProgress
+            battery?.isVisible = showBattery
             turnPageIntervalVal = turnPageInterval
             setScreenLightness(customScreenLightness, screenLightness)
             // Update slider
@@ -1266,22 +1163,19 @@ class GalleryActivity :
         }
 
         private fun onTapSliderArea() {
-            if (seekBarPanel == null || size <= 0 || currentIndex < 0) {
-                return
-            }
+            val panel = seekBarPanel ?: return
+            if (size <= 0 || currentIndex < 0) return
             SimpleHandler.instance.removeCallbacks(hideSliderRunnable)
-            if (seekBarPanel!!.isVisible) {
-                hideSlider(seekBarPanel!!)
+            if (panel.isVisible) {
+                hideSlider(panel)
             } else {
-                showSlider(seekBarPanel!!)
+                showSlider(panel)
                 SimpleHandler.instance.postDelayed(hideSliderRunnable, HIDE_SLIDER_DELAY)
             }
         }
 
         private fun onTapErrorText(index: Int) {
-            if (galleryProvider != null) {
-                galleryProvider!!.forceRequest(index)
-            }
+            galleryProvider?.forceRequest(index)
         }
 
         private fun onLongPressPage(index: Int) {
@@ -1318,10 +1212,9 @@ class GalleryActivity :
     private inner class GalleryAdapter(glRootView: GLRootView, provider: GalleryProvider) : SimpleAdapter(glRootView, provider) {
         override fun onDataChanged() {
             super.onDataChanged()
-            if (galleryProvider != null) {
-                val size = galleryProvider!!.size
+            galleryProvider?.let { provider ->
                 val task = notifyTaskPool.pop() ?: NotifyTask()
-                task.setData(NOTIFY_KEY_SIZE, size)
+                task.setData(NOTIFY_KEY_SIZE, provider.size)
                 SimpleHandler.instance.post(task)
             }
         }

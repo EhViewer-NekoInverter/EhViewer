@@ -321,9 +321,10 @@ class MainActivity :
 
     private fun checkMeteredNetwork() {
         if (connectivityManager.isActiveNetworkMetered) {
-            if (isAtLeastQ && snackBar != null) {
+            val view = snackBar
+            if (isAtLeastQ && view != null) {
                 Snackbar.make(
-                    snackBar!!,
+                    view,
                     R.string.metered_network_warning,
                     Snackbar.LENGTH_LONG,
                 )
@@ -408,9 +409,10 @@ class MainActivity :
         val hashCode = text?.hashCode() ?: 0
         if (text != null && hashCode != 0 && Settings.clipboardTextHashCode != hashCode) {
             val announcer = createAnnouncerFromClipboardUrl(text)
-            if (announcer != null && snackBar != null) {
+            val view = snackBar
+            if (announcer != null && view != null) {
                 val snackbar = Snackbar.make(
-                    snackBar!!,
+                    view,
                     R.string.clipboard_gallery_url_snack_message,
                     Snackbar.LENGTH_SHORT,
                 )
@@ -432,21 +434,23 @@ class MainActivity :
 
     @SuppressLint("RtlHardcoded")
     fun createDrawerView(scene: SceneFragment?) {
+        val rightDrawer = rightDrawer
+        val drawerLayout = drawerLayout
         if (scene is BaseScene && rightDrawer != null && drawerLayout != null) {
-            rightDrawer!!.removeAllViews()
+            rightDrawer.removeAllViews()
             val drawerView = scene.createDrawerView(
                 scene.layoutInflater,
                 rightDrawer,
                 null,
             )
             if (drawerView != null) {
-                rightDrawer!!.addView(drawerView)
-                drawerLayout!!.setDrawerLockMode(
+                rightDrawer.addView(drawerView)
+                drawerLayout.setDrawerLockMode(
                     DrawerLayout.LOCK_MODE_UNLOCKED,
                     GravityCompat.END,
                 )
             } else {
-                drawerLayout!!.setDrawerLockMode(
+                drawerLayout.setDrawerLockMode(
                     DrawerLayout.LOCK_MODE_LOCKED_CLOSED,
                     GravityCompat.END,
                 )
@@ -530,9 +534,10 @@ class MainActivity :
      * If activity is running, show snack bar, otherwise show toast
      */
     fun showTip(message: CharSequence, length: Int) {
-        if (snackBar != null && !isDrawerOpen) {
+        val view = snackBar
+        if (view != null && !isDrawerOpen) {
             Snackbar.make(
-                snackBar!!,
+                view,
                 message,
                 if (length == BaseScene.LENGTH_LONG) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT,
             ).show()
@@ -548,7 +553,7 @@ class MainActivity :
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (isDrawerOpen) {
-            drawerLayout!!.closeDrawers()
+            drawerLayout?.closeDrawers()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
