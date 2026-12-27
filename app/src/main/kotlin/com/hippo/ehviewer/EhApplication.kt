@@ -41,6 +41,7 @@ import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.client.data.GalleryDetail
+import com.hippo.ehviewer.coil.AnimatedWebPDecoder
 import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB
@@ -209,6 +210,7 @@ class EhApplication :
             if (isAtLeastP) {
                 add(AnimatedImageDecoder.Factory(false))
             } else {
+                add(AnimatedWebPDecoder.Factory)
                 add(GifDecoder.Factory())
             }
             add(

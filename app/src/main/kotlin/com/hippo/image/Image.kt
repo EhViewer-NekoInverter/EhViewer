@@ -42,6 +42,7 @@ import coil3.size.Scale
 import coil3.size.Size
 import coil3.size.SizeResolver
 import com.hippo.ehviewer.EhApplication
+import com.hippo.ehviewer.coil.AnimatedWebPDrawable
 import com.hippo.ehviewer.jni.isGif
 import com.hippo.ehviewer.jni.mmap
 import com.hippo.ehviewer.jni.munmap
@@ -105,6 +106,7 @@ class Image private constructor(
             if (image is DrawableImage) {
                 (image.drawable as? Animatable)?.stop()
                 image.drawable.callback = null
+                (image.drawable as? AnimatedWebPDrawable)?.release()
             }
             synchronized(frameLock) {
                 if (image is BitmapImage) image.bitmap.recycle()

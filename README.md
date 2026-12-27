@@ -60,10 +60,10 @@ If you prefer Material Design 3, consider using [EhViewer-Overhauled](https://co
 
 # Download
 
-| Android Version | Notes                        |
-|-----------------|------------------------------|
-| 7.0-8.1         | No support for animated WebP |
-| 9.0+            | Full support                 |
+| Android Version | Notes                          |
+|-----------------|--------------------------------|
+| 7.0-8.1         | Limited support, no guarantees |
+| 9.0+            | Full support                   |
 
 - Please go to **[GitHub Releases](https://github.com/EhViewer-NekoInverter/EhViewer/releases)** to download the release version
 
