@@ -25,8 +25,13 @@ class UrlPreference(
     context: Context,
     attrs: AttributeSet? = null,
 ) : Preference(context, attrs) {
-    private val url: String? = context.obtainStyledAttributes(attrs, R.styleable.UrlPreference, 0, 0).use {
-        it.getString(R.styleable.UrlPreference_url)
+    private val url: String? = context.obtainStyledAttributes(attrs, R.styleable.UrlPreference, 0, 0).let {
+        // TypedArray is only AutoCloseable since Android 12, so it can't be used with use
+        try {
+            it.getString(R.styleable.UrlPreference_url)
+        } finally {
+            it.recycle()
+        }
     }
 
     override fun getSummary(): CharSequence? = url ?: super.getSummary()
