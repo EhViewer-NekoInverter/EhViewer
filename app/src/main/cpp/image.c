@@ -35,6 +35,16 @@
 
 static char tile_buffer[IMAGE_TILE_MAX_SIZE * 8];
 
+// GL_UNPACK_ROW_LENGTH and sized internal formats are not part of OpenGL ES 2.0, the context may be one
+static bool is_es3_context() {
+    static int cached = -1;
+    if (cached < 0) {
+        const char *version = (const char *) glGetString(GL_VERSION);
+        cached = version != NULL && strstr(version, "OpenGL ES 3") != NULL;
+    }
+    return cached;
+}
+
 bool copy_pixels(const void *src, int src_w, int src_h, int src_x, int src_y,
                  void *dst, int dst_w, int dst_h, int dst_x, int dst_y,
                  int width, int height, int stride) {
@@ -134,13 +144,15 @@ Java_com_hippo_ehviewer_jni_ImageKt_nativeTexImage(JNIEnv *env, jclass clazz, jo
     AndroidBitmap_getInfo(env, bitmap, &info);
     bool is_f16 = info.format == ANDROID_BITMAP_FORMAT_RGBA_F16;
     int stride = is_f16 ? 8 : 4;
+    bool es3 = is_es3_context();
+    GLint internal_format = is_f16 ? GL_RGBA16F : (es3 ? GL_RGBA8 : GL_RGBA);
     // Fast path: region lies fully inside the bitmap, upload straight from bitmap memory
-    if (offset_x >= 0 && offset_y >= 0 && offset_x + width <= (jint) info.width &&
+    if (es3 && offset_x >= 0 && offset_y >= 0 && offset_x + width <= (jint) info.width &&
         offset_y + height <= (jint) info.height) {
         const char *src = (const char *) pixels + (size_t) offset_y * info.stride + (size_t) offset_x * stride;
         glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint) (info.stride / stride));
         if (init) {
-            glTexImage2D(GL_TEXTURE_2D, 0, is_f16 ? GL_RGBA16F : GL_RGBA8, width, height, 0, GL_RGBA,
+            glTexImage2D(GL_TEXTURE_2D, 0, internal_format, width, height, 0, GL_RGBA,
                          is_f16 ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, src);
         } else {
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA,
@@ -154,7 +166,7 @@ Java_com_hippo_ehviewer_jni_ImageKt_nativeTexImage(JNIEnv *env, jclass clazz, jo
     copy_pixels(pixels, info.width, info.height, offset_x, offset_y, tile_buffer, width, height, 0, 0, width, height, stride);
     AndroidBitmap_unlockPixels(env, bitmap);
     if (init) {
-        glTexImage2D(GL_TEXTURE_2D, 0, is_f16 ? GL_RGBA16F : GL_RGBA8, width, height, 0, GL_RGBA,
+        glTexImage2D(GL_TEXTURE_2D, 0, internal_format, width, height, 0, GL_RGBA,
                      is_f16 ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, tile_buffer);
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA,
