@@ -62,7 +62,7 @@
 
 | Android 版本 | 备注         |
 |------------|------------|
-| 6.0-8.1    | 不支持动画 WebP |
+| 7.0-8.1    | 不支持动画 WebP |
 | 9.0+       | 完整支持       |
 
 - 请前往 [Github Releases](https://github.com/EhViewer-NekoInverter/EhViewer/releases) 下载发行版
