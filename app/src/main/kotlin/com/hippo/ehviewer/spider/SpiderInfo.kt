@@ -42,7 +42,14 @@ class SpiderInfo(
     var previewPages: Int = -1,
     var previewPerPage: Int = -1,
     var upgradeFrom: Long? = null,
-)
+) {
+    // The map is filled by the workers while it may be read or saved by other threads, so all access is guarded by its own monitor
+    fun pTokenAt(index: Int): String? = synchronized(pTokenMap) { pTokenMap[index] }
+
+    fun putPToken(index: Int, pToken: String) {
+        synchronized(pTokenMap) { pTokenMap[index] = pToken }
+    }
+}
 
 private val cbor = Cbor { ignoreUnknownKeys = true }
 
@@ -62,7 +69,8 @@ fun readFromUniFile(file: UniFile): SpiderInfo? = runCatching {
 }.getOrNull()
 
 fun SpiderInfo.saveToUniFile(file: UniFile) = runSuspendCatching {
-    file.openOutputStream().use { it.write(cbor.encodeToByteArray(this@saveToUniFile)) }
+    val bytes = synchronized(pTokenMap) { cbor.encodeToByteArray(this@saveToUniFile) }
+    file.openOutputStream().use { it.write(bytes) }
 }.onFailure {
     Log.e(TAG, "Error", it)
 }
@@ -76,8 +84,9 @@ fun readFromCache(gid: Long): SpiderInfo? = runCatching {
 }.getOrNull()
 
 fun SpiderInfo.saveToCache() = runSuspendCatching {
+    val bytes = synchronized(pTokenMap) { cbor.encodeToByteArray(this@saveToCache) }
     spiderInfoCache.edit(gid.toString()) {
-        data.toFile().writeBytes(cbor.encodeToByteArray(this@saveToCache))
+        data.toFile().writeBytes(bytes)
     }
 }.onFailure {
     Log.e(TAG, "Error", it)

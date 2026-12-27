@@ -60,6 +60,11 @@
         <attr name="galleryDetailDivider" format="reference" />
     </declare-styleable>
 
+    <declare-styleable name="SteppedSeekBarPreference">
+        <attr name="steps" format="reference" />
+        <attr name="valueFormat" format="string" />
+    </declare-styleable>
+
     <declare-styleable name="ProgressView">
         <attr name="color" />
         <attr name="indeterminate" format="boolean" />

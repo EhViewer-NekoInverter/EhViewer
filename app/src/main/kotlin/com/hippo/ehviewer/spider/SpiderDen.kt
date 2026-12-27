@@ -37,6 +37,8 @@ import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.cleanAsDirname
 import java.io.IOException
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import okhttp3.Response
 import okhttp3.coroutines.executeAsync
 import okio.buffer
@@ -45,6 +47,8 @@ import okio.sink
 class SpiderDen(private val galleryInfo: GalleryInfo) {
     private val fileHashRegex = Regex("/h/([0-9a-f]{40})")
     private val gid = galleryInfo.gid
+
+    @Volatile
     var downloadDir: UniFile? = null
 
     @Volatile
@@ -82,8 +86,14 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
                     return false
                 }
                 // Copy from cache to download dir
-                val file = dir.createFile(perFilename(index, extension)) ?: return false
-                UniFile.fromFile(data.toFile()) sendTo file
+                val tmp = dir.createFile(perFilename(index, TMP_EXTENSION)) ?: return false
+                try {
+                    UniFile.fromFile(data.toFile()) sendTo tmp
+                    if (!commitTempFile(dir, tmp, index, extension)) error("Can't rename ${tmp.name}")
+                } catch (e: Throwable) {
+                    tmp.delete()
+                    throw e
+                }
             }
         }.getOrElse {
             Log.e(TAG, "Error", it)
@@ -96,9 +106,14 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
         return runCatching {
             val oldFile = findImageFile(oldDir, oldIndex) ?: return false
             val extension = FileUtils.extensionOf(oldFile.name)
-            val file = dir.createFile(perFilename(index, ".$extension")) ?: return false
-            oldFile sendTo file
-            true
+            val tmp = dir.createFile(perFilename(index, TMP_EXTENSION)) ?: return false
+            try {
+                oldFile sendTo tmp
+                commitTempFile(dir, tmp, index, ".$extension")
+            } catch (e: Throwable) {
+                tmp.delete()
+                throw e
+            }
         }.getOrElse {
             Log.e(TAG, "Error", it)
             false
@@ -124,14 +139,22 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
         return imageCache.remove(key)
     }
 
-    private fun removeFromDownloadDir(index: Int): Boolean = downloadDir?.let { findImageFile(it, index)?.delete() } == true
+    private fun removeFromDownloadDir(index: Int): Boolean {
+        val dir = downloadDir ?: return false
+        dir.findFile(perFilename(index, TMP_EXTENSION))?.delete()
+        return findImageFile(dir, index)?.delete() == true
+    }
 
     fun remove(index: Int): Boolean = removeFromCache(index) or removeFromDownloadDir(index)
 
-    private fun findDownloadFileForIndex(index: Int, extension: String): UniFile? {
-        val dir = downloadDir ?: return null
-        val ext = fixExtension(".$extension")
-        return dir.createFile(perFilename(index, ext))
+    /**
+     * Images are written to a temporary file first, so that a write interrupted by a crash or a cancellation can't be taken for a finished image.
+     *
+     * @param extension with dot
+     */
+    private fun commitTempFile(dir: UniFile, tmp: UniFile, index: Int, extension: String): Boolean {
+        findImageFile(dir, index)?.delete()
+        return tmp.renameTo(perFilename(index, fixExtension(extension)))
     }
 
     @Throws(IOException::class)
@@ -143,7 +166,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
     ): UniFile? {
         nonCacheOkHttpClient.newCall(EhRequestBuilder(url, referer).build()).executeAsync().use {
             if (it.code >= 400) return null
-            val ext = it.body.contentType()?.subtype ?: "jpg"
+            val ext = imageExtensionOf(it)
             val dst = dir.subFile("$filename.$ext") ?: return null
             return runSuspendCatching {
                 var ret = 0L
@@ -183,7 +206,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
 
     private suspend fun saveFromHttpResponse(index: Int, response: Response, notifyProgress: (Long, Long, Int) -> Unit): Boolean {
         val url = response.request.url.toString()
-        val extension = response.body.contentType()?.subtype ?: "jpg"
+        val extension = imageExtensionOf(response)
         val length = response.body.contentLength()
 
         suspend fun doSave(outFile: UniFile): Long {
@@ -191,13 +214,22 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
             runInterruptibleOkio {
                 outFile.openOutputStream().sink().buffer().use { sink ->
                     response.body.source().use { source ->
+                        // Progress is reported at most once per interval, together with the bytes read since the last report
+                        var lastReport = TimeSource.Monotonic.markNow()
+                        var unreported = 0
                         while (true) {
-                            val bytesRead = source.read(sink.buffer, 8192)
+                            val bytesRead = source.read(sink.buffer, READ_BUFFER_SIZE)
                             if (bytesRead == -1L) break
                             ret += bytesRead
+                            unreported += bytesRead.toInt()
                             sink.emitCompleteSegments()
-                            notifyProgress(length, ret, bytesRead.toInt())
+                            if (lastReport.elapsedNow() >= PROGRESS_INTERVAL) {
+                                notifyProgress(length, ret, unreported)
+                                unreported = 0
+                                lastReport = TimeSource.Monotonic.markNow()
+                            }
                         }
+                        if (unreported > 0) notifyProgress(length, ret, unreported)
                     }
                 }
                 fileHashRegex.find(url)?.let {
@@ -209,11 +241,17 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
             return ret
         }
 
-        findDownloadFileForIndex(index, extension)?.runSuspendCatching {
-            return doSave(this) == length
-        }?.onFailure {
-            Log.e(TAG, "Error", it)
-            return false
+        val dir = downloadDir
+        val tmp = dir?.createFile(perFilename(index, TMP_EXTENSION))
+        if (dir != null && tmp != null) {
+            // A cancellation leaves the temporary file behind, it is dropped by [remove]
+            val saved = runSuspendCatching {
+                doSave(tmp) == length && commitTempFile(dir, tmp, index, ".$extension")
+            }.onFailure {
+                Log.e(TAG, "Error", it)
+            }.getOrDefault(false)
+            if (!saved) tmp.delete()
+            return saved
         }
 
         // Read Mode, allow save to cache
@@ -265,7 +303,8 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
 
     fun getExtension(index: Int): String? {
         val key = getImageKey(gid, index)
-        return imageCache.openSnapshot(key)?.use { it.metadata.toFile().readText() }
+        // Entries written before the extension was normalised may hold anything the server sent
+        return imageCache.openSnapshot(key)?.use { fixExtension("." + it.metadata.toFile().readText()).removePrefix(".") }
             ?: downloadDir?.let { findImageFile(it, index) }
                 ?.name.let(FileUtils::extensionOf)
     }
@@ -293,6 +332,12 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
         private val SUPPORT_IMAGE_EXTENSIONS = listOf(".jpg", ".png", ".gif", ".webp")
         private val COMPAT_IMAGE_EXTENSIONS = SUPPORT_IMAGE_EXTENSIONS + ".jpeg"
         private const val GIF_IMAGE_EXTENSION = ".gif"
+        private const val TMP_EXTENSION = ".tmp"
+        private const val READ_BUFFER_SIZE = 64L * 1024
+        private val PROGRESS_INTERVAL = 100.milliseconds
+
+        /** The extension for the image in [response], without dot; anything that isn't a supported image type is saved as jpg. */
+        private fun imageExtensionOf(response: Response): String = response.body.contentType()?.subtype?.takeIf { ".$it" in SUPPORT_IMAGE_EXTENSIONS } ?: "jpg"
 
         /**
          * @param extension with dot

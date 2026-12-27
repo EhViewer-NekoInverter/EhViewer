@@ -482,7 +482,8 @@
     <string name="settings_download_concurrency_summary">同時に最大 %s 枚の画像をダウンロードします</string>
     <string name="settings_download_download_delay">ダウンロードの遅延</string>
     <string name="settings_download_download_delay_summary">ダウンロードで %s ミリ秒の遅延をさせます</string>
-    <string name="settings_download_download_timeout">ダウンロードのタイムアウト (秒単位)</string>
+    <string name="settings_download_min_speed">最低ダウンロード速度</string>
+    <string name="settings_download_min_speed_summary">2 秒間の平均速度に基づきます。0 に設定すると無効になります</string>
     <string name="settings_download_preload_image">画像をプリロード</string>
     <string name="settings_download_preload_image_summary">%s 枚の画像をプリロードします</string>
     <string name="settings_download_download_origin_image">オリジナルの画像をダウンロードする</string>
@@ -580,6 +581,7 @@
     <!-- Errors -->
     <string name="error_bad_status_code">バッドステータスコード: %d</string>
     <string name="error_timeout">タイムアウト</string>
+    <string name="error_low_speed">ダウンロード速度が低すぎます: %d KB/s</string>
     <string name="error_unknown_host">不明なホスト</string>
     <string name="error_redirection">リダイレクトが多すぎます</string>
     <string name="error_socket">ネットワークエラー</string>

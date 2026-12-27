@@ -46,15 +46,14 @@
         app:entryValues="@array/download_delay_entry_values"
         app:iconSpaceReserved="false" />
 
-    <SeekBarPreference
-        android:defaultValue="60"
-        android:key="download_timeout"
-        android:max="120"
-        android:title="@string/settings_download_download_timeout"
+    <com.hippo.ehviewer.preference.SteppedSeekBarPreference
+        android:defaultValue="16"
+        android:key="download_min_speed"
+        android:summary="@string/settings_download_min_speed_summary"
+        android:title="@string/settings_download_min_speed"
         app:iconSpaceReserved="false"
-        app:min="20"
-        app:showSeekBarValue="true"
-        app:singleLineTitle="false" />
+        app:steps="@array/download_min_speed_steps"
+        app:valueFormat="@string/settings_download_min_speed_format" />
 
     <rikka.preference.SimpleMenuPreference
         android:defaultValue="5"

@@ -71,6 +71,17 @@
         <item>7</item>
     </string-array>
 
+    <integer-array name="download_min_speed_steps" translatable="false">
+        <item>0</item>
+        <item>16</item>
+        <item>32</item>
+        <item>64</item>
+        <item>128</item>
+        <item>256</item>
+        <item>512</item>
+        <item>1024</item>
+    </integer-array>
+
     <string-array name="download_delay_entries" translatable="false">
         <item>0</item>
         <item>500</item>

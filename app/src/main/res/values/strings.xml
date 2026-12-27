@@ -516,7 +516,9 @@
     <string name="settings_download_concurrency_summary">Up to %s images</string>
     <string name="settings_download_download_delay">Download delay</string>
     <string name="settings_download_download_delay_summary">Delay %s ms per download</string>
-    <string name="settings_download_download_timeout">Download timeout (in seconds)</string>
+    <string name="settings_download_min_speed">Minimum download speed</string>
+    <string name="settings_download_min_speed_summary">Based on the average speed over 2 seconds, set to 0 to disable</string>
+    <string name="settings_download_min_speed_format" translatable="false">%d KB/s</string>
     <string name="settings_download_preload_image">Preload image</string>
     <string name="settings_download_preload_image_summary">Preload next %s image</string>
     <string name="settings_download_download_origin_image">Load original image</string>
@@ -649,6 +651,7 @@
     <string name="error_status_code_505" translatable="false">HTTP Version Not Supported</string>
     <string name="error_bad_status_code">Bad status code: %d</string>
     <string name="error_timeout">Timeout</string>
+    <string name="error_low_speed">Download speed too low: %d KB/s</string>
     <string name="error_unknown_host">Unknown host</string>
     <string name="error_redirection">Too many redirections</string>
     <string name="error_socket">Network error</string>

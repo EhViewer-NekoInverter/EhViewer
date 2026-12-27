@@ -490,7 +490,8 @@
     <string name="settings_download_concurrency_summary">最多同时下载 %s 张图片</string>
     <string name="settings_download_download_delay">下载延时</string>
     <string name="settings_download_download_delay_summary">每次下载延时 %s 毫秒</string>
-    <string name="settings_download_download_timeout">下载超时（秒）</string>
+    <string name="settings_download_min_speed">最低下载速度</string>
+    <string name="settings_download_min_speed_summary">基于 2 秒内的平均速度，设为 0 以禁用</string>
     <string name="settings_download_preload_image">预载图片</string>
     <string name="settings_download_preload_image_summary">向后预载 %s 张图片</string>
     <string name="settings_download_download_origin_image">加载原图</string>
@@ -589,6 +590,7 @@
     <!-- Errors -->
     <string name="error_bad_status_code">错误状态码：%d</string>
     <string name="error_timeout">超时</string>
+    <string name="error_low_speed">下载速度过低：%d KB/s</string>
     <string name="error_unknown_host">未知主机</string>
     <string name="error_redirection">太多重定向</string>
     <string name="error_socket">网络错误</string>

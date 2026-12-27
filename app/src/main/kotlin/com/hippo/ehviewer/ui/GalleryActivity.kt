@@ -151,10 +151,14 @@ class GalleryActivity :
     private fun startProvider(provider: GalleryProvider2, fromFirstPage: Boolean = false) {
         lifecycleScope.launchIO {
             provider.start()
-            if (provider.awaitReady()) {
-                withUIContext {
+            val ready = provider.awaitReady()
+            withUIContext {
+                if (ready) {
                     if (fromFirstPage) currentIndex = 0
                     setGallery()
+                } else if (!isFinishing) {
+                    Toast.makeText(this@GalleryActivity, R.string.error_reading_failed, Toast.LENGTH_SHORT).show()
+                    finish()
                 }
             }
         }

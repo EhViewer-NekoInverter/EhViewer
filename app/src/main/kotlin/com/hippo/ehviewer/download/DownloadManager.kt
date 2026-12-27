@@ -814,6 +814,15 @@ object DownloadManager : OnSpiderListener {
         SimpleHandler.instance.post(task)
     }
 
+    override fun onPrepareFailed() {
+        var task = notifyTasks.pop()
+        if (task == null) {
+            task = NotifyTask()
+        }
+        task.prepareFinish(0, 0, -1, failed = true)
+        SimpleHandler.instance.post(task)
+    }
+
     override fun onGet509(index: Int) {
         var task = notifyTasks.pop()
         if (task == null) {
@@ -959,6 +968,7 @@ object DownloadManager : OnSpiderListener {
         private var finished = 0
         private var downloaded = 0
         private var total = 0
+        private var failed = false
         fun prepareGetPages(pages: Int) {
             type = TYPE_ON_GET_PAGES
             this.pages = pages
@@ -1005,8 +1015,9 @@ object DownloadManager : OnSpiderListener {
             this.total = total
         }
 
-        fun prepareFinish(finished: Int, downloaded: Int, total: Int) {
+        fun prepareFinish(finished: Int, downloaded: Int, total: Int, failed: Boolean = false) {
             type = TYPE_ON_FINISH
+            this.failed = failed
             this.finished = finished
             this.downloaded = downloaded
             this.total = total
@@ -1094,7 +1105,8 @@ object DownloadManager : OnSpiderListener {
                         info.finished = finished
                         info.downloaded = downloaded
                         info.total = total
-                        info.legacy = total - finished
+                        // The page list is unknown when the gallery failed to prepare
+                        info.legacy = if (failed) -1 else total - finished
                         if (info.legacy == 0) {
                             info.state = DownloadInfo.STATE_FINISH
                         } else {
