@@ -74,7 +74,11 @@
     <string name="page_menu_download_original">下载原图</string>
     <string name="gallery_menu_title">菜单</string>
     <string name="share_image">分享图片</string>
-    <string name="start_download_original">开始下载原图，请稍候…</string>
+    <string name="start_download_original">正在后台下载原图，可在通知栏查看进度</string>
+    <string name="original_image_service">原图保存服务</string>
+    <string name="original_image_downloading">正在下载原图</string>
+    <string name="original_image_saved">原图已保存</string>
+    <string name="original_image_failed">无法保存原图：%s</string>
     <string name="image_saved">图片已保存至 %s</string>
 
     <!-- Navigation Bar -->

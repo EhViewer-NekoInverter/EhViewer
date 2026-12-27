@@ -647,7 +647,7 @@ class GalleryActivity :
             getString(R.string.page_menu_save_to) to { imageActions.saveTo(page) },
         )
         if (action == ACTION_EH && !Settings.getDownloadOriginImage(false)) {
-            items += getString(R.string.page_menu_download_original) to { imageActions.saveTo(page, original = true) }
+            items += getString(R.string.page_menu_download_original) to { imageActions.saveOriginalTo(page) }
         }
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.page_menu_title, page + 1))

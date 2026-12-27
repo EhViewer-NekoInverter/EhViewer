@@ -49,6 +49,8 @@ import com.hippo.util.withUIContext
 import com.hippo.yorozuya.FileUtils
 import java.io.File
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shares, copies and saves single pages of the gallery that is being read. */
 class GalleryImageActions(
@@ -58,6 +60,8 @@ class GalleryImageActions(
 ) {
     private var savingPage = -1
     private var cacheFileName: String? = null
+    private var originalPage = -1
+    private var originalFilename: String? = null
 
     private val requestStoragePermission = activity.registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -69,8 +73,11 @@ class GalleryImageActions(
     private val createDocument = activity.registerForActivityResult(
         ActivityResultContracts.CreateDocument("todo/todo"),
     ) { uri ->
-        if (uri == null) return@registerForActivityResult
         val cacheFile = File(AppConfig.externalTempDir.toString() + File.separator + cacheFileName)
+        if (uri == null) {
+            cacheFile.delete()
+            return@registerForActivityResult
+        }
         activity.lifecycleScope.launchIO {
             try {
                 ParcelFileDescriptor.open(cacheFile, ParcelFileDescriptor.MODE_READ_ONLY).use { from ->
@@ -87,6 +94,23 @@ class GalleryImageActions(
             }
             cacheFile.delete()
         }
+    }
+
+    private val createOriginalDocument = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument("todo/todo"),
+    ) { uri ->
+        val page = originalPage
+        val filename = originalFilename
+        val info = galleryInfo()
+        originalPage = -1
+        originalFilename = null
+        if (uri == null || page < 0 || filename == null || info == null) return@registerForActivityResult
+        // The download may outlive this activity, so the grant must not end with it
+        runCatching {
+            activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        OriginalImageService.start(activity, info, page, uri, filename)
+        toast(R.string.start_download_original)
     }
 
     private fun toast(@StringRes text: Int) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
@@ -189,8 +213,30 @@ class GalleryImageActions(
         Toast.makeText(activity, activity.getString(R.string.image_saved, "$realPath${File.separator}$filename"), Toast.LENGTH_SHORT).show()
     }
 
-    /** Lets the user pick where to save the page; [original] downloads the original image first. */
-    fun saveTo(page: Int, original: Boolean = false) {
+    /** Asks where to save the original image of the page, which is then downloaded in the background. */
+    fun saveOriginalTo(page: Int) {
+        val provider = provider() ?: return
+        activity.lifecycleScope.launchIO {
+            // The original may be of another type than the stored image, so its extension is looked up first
+            val extension = withTimeoutOrNull(EXTENSION_TIMEOUT) { provider.getOriginalExtension(page) }
+                ?: provider.getImageFilenameWithExtension(page).substringAfterLast('.', "").takeIf { it.isNotEmpty() }
+                ?: "jpg"
+            val filename = "${provider.getImageFilename(page)}.$extension"
+            withUIContext {
+                originalPage = page
+                originalFilename = filename
+                try {
+                    createOriginalDocument.launch(filename)
+                } catch (e: Throwable) {
+                    ExceptionUtils.throwIfFatal(e)
+                    toast(R.string.error_cant_find_activity)
+                }
+            }
+        }
+    }
+
+    /** Lets the user pick where to save the page. */
+    fun saveTo(page: Int) {
         activity.lifecycleScope.launchIO {
             val provider = provider() ?: return@launchIO
             val dir = AppConfig.externalTempDir
@@ -198,13 +244,7 @@ class GalleryImageActions(
                 withUIContext { toast(R.string.error_cant_create_temp_file) }
                 return@launchIO
             }
-            val file = if (original) {
-                withUIContext { toast(R.string.start_download_original) }
-                provider.downloadOriginal(page, UniFile.fromFile(dir), provider.getImageFilename(page))
-            } else {
-                provider.save(page, UniFile.fromFile(dir), provider.getImageFilename(page))
-            }
-            val filename = file?.name
+            val filename = provider.save(page, UniFile.fromFile(dir), provider.getImageFilename(page))?.name
             if (filename == null) {
                 withUIContext { toast(R.string.error_cant_save_image) }
                 return@launchIO
@@ -221,5 +261,6 @@ class GalleryImageActions(
 
     private companion object {
         const val TAG = "GalleryImageActions"
+        val EXTENSION_TIMEOUT = 8.seconds
     }
 }

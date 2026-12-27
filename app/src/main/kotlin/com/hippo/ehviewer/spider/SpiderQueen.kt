@@ -38,6 +38,8 @@ import com.hippo.util.ExceptionUtils
 import com.hippo.util.launchIO
 import com.hippo.util.launchNonCancellable
 import com.hippo.util.runSuspendCatching
+import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
@@ -59,6 +61,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.coroutines.executeAsync
 
 class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : CoroutineScope {
@@ -308,17 +311,38 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         workerScope.launch(index, force)
     }
 
-    suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile? {
+    /** The extension of the original image of [index] without dot, or null if it can't be told. */
+    suspend fun getOriginalExtension(index: Int): String? = runSuspendCatching {
         val pToken = getPToken(index) ?: return null
         val pageUrl = EhUrl.getPageUrl(spiderInfo.gid, index, pToken)
-        val originImageUrl = EhEngine.getGalleryPage(pageUrl, spiderInfo.gid, spiderInfo.token)
-            .originImageUrl ?: return save(index, dir, filename)
-        return runSuspendCatching {
-            val targetImageUrl = EhEngine.getOriginalImageUrl(originImageUrl, pageUrl)
-            spiderDen.saveImageFromUrl(targetImageUrl, pageUrl, dir, filename)
-        }.onFailure {
-            Log.e(TAG, "Error", it)
-        }.getOrNull()
+        EhEngine.getGalleryPage(pageUrl, spiderInfo.gid, spiderInfo.token).originImageUrl
+            ?.toHttpUrlOrNull()?.pathSegments?.lastOrNull()
+            ?.substringAfterLast('.', "")
+            ?.takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
+            ?.lowercase()
+    }.getOrNull()
+
+    /**
+     * Writes the original image of [index] into [output], which is left open.
+     * A gallery page without a separate original is served from the stored image instead.
+     *
+     * @param onProgress called with the total size (-1 if unknown) and the received size
+     */
+    suspend fun downloadOriginal(index: Int, output: OutputStream, onProgress: (Long, Long) -> Unit) {
+        val pToken = getPToken(index) ?: throw IOException(PTOKEN_FAILED_MESSAGE)
+        val pageUrl = EhUrl.getPageUrl(spiderInfo.gid, index, pToken)
+        val originImageUrl = EhEngine.getGalleryPage(pageUrl, spiderInfo.gid, spiderInfo.token).originImageUrl
+        if (originImageUrl == null) {
+            if (!spiderDen.copyImageTo(index, output)) throw IOException(GetText.getString(R.string.error_cant_save_image))
+            return
+        }
+        val targetImageUrl = EhEngine.getOriginalImageUrl(originImageUrl, pageUrl)
+        withMinSpeed(Settings.downloadMinSpeed) { onBytes ->
+            spiderDen.saveImageFromUrl(targetImageUrl, pageUrl, output) { total, received, bytesRead ->
+                onBytes(bytesRead)
+                onProgress(total, received)
+            }
+        }
     }
 
     fun save(index: Int, file: UniFile): Boolean {

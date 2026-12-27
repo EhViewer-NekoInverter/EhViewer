@@ -62,11 +62,11 @@ class EhGalleryProvider(private val galleryInfo: GalleryInfo) :
         return spiderQueen.getExtension(index)?.let { "$name.$it" } ?: name
     }
 
+    override suspend fun getOriginalExtension(index: Int): String? = spiderQueen.getOriginalExtension(index)
+
     override fun save(index: Int, file: UniFile): Boolean = spiderQueen.save(index, file)
 
     override fun save(index: Int, dir: UniFile, filename: String): UniFile? = spiderQueen.save(index, dir, filename)
-
-    override suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile? = spiderQueen.downloadOriginal(index, dir, filename)
 
     override fun onRequest(index: Int) {
         notifyPageWait(index)

@@ -162,6 +162,11 @@
         </service>
 
         <service
+            android:name="com.hippo.ehviewer.ui.reader.OriginalImageService"
+            android:foregroundServiceType="dataSync"
+            android:label="@string/original_image_service" />
+
+        <service
             android:name="com.hippo.ehviewer.download.DownloadService"
             android:foregroundServiceType="dataSync"
             android:label="@string/download_service_label" />

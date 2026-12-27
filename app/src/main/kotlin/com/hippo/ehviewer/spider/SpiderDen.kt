@@ -28,6 +28,7 @@ import com.hippo.ehviewer.coil.read
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.image.UniFileSource
 import com.hippo.unifile.UniFile
+import com.hippo.unifile.openInputStream
 import com.hippo.unifile.openOutputStream
 import com.hippo.unifile.sha1
 import com.hippo.util.runInterruptibleOkio
@@ -36,11 +37,14 @@ import com.hippo.util.sendTo
 import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.cleanAsDirname
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 import okhttp3.Response
 import okhttp3.coroutines.executeAsync
+import okio.BufferedSink
+import okio.BufferedSource
 import okio.buffer
 import okio.sink
 
@@ -157,36 +161,60 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
         return tmp.renameTo(perFilename(index, fixExtension(extension)))
     }
 
+    /** Streams the image at [url] into [output], which is left open; throws if the image can't be fully received. */
     @Throws(IOException::class)
     suspend fun saveImageFromUrl(
         url: String,
         referer: String?,
-        dir: UniFile,
-        filename: String,
-    ): UniFile? {
+        output: OutputStream,
+        notifyProgress: (Long, Long, Int) -> Unit,
+    ) {
         nonCacheOkHttpClient.newCall(EhRequestBuilder(url, referer).build()).executeAsync().use {
-            if (it.code >= 400) return null
-            val ext = imageExtensionOf(it)
-            val dst = dir.subFile("$filename.$ext") ?: return null
-            return runSuspendCatching {
-                var ret = 0L
-                runInterruptibleOkio {
-                    dst.openOutputStream().sink().buffer().use { sink ->
-                        it.body.source().use { source ->
-                            while (true) {
-                                val bytesRead = source.read(sink.buffer, 8192)
-                                if (bytesRead == -1L) break
-                                ret += bytesRead
-                                sink.emitCompleteSegments()
-                            }
-                        }
-                    }
-                }
-                if (ret == it.body.contentLength()) dst else null
-            }.onFailure { e ->
-                Log.e(TAG, "Error", e)
-            }.getOrNull()
+            if (it.code >= 400) throw IOException("HTTP ${it.code}")
+            val length = it.body.contentLength()
+            val received = runInterruptibleOkio {
+                val sink = output.sink().buffer()
+                val received = transfer(it.body.source(), sink, length, notifyProgress)
+                sink.flush()
+                received
+            }
+            if (length > 0 && received != length) throw IOException("Incomplete image: $received of $length bytes")
         }
+    }
+
+    /** Copies the stored image of [index] into [output], returns false if it isn't stored. */
+    fun copyImageTo(index: Int, output: OutputStream): Boolean {
+        imageCache.read(getImageKey(gid, index)) {
+            data.toFile().inputStream().use { it.copyTo(output) }
+            return true
+        }
+        val file = downloadDir?.let { findImageFile(it, index) } ?: return false
+        file.openInputStream().use { it.copyTo(output) }
+        return true
+    }
+
+    /**
+     * Moves everything from [source] to [sink] and returns the number of bytes moved.
+     * Progress is reported at most once per interval, together with the bytes read since the last report.
+     */
+    private fun transfer(source: BufferedSource, sink: BufferedSink, length: Long, notifyProgress: (Long, Long, Int) -> Unit): Long {
+        var total = 0L
+        var unreported = 0
+        var lastReport = TimeSource.Monotonic.markNow()
+        while (true) {
+            val bytesRead = source.read(sink.buffer, READ_BUFFER_SIZE)
+            if (bytesRead == -1L) break
+            total += bytesRead
+            unreported += bytesRead.toInt()
+            sink.emitCompleteSegments()
+            if (lastReport.elapsedNow() >= PROGRESS_INTERVAL) {
+                notifyProgress(length, total, unreported)
+                unreported = 0
+                lastReport = TimeSource.Monotonic.markNow()
+            }
+        }
+        if (unreported > 0) notifyProgress(length, total, unreported)
+        return total
     }
 
     @Throws(IOException::class)
@@ -214,22 +242,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
             runInterruptibleOkio {
                 outFile.openOutputStream().sink().buffer().use { sink ->
                     response.body.source().use { source ->
-                        // Progress is reported at most once per interval, together with the bytes read since the last report
-                        var lastReport = TimeSource.Monotonic.markNow()
-                        var unreported = 0
-                        while (true) {
-                            val bytesRead = source.read(sink.buffer, READ_BUFFER_SIZE)
-                            if (bytesRead == -1L) break
-                            ret += bytesRead
-                            unreported += bytesRead.toInt()
-                            sink.emitCompleteSegments()
-                            if (lastReport.elapsedNow() >= PROGRESS_INTERVAL) {
-                                notifyProgress(length, ret, unreported)
-                                unreported = 0
-                                lastReport = TimeSource.Monotonic.markNow()
-                            }
-                        }
-                        if (unreported > 0) notifyProgress(length, ret, unreported)
+                        ret = transfer(source, sink, length, notifyProgress)
                     }
                 }
                 fileHashRegex.find(url)?.let {

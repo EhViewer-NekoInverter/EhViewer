@@ -79,7 +79,11 @@
     <string name="page_menu_download_original">Download original</string>
     <string name="gallery_menu_title">Menu</string>
     <string name="share_image">Share image</string>
-    <string name="start_download_original">Downloading, please wait…</string>
+    <string name="start_download_original">Downloading the original image in the background, see the notification for progress</string>
+    <string name="original_image_service">Original image service</string>
+    <string name="original_image_downloading">Downloading original image</string>
+    <string name="original_image_saved">Original image saved</string>
+    <string name="original_image_failed">Can\'t save original image: %s</string>
     <string name="image_saved">Image saved to %s</string>
 
     <!-- Navigation Bar -->

@@ -71,7 +71,11 @@
     <string name="page_menu_download_original">オリジナルをダウンロード</string>
     <string name="gallery_menu_title">メニュー</string>
     <string name="share_image">画像を共有</string>
-    <string name="start_download_original">ダウンロード中、お待ちください…</string>
+    <string name="start_download_original">バックグラウンドで原寸画像をダウンロード中です。進行状況は通知で確認できます</string>
+    <string name="original_image_service">原寸画像の保存サービス</string>
+    <string name="original_image_downloading">原寸画像をダウンロード中</string>
+    <string name="original_image_saved">原寸画像を保存しました</string>
+    <string name="original_image_failed">原寸画像を保存できませんでした：%s</string>
     <string name="image_saved">画像は「%s」に保存されました</string>
     <!-- Navigation Bar -->
     <string name="homepage">ホーム</string>

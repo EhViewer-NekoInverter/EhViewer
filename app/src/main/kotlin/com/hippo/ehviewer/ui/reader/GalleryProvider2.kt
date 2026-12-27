@@ -30,10 +30,11 @@ abstract class GalleryProvider2 : GalleryProvider() {
     /** File name for the page including its extension. */
     abstract fun getImageFilenameWithExtension(index: Int): String
 
+    /** The extension of the original image without dot, if the provider offers one and it can be found out. */
+    open suspend fun getOriginalExtension(index: Int): String? = null
+
     abstract fun save(index: Int, file: UniFile): Boolean
 
     /** Saves the page as [filename] without extension into [dir]. */
     abstract fun save(index: Int, dir: UniFile, filename: String): UniFile?
-
-    abstract suspend fun downloadOriginal(index: Int, dir: UniFile, filename: String): UniFile?
 }
