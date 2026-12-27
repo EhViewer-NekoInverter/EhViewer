@@ -19,7 +19,7 @@ import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.R
 
 class StatusCodeException(val responseCode: Int) : Exception() {
-    override val message: String = ERROR_MESSAGES[responseCode] ?: DEFAULT_ERROR_MESSAGE
+    override val message: String = errorMessages()[responseCode] ?: DEFAULT_ERROR_MESSAGE
 
     val isIdentifiedResponseCode: Boolean
         get() = DEFAULT_ERROR_MESSAGE != message
@@ -28,7 +28,9 @@ class StatusCodeException(val responseCode: Int) : Exception() {
 
     companion object {
         private const val DEFAULT_ERROR_MESSAGE = "Error response code"
-        private val ERROR_MESSAGES = with(EhApplication.application.resources) {
+
+        // Built on demand, as the language can change while the process lives
+        private fun errorMessages() = with(EhApplication.application.resources) {
             mapOf(
                 400 to getString(R.string.error_status_code_400),
                 401 to getString(R.string.error_status_code_401),

@@ -68,8 +68,9 @@ class CleanRedundancyPreference(
     }
 
     companion object {
-        private val JOB_TITLE_CLEAR_REDUNDANCY = GetText.getString(R.string.settings_download_clean_redundancy)
-        private val NO_REDUNDANCY = GetText.getString(R.string.settings_download_clean_redundancy_no_redundancy)
+        // Read when needed, as the language can change while the process lives
+        private val JOB_TITLE_CLEAR_REDUNDANCY get() = GetText.getString(R.string.settings_download_clean_redundancy)
+        private val NO_REDUNDANCY get() = GetText.getString(R.string.settings_download_clean_redundancy_no_redundancy)
         private val CLEAR_REDUNDANCY_DONE =
             { cnt: Int -> GetText.getString(R.string.settings_download_clean_redundancy_done, cnt) }
         private val FINAL_CLEAR_REDUNDANCY_MSG =

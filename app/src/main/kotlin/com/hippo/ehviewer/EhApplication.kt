@@ -17,6 +17,7 @@ package com.hippo.ehviewer
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.os.StrictMode
 import android.text.method.LinkMovementMethod
 import android.util.Log
@@ -74,6 +75,12 @@ class EhApplication :
         activityList.forEach(Activity::recreate)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A change of the system configuration resets the resources to the system language
+        AppLocale.apply(this)
+    }
+
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate() {
         application = this
@@ -90,6 +97,7 @@ class EhApplication :
         super.onCreate()
         System.loadLibrary("ehviewer")
         Settings.initialize()
+        AppLocale.apply(this)
         ReadableTime.initialize(this)
         AppConfig.initialize(this)
         AppCompatDelegate.setDefaultNightMode(Settings.theme)

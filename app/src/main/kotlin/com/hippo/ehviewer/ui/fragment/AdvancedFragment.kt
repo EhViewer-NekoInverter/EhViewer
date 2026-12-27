@@ -29,6 +29,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import com.hippo.ehviewer.AppConfig
+import com.hippo.ehviewer.AppLocale
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.GetText
@@ -307,6 +308,8 @@ class AdvancedFragment : BasePreferenceFragment() {
 
     override fun onPreferenceChange(preference: Preference, newValue: Any): Boolean {
         if (preference.key != AppSettings.KEY_APP_LANGUAGE) return false
+        // The new value isn't saved yet, so it has to be passed on
+        AppLocale.apply(requireContext().applicationContext, newValue as String)
         AppCompatDelegate.setApplicationLocales(
             if (newValue == "system") {
                 LocaleListCompat.getEmptyLocaleList()

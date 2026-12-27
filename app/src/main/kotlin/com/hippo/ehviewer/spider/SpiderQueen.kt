@@ -904,8 +904,8 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         const val GET_FULL_HASH = true
         private val queenLock = Any()
         private val queenMap = LongSparseArray<SpiderQueen>()
-        private val PTOKEN_FAILED_MESSAGE = GetText.getString(R.string.error_get_ptoken_error)
-        private val DECODE_ERROR = GetText.getString(R.string.error_decoding_failed)
+        private val PTOKEN_FAILED_MESSAGE get() = GetText.getString(R.string.error_get_ptoken_error)
+        private val DECODE_ERROR get() = GetText.getString(R.string.error_decoding_failed)
         private val URL_509_PATTERN = Regex("\\.org/.+/509s?\\.gif")
         private const val FORCE_RETRY = "Force retry"
         private val SAVE_DELAY = 2.seconds

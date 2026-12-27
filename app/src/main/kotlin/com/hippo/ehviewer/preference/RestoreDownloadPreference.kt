@@ -142,9 +142,11 @@ class RestoreDownloadPreference(
 
     companion object {
         private val TAG = RestoreDownloadPreference::class.java.simpleName
-        private val JOB_TITLE_RESTORE_DOWNLOAD = GetText.getString(R.string.settings_download_restore_download_items)
-        private val RESTORE_NOT_FOUND = GetText.getString(R.string.settings_download_restore_not_found)
-        private val RESTORE_FAILED = GetText.getString(R.string.settings_download_restore_failed)
+
+        // Read when needed, as the language can change while the process lives
+        private val JOB_TITLE_RESTORE_DOWNLOAD get() = GetText.getString(R.string.settings_download_restore_download_items)
+        private val RESTORE_NOT_FOUND get() = GetText.getString(R.string.settings_download_restore_not_found)
+        private val RESTORE_FAILED get() = GetText.getString(R.string.settings_download_restore_failed)
         private val RESTORE_COUNT_MSG =
             { cnt: Int -> if (cnt == 0) RESTORE_NOT_FOUND else GetText.getString(R.string.settings_download_restore_successfully, cnt) }
     }

@@ -31,6 +31,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.hippo.ehviewer.AppLocale
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.spider.LowSpeedException
@@ -68,6 +69,10 @@ class OriginalImageService : Service() {
     private lateinit var notificationManager: NotificationManagerCompat
     private lateinit var channelId: String
     private var foregroundDenied = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     override fun onCreate() {
         super.onCreate()
