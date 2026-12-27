@@ -164,7 +164,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
 
     override fun save(index: Int, file: UniFile) = runCatching {
         file.openFileDescriptor("w").use {
-            extractToFd(index, it.fd)
+            extractToFd(index, it.fd).also { _ -> runCatching { it.fileDescriptor.sync() } }
         }
     }.getOrElse {
         Log.e(DEBUG_TAG, "Error", it)

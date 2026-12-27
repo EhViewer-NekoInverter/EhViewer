@@ -30,7 +30,6 @@ import com.hippo.image.UniFileSource
 import com.hippo.unifile.UniFile
 import com.hippo.unifile.openInputStream
 import com.hippo.unifile.openOutputStream
-import com.hippo.unifile.sha1
 import com.hippo.util.runInterruptibleOkio
 import com.hippo.util.runSuspendCatching
 import com.hippo.util.sendTo
@@ -45,6 +44,7 @@ import okhttp3.Response
 import okhttp3.coroutines.executeAsync
 import okio.BufferedSink
 import okio.BufferedSource
+import okio.HashingSource
 import okio.buffer
 import okio.sink
 
@@ -240,14 +240,21 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
         suspend fun doSave(outFile: UniFile): Long {
             var ret = 0L
             runInterruptibleOkio {
-                outFile.openOutputStream().sink().buffer().use { sink ->
-                    response.body.source().use { source ->
+                // The hash is taken from the received bytes, since reading the file back right after writing
+                // may not see all of it on slow or proxied storage such as an SD card
+                val hashing = HashingSource.sha1(response.body.source())
+                val output = outFile.openOutputStream()
+                output.sink().buffer().use { sink ->
+                    hashing.buffer().use { source ->
                         ret = transfer(source, sink, length, notifyProgress)
                     }
+                    // The file has to be on the storage before anything decodes it, which an SD card may do late
+                    sink.flush()
+                    runCatching { output.fd.sync() }
                 }
                 fileHashRegex.find(url)?.let {
                     val expected = it.groupValues[1]
-                    val actual = outFile.sha1()
+                    val actual = hashing.hash.hex()
                     check(expected == actual) { "File hash mismatch: expected $expected, but got $actual\nURL: $url" }
                 }
             }

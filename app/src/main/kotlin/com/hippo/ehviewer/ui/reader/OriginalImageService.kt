@@ -39,6 +39,7 @@ import com.hippo.ehviewer.spider.SpiderQueen.Companion.obtainSpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.releaseSpiderQueen
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.getParcelableExtraCompat
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -157,6 +158,8 @@ class OriginalImageService : Service() {
                         notify(id, builder.setProgress(PROGRESS_MAX, (received * PROGRESS_MAX / total).toInt(), false))
                     }
                 }
+                // The file may be opened right after the notification, an SD card could still be missing its tail
+                (it as? FileOutputStream)?.let { stream -> runCatching { stream.fd.sync() } }
             }
             succeeded = true
         } catch (e: CancellationException) {

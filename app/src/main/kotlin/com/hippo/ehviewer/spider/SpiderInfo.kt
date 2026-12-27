@@ -70,7 +70,10 @@ fun readFromUniFile(file: UniFile): SpiderInfo? = runCatching {
 
 fun SpiderInfo.saveToUniFile(file: UniFile) = runSuspendCatching {
     val bytes = synchronized(pTokenMap) { cbor.encodeToByteArray(this@saveToUniFile) }
-    file.openOutputStream().use { it.write(bytes) }
+    file.openOutputStream().use {
+        it.write(bytes)
+        runCatching { it.fd.sync() }
+    }
 }.onFailure {
     Log.e(TAG, "Error", it)
 }
