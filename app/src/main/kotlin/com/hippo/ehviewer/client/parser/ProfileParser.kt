@@ -30,8 +30,7 @@ object ProfileParser {
         val profilename = checkNotNull(d.getElementById("profilename"))
         val displayName = profilename.child(0).text()
         val avatar = runCatching {
-            val avatar = checkNotNull(profilename.nextElementSibling())
-                .let { checkNotNull(it.nextElementSibling()) }
+            val avatar = checkNotNull(checkNotNull(profilename.nextElementSibling()).nextElementSibling())
                 .child(0)
                 .attr("src")
             if (avatar.isEmpty()) {

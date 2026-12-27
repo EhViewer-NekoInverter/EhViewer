@@ -18,7 +18,6 @@ package com.hippo.widget
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.View
 import android.view.ViewGroup
 import com.hippo.ehviewer.R
 import kotlin.math.min
@@ -62,7 +61,7 @@ open class MaxSizeContainer @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         check(childCount == 1) { "getChildCount() must be 1" }
         val child = getChildAt(0)
-        if (child.visibility != View.GONE) {
+        if (child.visibility != GONE) {
             child.measure(getMeasureSpec(widthMeasureSpec, maxWidth), getMeasureSpec(heightMeasureSpec, maxHeight))
             setMeasuredDimension(child.measuredWidth, child.measuredHeight)
         } else {
@@ -73,6 +72,6 @@ open class MaxSizeContainer @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         check(childCount == 1) { "getChildCount() must be 1" }
         val child = getChildAt(0)
-        if (child.visibility != View.GONE) child.layout(0, 0, right - left, bottom - top)
+        if (child.visibility != GONE) child.layout(0, 0, right - left, bottom - top)
     }
 }

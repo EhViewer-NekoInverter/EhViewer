@@ -114,10 +114,10 @@ open class CheckTextView @JvmOverloads constructor(
     override fun getForeground(): Drawable = checkNotNull(foreground)
 
     /**
-     * Supply a Drawable that is to be rendered on top of all of the child
+     * Supply a Drawable that is to be rendered on top of all the child
      * views in the frame layout.  Any padding in the Drawable will be taken
      * into account by ensuring that the children are inset to be placed
-     * inside of the padding area.
+     * inside the padding area.
      *
      * @param drawable The Drawable to be drawn on top of the children.
      */

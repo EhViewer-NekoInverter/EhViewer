@@ -74,15 +74,15 @@ internal abstract class GalleryAdapter(
             currentType = value
             when (value) {
                 TYPE_LIST -> {
-                    layoutManager.setColumnSize(Settings.detailSize)
-                    layoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
+                    layoutManager.columnSize = Settings.detailSize
+                    layoutManager.strategy = AutoStaggeredGridLayoutManager.Strategy.MIN_SIZE
                     recyclerView.removeItemDecoration(gridDecoration)
                     recyclerView.addItemDecoration(listDecoration)
                     notifyDataSetChanged()
                 }
                 TYPE_GRID -> {
-                    layoutManager.setColumnSize(Settings.thumbSize)
-                    layoutManager.setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_SUITABLE_SIZE)
+                    layoutManager.columnSize = Settings.thumbSize
+                    layoutManager.strategy = AutoStaggeredGridLayoutManager.Strategy.SUITABLE_SIZE
                     recyclerView.removeItemDecoration(listDecoration)
                     recyclerView.addItemDecoration(gridDecoration)
                     notifyDataSetChanged()

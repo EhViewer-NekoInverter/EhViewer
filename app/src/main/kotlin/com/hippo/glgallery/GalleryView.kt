@@ -30,7 +30,6 @@ import com.hippo.glview.view.AnimationTime
 import com.hippo.glview.view.GLRootView
 import com.hippo.glview.view.GLView
 import com.hippo.glview.widget.GLTextureView
-import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.Pool
 import java.util.concurrent.atomic.AtomicInteger
 

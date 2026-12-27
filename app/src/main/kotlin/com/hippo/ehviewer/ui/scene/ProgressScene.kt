@@ -31,7 +31,7 @@ import com.hippo.view.ViewTransition
 import kotlinx.coroutines.DelicateCoroutinesApi
 
 /**
- * Only show a progress with jobs in background
+ * Only show progress with jobs in background
  */
 class ProgressScene : BaseScene() {
     private var valid = false

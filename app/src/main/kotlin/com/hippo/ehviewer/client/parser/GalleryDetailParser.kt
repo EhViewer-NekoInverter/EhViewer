@@ -330,7 +330,7 @@ object GalleryDetailParser {
     }
 
     /**
-     * Parse tag groups with html parser
+     * Parse tag groups with HTML parser
      */
     fun parseTagGroups(document: Document): Array<GalleryTagGroup>? {
         return try {
@@ -440,7 +440,7 @@ object GalleryDetailParser {
     }
 
     /**
-     * Parse comments with html parser
+     * Parse comments with HTML parser
      */
     fun parseComments(document: Document): GalleryCommentList = try {
         val cdiv = checkNotNull(document.getElementById("cdiv"))
@@ -470,7 +470,7 @@ object GalleryDetailParser {
     }
 
     /**
-     * Parse preview pages with html parser
+     * Parse preview pages with HTML parser
      */
     @Throws(ParseException::class)
     fun parsePreviewPages(document: Document): Int = try {

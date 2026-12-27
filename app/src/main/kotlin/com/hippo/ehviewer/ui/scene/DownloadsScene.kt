@@ -261,8 +261,8 @@ class DownloadsScene :
         val downloadAdapter = DownloadAdapter().apply { setHasStableIds(true) }
         adapter = downloadAdapter
         val lm = AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL).apply {
-            setColumnSize(Settings.detailSize)
-            setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
+            columnSize = Settings.detailSize
+            strategy = AutoStaggeredGridLayoutManager.Strategy.MIN_SIZE
         }
         layoutManager = lm
         val interval = resources.getDimensionPixelOffset(R.dimen.gallery_list_interval)
@@ -446,7 +446,7 @@ class DownloadsScene :
                         true
                     }
                     R.id.action_default_download_label -> {
-                        val items = buildList<String?> {
+                        val items = buildList {
                             add(getString(R.string.let_me_select))
                             add(getString(R.string.default_download_label_name))
                             addAll(DownloadManager.labelList.map { it.label })

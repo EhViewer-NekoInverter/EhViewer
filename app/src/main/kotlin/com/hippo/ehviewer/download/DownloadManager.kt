@@ -71,7 +71,7 @@ object DownloadManager : OnSpiderListener {
         val allDownloadDirname = EhDB.allDownloadDirname
         for ((gid, dirname) in allDownloadDirname) {
             if (dirname != null) {
-                downloadDirnames.put(gid, dirname)
+                downloadDirnames[gid] = dirname
             }
         }
 
@@ -124,7 +124,7 @@ object DownloadManager : OnSpiderListener {
     fun getDownloadDirname(gid: Long): String? = downloadDirnames[gid]
 
     fun putDownloadDirname(gid: Long, dirname: String) {
-        downloadDirnames.put(gid, dirname)
+        downloadDirnames[gid] = dirname
         EhDB.putDownloadDirname(gid, dirname)
     }
 
@@ -652,7 +652,7 @@ object DownloadManager : OnSpiderListener {
     // Update in DB
     // Update downloadListener
     private fun stopRangeDownloadInternal(gidList: LongList) {
-        // Two way
+        // Two-way
         if (gidList.size < waiting.size) {
             for (i in 0 until gidList.size) {
                 stopDownloadInternal(gidList[i])

@@ -19,35 +19,23 @@ package com.hippo.ehviewer.widget
 import android.content.Context
 import android.graphics.Canvas
 import android.util.AttributeSet
-import android.widget.RatingBar
+import androidx.appcompat.R
 import androidx.appcompat.widget.AppCompatRatingBar
 
-open class GalleryRatingBar : AppCompatRatingBar, RatingBar.OnRatingBarChangeListener {
-    private var listener: OnUserRateListener? = null
+class GalleryRatingBar @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = R.attr.ratingBarStyle,
+) : AppCompatRatingBar(context, attrs, defStyleAttr) {
+    var onUserRateListener: OnUserRateListener? = null
 
-    constructor(context: Context) : super(context) {
-        setOnRatingBarChangeListener(this)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        setOnRatingBarChangeListener(this)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyle: Int) : super(context, attrs, defStyle) {
-        setOnRatingBarChangeListener(this)
+    init {
+        setOnRatingBarChangeListener { _, value, _ -> if (value <= 0f) rating = 0.5f }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        listener?.onUserRate(rating)
-    }
-
-    open fun setOnUserRateListener(listener: OnUserRateListener?) {
-        this.listener = listener
-    }
-
-    override fun onRatingChanged(ratingBar: RatingBar, rating: Float, fromUser: Boolean) {
-        if (rating <= 0f) setRating(0.5f)
+        onUserRateListener?.onUserRate(rating)
     }
 
     fun interface OnUserRateListener {

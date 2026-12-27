@@ -68,7 +68,7 @@ class SteppedSeekBarPreference @JvmOverloads constructor(
         persistInt(newValue)
     }
 
-    // Called by the Preference constructor, before this class's own fields are initialised, so it can't use them
+    // Called by the Preference constructor, before this class's own fields are initialized, so it can't use them
     override fun onGetDefaultValue(a: TypedArray, index: Int): Any = a.getInt(index, 0)
 
     override fun onSetInitialValue(defaultValue: Any?) {
@@ -79,7 +79,7 @@ class SteppedSeekBarPreference @JvmOverloads constructor(
         val titleView = holder.findViewById(android.R.id.title) as? TextView
         val titleColors = titleView?.textColors
         super.onBindViewHolder(holder)
-        // A preference that isn't selectable gets its title painted in the summary colour by the base class
+        // A preference that isn't selectable gets its title painted in the summary color by the base class
         titleColors?.let { titleView.setTextColor(it) }
         holder.itemView.isClickable = false
         val seekBar = holder.findViewById(R.id.stepped_seekbar) as SeekBar

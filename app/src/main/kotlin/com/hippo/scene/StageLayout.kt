@@ -38,14 +38,10 @@ open class StageLayout(
     private val disappearingChildrenField = getDisappearingChildrenField()
     private var superDisappearingChildren: ArrayList<View>? = null
     private val sortedScenes = ArrayList<View>()
-    private val dumpView: View?
-    private var drawSortedScenes = false
-
-    init {
-        dumpView = disappearingChildrenField?.let {
-            View(context).also { addView(it, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT) }
-        }
+    private val dumpView: View? = disappearingChildrenField?.let {
+        View(context).also { addView(it, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT) }
     }
+    private var drawSortedScenes = false
 
     @SuppressLint("DiscouragedPrivateApi")
     private fun getDisappearingChildrenField(): Field? = try {

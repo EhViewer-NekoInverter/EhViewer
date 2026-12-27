@@ -29,6 +29,7 @@ import com.hippo.ehviewer.client.EhRequestBuilder
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils.isMPVAvailable
 import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.ehviewer.client.exception.LowSpeedException
 import com.hippo.ehviewer.client.exception.QuotaExceededException
 import com.hippo.ehviewer.client.parser.GalleryDetailParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
@@ -442,7 +443,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         }.isSuccess
     }
 
-    // Once the multi page viewer has failed or lacked a token, asking it again for every page would only multiply the requests
+    // Once the multipage viewer has failed or lacked a token, asking it again for every page would only multiply the requests
     @Volatile
     private var mpvFailed = false
 
@@ -485,7 +486,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         return spiderInfo.pTokenAt(index)
             ?: getPTokenFromMultiPageViewer(index)
             ?: getPTokenFromInternet(index)
-            // Preview size may changed, so try to get pToken twice
+            // Preview size may be changed, so try to get pToken twice
             ?: getPTokenFromInternet(index)
     }
 
@@ -865,7 +866,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
                     Log.e(TAG, "Error", it)
                     notifyGetImageFailure(index, ExceptionUtils.getReadableString(it))
                 }.getOrNull() ?: return
-                // The source holds a cache snapshot, so it must be closed if we are cancelled before decoding takes it over
+                // The source holds a cache snapshot, so it must be closed if we are canceled before decoding takes it over
                 try {
                     semaphore.acquire()
                 } catch (e: CancellationException) {

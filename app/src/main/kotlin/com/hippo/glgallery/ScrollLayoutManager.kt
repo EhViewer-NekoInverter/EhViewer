@@ -113,7 +113,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
         val height = galleryView.height
         val bounds = page.bounds
         return (includeFirst && bounds.top >= 0 && bounds.top < height) ||
-            (bounds.bottom > 0 && bounds.bottom <= height) || (bounds.top < 0 && bounds.bottom > height)
+            (bounds.bottom in 1..height) || (bounds.top < 0 && bounds.bottom > height)
     }
 
     private val reservation: Float get() = max(RESERVATION, ((1 + 2 * RESERVATION) * scale - 1) / 2)
@@ -259,8 +259,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
             var current = index
             if (current < 0) {
                 Log.e(TAG, "index < 0, index = $current")
-                current = 0
-                index = current
+                index = 0
                 removeAllPages()
             } else if (current >= size) {
                 Log.e(TAG, "index >= size, index = $current, size = $size")
@@ -319,11 +318,9 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
 
     private fun getBottomState() {
         var bottom = offsetY
-        var i = 0
-        for (page in pages) {
+        for ((i, page) in pages.withIndex()) {
             if (i != 0) bottom += interval
             bottom += page.height
-            i++
         }
         bottomStateBottom = bottom
         bottomStateHasNext = index + pages.size < adapter.size
@@ -548,7 +545,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
     override fun goTo(index: Int) {
         var size = adapter.size
         if (size <= 0) size = Int.MAX_VALUE
-        if (index < 0 || index >= size) return
+        if (index !in 0..<size) return
         keepTopPageIndex = index
         keepTop = INVALID_TOP
         if (pages.isEmpty()) {

@@ -19,37 +19,18 @@ package com.hippo.widget.recyclerview
 import android.content.Context
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.hippo.widget.minGridSpanCount
 import com.hippo.widget.suitableGridSpanCount
 
-open class AutoGridLayoutManager : GridLayoutManager {
-    private var columnSize = -1
+class AutoGridLayoutManager(context: Context, columnSize: Int, private val fakePadding: Int) :
+    GridLayoutManager(context, 1) {
     private var columnSizeChanged = true
-    private var strategy = 0
-    private var fakePadding = 0
-    private val listeners = mutableListOf<OnUpdateSpanCountListener>()
 
-    constructor(context: Context, columnSize: Int, fakePadding: Int) : super(context, 1) {
-        this.fakePadding = fakePadding
-        setColumnSize(columnSize)
-    }
-
-    constructor(context: Context, columnSize: Int, orientation: Int, reverseLayout: Boolean) :
-        super(context, 1, orientation, reverseLayout) {
-        setColumnSize(columnSize)
-    }
-
-    open fun setColumnSize(columnSize: Int) {
-        if (columnSize == this.columnSize) return
-        this.columnSize = columnSize
-        columnSizeChanged = true
-    }
-
-    open fun setStrategy(strategy: Int) {
-        if (strategy == this.strategy) return
-        this.strategy = strategy
-        columnSizeChanged = true
-    }
+    var columnSize = columnSize
+        set(value) {
+            if (field == value) return
+            field = value
+            columnSizeChanged = true
+        }
 
     override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
         if (columnSizeChanged && columnSize > 0) {
@@ -58,35 +39,9 @@ open class AutoGridLayoutManager : GridLayoutManager {
             } else {
                 height - paddingTop - paddingBottom - fakePadding
             }
-            val count = if (strategy == STRATEGY_SUITABLE_SIZE) {
-                getSpanCountForSuitableSize(totalSpace, columnSize)
-            } else {
-                getSpanCountForMinSize(totalSpace, columnSize)
-            }
-            spanCount = count
+            spanCount = suitableGridSpanCount(totalSpace, columnSize)
             columnSizeChanged = false
-            listeners.toList().forEach { it.onUpdateSpanCount(count) }
         }
         super.onLayoutChildren(recycler, state)
-    }
-
-    open fun addOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener) {
-        listeners.add(listener)
-    }
-
-    open fun removeOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener) {
-        listeners.remove(listener)
-    }
-
-    fun interface OnUpdateSpanCountListener {
-        fun onUpdateSpanCount(spanCount: Int)
-    }
-
-    companion object {
-        const val STRATEGY_SUITABLE_SIZE = 1
-
-        fun getSpanCountForSuitableSize(total: Int, single: Int): Int = suitableGridSpanCount(total, single)
-
-        fun getSpanCountForMinSize(total: Int, single: Int): Int = minGridSpanCount(total, single)
     }
 }

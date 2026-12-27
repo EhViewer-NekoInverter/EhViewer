@@ -377,7 +377,7 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
                 val cell = pattern[i]
                 drawLookup[cell.row][cell.column] = true
             }
-            if (circles > 0 && circles < count) {
+            if (circles in 1..<count) {
                 val fraction = (spot % MILLIS_PER_CIRCLE).toFloat() / MILLIS_PER_CIRCLE
                 val current = pattern[circles - 1]
                 val next = pattern[circles]

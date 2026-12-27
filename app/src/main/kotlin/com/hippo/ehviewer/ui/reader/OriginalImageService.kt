@@ -17,6 +17,7 @@
  */
 package com.hippo.ehviewer.ui.reader
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -34,7 +35,7 @@ import androidx.core.content.ContextCompat
 import com.hippo.ehviewer.AppLocale
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.data.GalleryInfo
-import com.hippo.ehviewer.spider.LowSpeedException
+import com.hippo.ehviewer.client.exception.LowSpeedException
 import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.obtainSpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.releaseSpiderQueen
@@ -147,7 +148,7 @@ class OriginalImageService : Service() {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .addAction(0, getString(android.R.string.cancel), PendingIntent.getService(this, id, cancelIntent, PendingIntent.FLAG_IMMUTABLE))
-        notify(id, builder.setProgress(0, 0, true))
+        notify(id, builder.setProgress(0, 0, true).build())
 
         var succeeded = false
         var error: String? = null
@@ -160,7 +161,7 @@ class OriginalImageService : Service() {
                 queen.downloadOriginal(index, it) { total, received ->
                     if (total > 0 && lastNotify.elapsedNow() >= NOTIFY_INTERVAL) {
                         lastNotify = TimeSource.Monotonic.markNow()
-                        notify(id, builder.setProgress(PROGRESS_MAX, (received * PROGRESS_MAX / total).toInt(), false))
+                        notify(id, builder.setProgress(PROGRESS_MAX, (received * PROGRESS_MAX / total).toInt(), false).build())
                     }
                 }
                 // The file may be opened right after the notification, an SD card could still be missing its tail
@@ -199,7 +200,7 @@ class OriginalImageService : Service() {
             .setAutoCancel(true)
             .setCategory(if (error == null) NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_ERROR)
             .build()
-        runCatching { notificationManager.notify(id, notification) }
+        notify(id, notification)
         // The notification permission may be missing, so the result is told in a toast as well
         mainHandler.post { Toast.makeText(applicationContext, "$filename\n$text", Toast.LENGTH_LONG).show() }
     }
@@ -210,9 +211,13 @@ class OriginalImageService : Service() {
         stopSelf()
     }
 
-    private fun notify(id: Int, builder: NotificationCompat.Builder) {
-        // Missing notification permission must not fail the download
-        runCatching { notificationManager.notify(id, builder.build()) }
+    // Without the permission to post notifications the download still goes on, it just has nothing to show
+    private fun notify(id: Int, notification: Notification) {
+        if (!notificationManager.areNotificationsEnabled()) return
+        try {
+            notificationManager.notify(id, notification)
+        } catch (_: SecurityException) {
+        }
     }
 
     companion object {

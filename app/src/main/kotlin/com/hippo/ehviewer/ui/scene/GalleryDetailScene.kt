@@ -33,7 +33,6 @@ import android.os.Bundle
 import android.os.Environment
 import android.util.Log
 import android.view.LayoutInflater
-import android.view.MenuItem
 import android.view.View
 import android.view.View.OnLongClickListener
 import android.view.ViewAnimationUtils
@@ -1665,6 +1664,7 @@ class GalleryDetailScene :
         override fun onCancel() {}
     }
 
+    @Suppress("RedundantInnerClassModifier")
     private inner class DeleteDialogHelper(
         private val mGalleryInfo: GalleryInfo,
         private val mBuilder: CheckBoxDialogBuilder,
@@ -2007,7 +2007,7 @@ class GalleryDetailScene :
             }
             mRatingBar = dialog.findViewById<GalleryRatingBar>(R.id.rating_view)?.apply {
                 this.rating = rating
-                setOnUserRateListener(this@RateDialogHelper)
+                onUserRateListener = this@RateDialogHelper
             }
         }
 

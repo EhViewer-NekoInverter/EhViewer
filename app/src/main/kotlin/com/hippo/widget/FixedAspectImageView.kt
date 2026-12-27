@@ -46,7 +46,7 @@ open class FixedAspectImageView @JvmOverloads constructor(
 
     @SuppressLint("ResourceType")
     private fun init(context: Context, attrs: AttributeSet?, defStyle: Int) {
-        // Make sure we get value from xml
+        // Make sure we get value from XML
         context.withStyledAttributes(attrs, MIN_ATTRS, defStyle, 0) {
             setMinimumWidth(getDimensionPixelSize(0, 0))
             setMinimumHeight(getDimensionPixelSize(1, 0))
@@ -270,7 +270,7 @@ open class FixedAspectImageView @JvmOverloads constructor(
                 }
             }
         } else {
-            // We are either don't want to preserve the drawables aspect ratio,
+            // We either don't want to preserve the drawables aspect ratio,
             // or we are not allowed to change view dimensions. Just measure in
             // the normal way.
             w += pLeft + pRight

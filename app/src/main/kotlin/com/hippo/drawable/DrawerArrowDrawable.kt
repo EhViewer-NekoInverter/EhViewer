@@ -56,7 +56,7 @@ class DrawerArrowDrawable(context: Context, color: Int) : Drawable() {
     private val spin: Boolean
 
     // Use Path instead of canvas operations so that if color has transparency, overlapping sections
-    // wont look different
+    // won't look different
     private val path = Path()
 
     // The reported intrinsic size of the drawable.

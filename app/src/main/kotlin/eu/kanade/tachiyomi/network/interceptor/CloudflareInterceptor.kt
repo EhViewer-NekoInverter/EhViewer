@@ -32,7 +32,7 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
                 response.request.url.toString(),
             )
 
-            // solve with webview only on captcha, not on geo block
+            // solve with webview only on captcha, not on geo-block
             document.getElementById("challenge-error-title") != null ||
                 document.getElementById("challenge-error-text") != null
         } else {

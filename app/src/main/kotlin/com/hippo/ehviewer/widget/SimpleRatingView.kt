@@ -61,7 +61,7 @@ class SimpleRatingView : View {
 
     override fun onDraw(canvas: Canvas) {
         val step = (ratingSize + ratingInterval).toFloat()
-        var numStar = ratingInt / 2
+        val numStar = ratingInt / 2
         val numStarHalf = ratingInt % 2
         canvas.withSave {
             repeat(numStar) {

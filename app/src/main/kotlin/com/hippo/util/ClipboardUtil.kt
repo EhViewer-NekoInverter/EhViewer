@@ -57,13 +57,14 @@ fun ClipboardManager.getTextFromClipboard(context: Context): String? = primaryCl
     ?.takeIf(String::isNotEmpty)
 
 fun ClipboardManager.getUrlFromClipboard(context: Context): String? {
-    primaryClipDescription
-        ?.takeIf {
-            isAtLeastS && it.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE
-        }
-        ?.takeIf { it.getConfidenceScore(TextClassifier.TYPE_URL) <= 0 }
-        ?.let {
-            return null
-        }
+    val description = primaryClipDescription
+    // The clipboard has been classified and is surely not a link
+    if (isAtLeastS &&
+        description != null &&
+        description.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
+        description.getConfidenceScore(TextClassifier.TYPE_URL) <= 0
+    ) {
+        return null
+    }
     return getTextFromClipboard(context)
 }

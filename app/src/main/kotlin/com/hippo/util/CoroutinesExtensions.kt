@@ -90,7 +90,7 @@ suspend inline fun <T> runInterruptibleOkio(
         block()
     } catch (e: InterruptedIOException) {
         if (Thread.currentThread().isInterrupted) {
-            // Coroutine cancelled
+            // Coroutine canceled
             throw InterruptedException().initCause(e)
         } else {
             // AsyncTimeout reached

@@ -152,7 +152,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
     fun remove(index: Int): Boolean = removeFromCache(index) or removeFromDownloadDir(index)
 
     /**
-     * Images are written to a temporary file first, so that a write interrupted by a crash or a cancellation can't be taken for a finished image.
+     * Images are written to a temporary file first, so that write interrupted by a crash or a cancellation can't be taken for a finished image.
      *
      * @param extension with dot
      */
@@ -323,7 +323,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
 
     fun getExtension(index: Int): String? {
         val key = getImageKey(gid, index)
-        // Entries written before the extension was normalised may hold anything the server sent
+        // Entries written before the extension was normalized may hold anything the server sent
         return imageCache.openSnapshot(key)?.use { fixExtension("." + it.metadata.toFile().readText()).removePrefix(".") }
             ?: downloadDir?.let { findImageFile(it, index) }
                 ?.name.let(FileUtils::extensionOf)

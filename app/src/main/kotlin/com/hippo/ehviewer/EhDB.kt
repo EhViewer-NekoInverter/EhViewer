@@ -363,7 +363,7 @@ object EhDB {
             val newDb =
                 databaseBuilder(context, EhDatabase::class.java, ehExportName).build()
 
-            // Copy data to a export db
+            // Copy data to an export db
             copyDao(db.downloadsDao(), newDb.downloadsDao())
             copyDao(db.downloadLabelDao(), newDb.downloadLabelDao())
             copyDao(db.downloadDirnameDao(), newDb.downloadDirnameDao())

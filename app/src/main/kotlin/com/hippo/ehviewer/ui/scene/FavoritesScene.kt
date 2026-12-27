@@ -428,15 +428,14 @@ class FavoritesScene :
         return true
     }
 
-    fun onItemLongClick(position: Int): Boolean {
-        val rv = recyclerView ?: return true
+    fun onItemLongClick(position: Int) {
+        val rv = recyclerView ?: return
         if (!searchMode) {
             if (!rv.isInCustomChoice) {
                 rv.intoCustomChoiceMode()
             }
             rv.toggleItemChecked(position)
         }
-        return true
     }
 
     // SearchBarMover.Helper
@@ -873,7 +872,11 @@ class FavoritesScene :
             this@FavoritesScene.onItemClick(view, position)
         }
 
-        override fun onItemLongClick(view: View, position: Int): Boolean = this@FavoritesScene.onItemLongClick(position)
+        // A long click is always consumed
+        override fun onItemLongClick(view: View, position: Int): Boolean {
+            this@FavoritesScene.onItemLongClick(position)
+            return true
+        }
 
         override fun getDataAt(position: Int): GalleryInfo? = helper?.dataAt(position)
     }

@@ -18,8 +18,8 @@ package com.hippo.widget
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isGone
 import com.hippo.ehviewer.R
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.ViewUtils
@@ -82,7 +82,7 @@ open class SimpleGridLayout(
         val count = childCount
         for (index in 0 until count) {
             val child = getChildAt(index)
-            if (child.visibility == View.GONE) continue
+            if (child.isGone) continue
             child.measure(childWidthSpec, MeasureSpec.UNSPECIFIED)
             if (indexInRow == columnCount) {
                 indexInRow = 0
@@ -109,7 +109,7 @@ open class SimpleGridLayout(
         var indexInRow = 0
         for (index in 0 until childCount) {
             val child = getChildAt(index)
-            if (child.visibility == View.GONE) continue
+            if (child.isGone) continue
             if (indexInRow == columnCount) {
                 left = paddingLeft
                 top += rowHeights[row] + itemMargin

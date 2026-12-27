@@ -20,8 +20,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.util.AttributeSet
-import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isGone
 import com.hippo.ehviewer.R
 
 class AutoWrapLayout(
@@ -82,7 +82,7 @@ class AutoWrapLayout(
         for (index in 0 until childCount) {
             val child = getChildAt(index)
             child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-            if (child.visibility == View.GONE) continue
+            if (child.isGone) continue
             val lp = child.layoutParams as MarginLayoutParams
             var childWidth = child.measuredWidth
             var childHeight = child.measuredHeight
@@ -127,7 +127,7 @@ class AutoWrapLayout(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for (i in rects.indices) {
             val child = getChildAt(i)
-            if (child.visibility == View.GONE) continue
+            if (child.isGone) continue
             val rect = rects[i]
             child.layout(rect.left, rect.top, rect.right, rect.bottom)
         }

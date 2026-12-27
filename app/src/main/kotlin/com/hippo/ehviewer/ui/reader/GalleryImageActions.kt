@@ -40,9 +40,11 @@ import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.ehviewer.ui.EhActivity
 import com.hippo.unifile.UniFile
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.isAtLeastQ
+import com.hippo.util.isAtLeastT
 import com.hippo.util.launchIO
 import com.hippo.util.sendTo
 import com.hippo.util.withUIContext
@@ -109,6 +111,8 @@ class GalleryImageActions(
         runCatching {
             activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
+        // The progress and the result are told by notifications, so ask for the permission to show them
+        if (isAtLeastT) (activity as? EhActivity)?.checkAndRequestNotificationPermission()
         OriginalImageService.start(activity, info, page, uri, filename)
         toast(R.string.start_download_original)
     }
@@ -162,7 +166,7 @@ class GalleryImageActions(
         }
     }
 
-    /** Saves the page into the pictures directory. */
+    /** Saves the page into the pictures' directory. */
     fun save(page: Int) {
         val provider = provider() ?: return
         if (!isAtLeastQ &&

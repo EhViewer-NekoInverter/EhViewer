@@ -19,7 +19,6 @@ package com.hippo.widget
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
-import android.view.ViewGroup
 import android.widget.CompoundButton
 import android.widget.RadioButton
 import androidx.annotation.IdRes
@@ -31,14 +30,14 @@ class RadioGridGroup @JvmOverloads constructor(
     defStyle: Int = 0,
 ) : SimpleGridLayout(context, attrs, defStyle) {
     @get:IdRes
-    var checkedRadioButtonId = View.NO_ID
+    var checkedRadioButtonId = NO_ID
         private set
     private var protectFromCheckedChange = false
     private var onCheckedChangeListener: OnCheckedChangeListener? = null
     private val childOnCheckedChangeListener = CompoundButton.OnCheckedChangeListener { button, _ ->
         if (!protectFromCheckedChange) {
             protectFromCheckedChange = true
-            if (checkedRadioButtonId != View.NO_ID) setCheckedStateForView(checkedRadioButtonId, false)
+            if (checkedRadioButtonId != NO_ID) setCheckedStateForView(checkedRadioButtonId, false)
             protectFromCheckedChange = false
             setCheckedId(button.id)
         }
@@ -52,8 +51,8 @@ class RadioGridGroup @JvmOverloads constructor(
     private fun init(context: Context, attrs: AttributeSet?) {
         val attributes = context.obtainStyledAttributes(attrs, intArrayOf(android.R.attr.checkedButton))
         try {
-            val value = attributes.getResourceId(0, View.NO_ID)
-            if (value != View.NO_ID) checkedRadioButtonId = value
+            val value = attributes.getResourceId(0, NO_ID)
+            if (value != NO_ID) checkedRadioButtonId = value
         } finally {
             attributes.recycle()
         }
@@ -66,7 +65,7 @@ class RadioGridGroup @JvmOverloads constructor(
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        if (checkedRadioButtonId != View.NO_ID) {
+        if (checkedRadioButtonId != NO_ID) {
             protectFromCheckedChange = true
             setCheckedStateForView(checkedRadioButtonId, true)
             protectFromCheckedChange = false
@@ -74,10 +73,10 @@ class RadioGridGroup @JvmOverloads constructor(
         }
     }
 
-    override fun addView(child: View, index: Int, params: ViewGroup.LayoutParams) {
+    override fun addView(child: View, index: Int, params: LayoutParams) {
         if (child is RadioButton && child.isChecked) {
             protectFromCheckedChange = true
-            if (checkedRadioButtonId != View.NO_ID) setCheckedStateForView(checkedRadioButtonId, false)
+            if (checkedRadioButtonId != NO_ID) setCheckedStateForView(checkedRadioButtonId, false)
             protectFromCheckedChange = false
             setCheckedId(child.id)
         }
@@ -85,9 +84,9 @@ class RadioGridGroup @JvmOverloads constructor(
     }
 
     fun check(@IdRes id: Int) {
-        if (id != View.NO_ID && id == checkedRadioButtonId) return
-        if (checkedRadioButtonId != View.NO_ID) setCheckedStateForView(checkedRadioButtonId, false)
-        if (id != View.NO_ID) setCheckedStateForView(id, true)
+        if (id != NO_ID && id == checkedRadioButtonId) return
+        if (checkedRadioButtonId != NO_ID) setCheckedStateForView(checkedRadioButtonId, false)
+        if (id != NO_ID) setCheckedStateForView(id, true)
         setCheckedId(id)
     }
 
@@ -101,7 +100,7 @@ class RadioGridGroup @JvmOverloads constructor(
         if (view is RadioButton) view.isChecked = checked
     }
 
-    fun clearCheck() = check(View.NO_ID)
+    fun clearCheck() = check(NO_ID)
 
     fun setOnCheckedChangeListener(listener: OnCheckedChangeListener?) {
         onCheckedChangeListener = listener
@@ -116,7 +115,7 @@ class RadioGridGroup @JvmOverloads constructor(
 
         override fun onChildViewAdded(parent: View, child: View) {
             if (parent === this@RadioGridGroup && child is RadioButton) {
-                if (child.id == View.NO_ID) child.id = ViewUtils.generateViewId()
+                if (child.id == NO_ID) child.id = ViewUtils.generateViewId()
                 child.setOnCheckedChangeListener(childOnCheckedChangeListener)
             }
             listener?.onChildViewAdded(parent, child)

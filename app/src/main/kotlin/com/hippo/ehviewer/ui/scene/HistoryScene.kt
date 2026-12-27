@@ -142,8 +142,8 @@ class HistoryScene : ToolbarScene() {
         rv.apply {
             adapter = this@HistoryScene.adapter
             layoutManager = AutoStaggeredGridLayoutManager(0, StaggeredGridLayoutManager.VERTICAL).apply {
-                setColumnSize(Settings.detailSize)
-                setStrategy(AutoStaggeredGridLayoutManager.STRATEGY_MIN_SIZE)
+                columnSize = Settings.detailSize
+                strategy = AutoStaggeredGridLayoutManager.Strategy.MIN_SIZE
             }
             clipToPadding = false
             clipChildren = false

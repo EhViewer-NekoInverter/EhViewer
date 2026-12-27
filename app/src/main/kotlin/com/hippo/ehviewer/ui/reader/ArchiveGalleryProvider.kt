@@ -92,7 +92,7 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
 
     override fun stop() {
         cancel()
-        // Native openArchive can't be cancelled; unmapping under it causes SIGSEGV
+        // Native openArchive can't be canceled; unmapping under it causes SIGSEGV
         // A cancelling job reports isActive == false, so wait on isCompleted instead
         if (!hostJob.isCompleted) runBlocking { hostJob.join() }
         closeArchive()
@@ -103,7 +103,9 @@ class ArchiveGalleryProvider(context: Context, private val uri: Uri, passwdFlow:
     }
 
     private val jobs = ConcurrentHashMap<Int, Job>()
-    private val workerMutexes by lazy { (0 until size).map { Mutex() } }
+
+    // First used once the archive is open, when size is known
+    private val workerMutexes by lazy { List(size) { Mutex() } }
     private val semaphore = Semaphore(4)
 
     override fun onRequest(index: Int) {

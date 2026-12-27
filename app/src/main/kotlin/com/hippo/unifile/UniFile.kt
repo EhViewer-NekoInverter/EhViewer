@@ -78,7 +78,7 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
     abstract val type: String?
 
     /**
-     * Return the parent file of this file. Only defined inside of the
+     * Return the parent file of this file. Only defined inside the
      * user-selected tree; you can never escape above the top of the tree.
      *
      *
@@ -114,7 +114,7 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
      * milliseconds since January 1st, 1970, midnight. Returns -1 if the file
      * does not exist, or if the modified time is unknown.
      *
-     * @return the time when this file was last modified, `-1L` if can't get it
+     * @return the time when this file was last modified, `-1L` if we can't get it
      * @see android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED
      */
     abstract fun lastModified(): Long
@@ -124,7 +124,7 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
      * exist, or if the length is unknown. The result for a directory is not
      * defined.
      *
-     * @return the number of bytes in this file, `-1L` if can't get it
+     * @return the number of bytes in this file, `-1L` if we can't get it
      * @see android.provider.DocumentsContract.Document.COLUMN_SIZE
      */
     abstract fun length(): Long
@@ -160,7 +160,7 @@ abstract class UniFile internal constructor(private val parent: UniFile?) {
     abstract fun ensureDir(): Boolean
 
     /**
-     * Make sure the UniFile is file
+     * Make sure the UniFile is a file
      *
      * @return `true` if the file can be created
      * or if the file already existed.

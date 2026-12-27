@@ -55,7 +55,6 @@ import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@Suppress("BlockingMethodInNonBlockingContext")
 class AdvancedFragment : BasePreferenceFragment() {
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -314,7 +313,7 @@ class AdvancedFragment : BasePreferenceFragment() {
             if (newValue == "system") {
                 LocaleListCompat.getEmptyLocaleList()
             } else {
-                LocaleListCompat.forLanguageTags(newValue as String)
+                LocaleListCompat.forLanguageTags(newValue)
             },
         )
         return true

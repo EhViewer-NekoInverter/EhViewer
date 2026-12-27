@@ -112,7 +112,7 @@ abstract class BasicTexture protected constructor() : Texture {
         /** Releases the GL resources of textures that have been garbage collected. */
         internal fun releaseCollectedTextures() {
             while (true) {
-                val reference = queue.poll() as TextureReference? ?: return
+                val reference = queue.poll() as? TextureReference? ?: return
                 synchronized(references) { references.remove(reference) }
                 reference.resource.unload()
             }

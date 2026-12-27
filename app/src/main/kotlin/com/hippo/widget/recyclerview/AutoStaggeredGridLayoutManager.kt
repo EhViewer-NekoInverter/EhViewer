@@ -22,72 +22,47 @@ import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.hippo.widget.minGridSpanCount
 import com.hippo.widget.suitableGridSpanCount
 
-open class AutoStaggeredGridLayoutManager(columnSize: Int, orientation: Int) :
-    StaggeredGridLayoutManager(1, orientation) {
-    private var columnSize = -1
-    private var columnSizeChanged = true
-    private var strategy = 0
-    private val listeners = mutableListOf<OnUpdateSpanCountListener>()
+class AutoStaggeredGridLayoutManager(columnSize: Int, orientation: Int) : StaggeredGridLayoutManager(1, orientation) {
+    /** How the number of spans is worked out from the size of a column. */
+    enum class Strategy {
+        /** As many spans as fit when each of them is at least as large as the column size. */
+        MIN_SIZE,
 
-    init {
-        setColumnSize(columnSize)
+        /** The number of spans that makes them closest to the column size. */
+        SUITABLE_SIZE,
     }
 
-    open fun setColumnSize(columnSize: Int) {
-        if (columnSize == this.columnSize) return
-        this.columnSize = columnSize
-        columnSizeChanged = true
-    }
+    private var spanCountOutdated = true
 
-    open fun setStrategy(strategy: Int) {
-        if (strategy == this.strategy) return
-        this.strategy = strategy
-        columnSizeChanged = true
-    }
+    var columnSize = columnSize
+        set(value) {
+            if (field == value) return
+            field = value
+            spanCountOutdated = true
+        }
+
+    var strategy = Strategy.MIN_SIZE
+        set(value) {
+            if (field == value) return
+            field = value
+            spanCountOutdated = true
+        }
 
     override fun onMeasure(recycler: RecyclerView.Recycler, state: RecyclerView.State, widthSpec: Int, heightSpec: Int) {
-        if (columnSizeChanged && columnSize > 0) {
-            val totalSpace = if (orientation == VERTICAL) {
-                check(View.MeasureSpec.getMode(widthSpec) == View.MeasureSpec.EXACTLY) {
-                    "RecyclerView need a fixed width for AutoStaggeredGridLayoutManager"
-                }
-                View.MeasureSpec.getSize(widthSpec) - paddingRight - paddingLeft
-            } else {
-                check(View.MeasureSpec.getMode(heightSpec) == View.MeasureSpec.EXACTLY) {
-                    "RecyclerView need a fixed height for AutoStaggeredGridLayoutManager"
-                }
-                View.MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom
+        if (spanCountOutdated && columnSize > 0) {
+            val vertical = orientation == VERTICAL
+            val measureSpec = if (vertical) widthSpec else heightSpec
+            check(View.MeasureSpec.getMode(measureSpec) == View.MeasureSpec.EXACTLY) {
+                "RecyclerView need a fixed ${if (vertical) "width" else "height"} for AutoStaggeredGridLayoutManager"
             }
-            val count = if (strategy == STRATEGY_SUITABLE_SIZE) {
-                getSpanCountForSuitableSize(totalSpace, columnSize)
-            } else {
-                getSpanCountForMinSize(totalSpace, columnSize)
+            val padding = if (vertical) paddingLeft + paddingRight else paddingTop + paddingBottom
+            val totalSpace = View.MeasureSpec.getSize(measureSpec) - padding
+            spanCount = when (strategy) {
+                Strategy.SUITABLE_SIZE -> suitableGridSpanCount(totalSpace, columnSize)
+                Strategy.MIN_SIZE -> minGridSpanCount(totalSpace, columnSize)
             }
-            spanCount = count
-            columnSizeChanged = false
-            listeners.toList().forEach { it.onUpdateSpanCount(count) }
+            spanCountOutdated = false
         }
         super.onMeasure(recycler, state, widthSpec, heightSpec)
-    }
-
-    open fun addOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener) {
-        listeners.add(listener)
-    }
-
-    open fun removeOnUpdateSpanCountListener(listener: OnUpdateSpanCountListener) {
-        listeners.remove(listener)
-    }
-
-    fun interface OnUpdateSpanCountListener {
-        fun onUpdateSpanCount(spanCount: Int)
-    }
-
-    companion object {
-        const val STRATEGY_MIN_SIZE = 0
-        const val STRATEGY_SUITABLE_SIZE = 1
-
-        fun getSpanCountForSuitableSize(total: Int, single: Int): Int = suitableGridSpanCount(total, single)
-
-        fun getSpanCountForMinSize(total: Int, single: Int): Int = minGridSpanCount(total, single)
     }
 }

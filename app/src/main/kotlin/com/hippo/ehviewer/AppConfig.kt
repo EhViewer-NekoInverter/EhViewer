@@ -27,10 +27,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
+@SuppressLint("StaticFieldLeak")
 object AppConfig {
     const val APP_DIRNAME = "EhViewer"
 
-    @SuppressLint("StaticFieldLeak")
     private lateinit var context: Context
 
     fun initialize(context: Context) {

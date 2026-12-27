@@ -139,7 +139,7 @@ class DownloadService :
         checkStopSelf()
     }
 
-    override fun onBind(intent: Intent): IBinder? = throw IllegalStateException("No bindService")
+    override fun onBind(intent: Intent): IBinder = throw IllegalStateException("No bindService")
 
     private fun ensureDownloadingBuilder() {
         if (this::downloadingBuilder.isInitialized) {

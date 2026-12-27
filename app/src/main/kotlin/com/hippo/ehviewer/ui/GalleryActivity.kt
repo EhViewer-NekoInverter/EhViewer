@@ -485,20 +485,24 @@ class GalleryActivity :
 
     @SuppressLint("SetTextI18n")
     private fun updateProgress() {
-        if (size > 0 && currentEndIndex + 1 >= size && autoTransferJob != null) {
-            stopAutoTransfer()
+        val progress = progress
+        if (size <= 0) {
+            progress?.text = null
+            return
         }
-        progress?.text = if (size <= 0 || currentIndex < 0) {
-            null
-        } else if (currentEndIndex > currentIndex && currentEndIndex < size) {
-            val first = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentEndIndex else currentIndex
-            val last = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentIndex else currentEndIndex
-            "${first + 1}-${last + 1}/$size"
-        } else {
-            "${currentIndex + 1}/$size"
+        if (currentEndIndex + 1 >= size && autoTransferJob != null) stopAutoTransfer()
+        progress?.text = when {
+            currentIndex < 0 -> null
+            // Two pages are on screen, and the one that comes first is on the right when reading right to left
+            currentEndIndex in currentIndex + 1 until size -> {
+                val (first, last) = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentEndIndex to currentIndex else currentIndex to currentEndIndex
+                "${first + 1}-${last + 1}/$size"
+            }
+            else -> "${currentIndex + 1}/$size"
         }
     }
 
+    @SuppressLint("SetTextI18n")
     private fun updateSlider() {
         val bar = seekBar ?: return
         val left = leftText ?: return
@@ -516,6 +520,7 @@ class GalleryActivity :
         end.text = size.toString()
     }
 
+    @SuppressLint("SetTextI18n")
     override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
         if (!fromUser) return
         val start = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) rightText else leftText

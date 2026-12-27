@@ -19,14 +19,32 @@ package com.hippo.util
 
 import android.os.Build
 import android.os.ext.SdkExtensions
+import androidx.annotation.ChecksSdkIntAtLeast
 
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.N)
 val isAtLeastN = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
 val isAtLeastO = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O_MR1)
 val isAtLeastOMR1 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.P)
 val isAtLeastP = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
 val isAtLeastQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
 val isAtLeastR = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
 val isAtLeastS = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 val isAtLeastT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 val isAtLeastU = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 val isAtLeastSExtension7 = isAtLeastR && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7

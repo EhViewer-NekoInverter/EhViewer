@@ -17,7 +17,7 @@
  */
 package com.hippo.ehviewer.spider
 
-import java.io.IOException
+import com.hippo.ehviewer.client.exception.LowSpeedException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
@@ -26,9 +26,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** @param speed the measured speed in KB/s */
-class LowSpeedException(val minSpeed: Int, val speed: Int) : IOException("Download speed $speed KB/s stayed below $minSpeed KB/s")
 
 // The seconds to wait for the first byte, which includes connecting and waiting for the response headers
 private const val FIRST_BYTE_TIMEOUT = 10

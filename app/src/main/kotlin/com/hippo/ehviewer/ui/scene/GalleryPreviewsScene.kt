@@ -102,9 +102,7 @@ class GalleryPreviewsScene : ToolbarScene() {
                 context,
                 Settings.previewSize,
                 LayoutUtils.dpToPx(context, 16f),
-            ).apply {
-                setStrategy(AutoGridLayoutManager.STRATEGY_SUITABLE_SIZE)
-            }
+            )
             clipToPadding = false
             addItemDecoration(MarginItemDecoration(padding, padding, padding, padding, padding))
         }
@@ -181,17 +179,16 @@ class GalleryPreviewsScene : ToolbarScene() {
         onBackPressed()
     }
 
-    fun onItemClick(position: Int): Boolean {
-        val context = context ?: return true
-        val info = galleryInfo ?: return true
-        val preview = helper?.dataAt(position) ?: return true
+    fun onItemClick(position: Int) {
+        val context = context ?: return
+        val info = galleryInfo ?: return
+        val preview = helper?.dataAt(position) ?: return
         val intent = Intent(context, GalleryActivity::class.java).apply {
             action = GalleryActivity.ACTION_EH
             putExtra(GalleryActivity.KEY_GALLERY_INFO, info)
             putExtra(GalleryActivity.KEY_PAGE, preview.position)
         }
         startActivity(intent)
-        return true
     }
 
     private fun onGetPreviewSetSuccess(result: Pair<PreviewSet, Int>, taskId: Int) {
