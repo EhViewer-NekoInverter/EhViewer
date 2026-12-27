@@ -550,6 +550,13 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         private val fetcherJobs = hashMapOf<Int, Job>()
         private val foregroundPages = hashSetOf<Int>()
         private val semaphore = Semaphore(Settings.downloadThreadCount)
+
+        // The pages being read go through this gate instead of the queue of preloads and of the whole gallery being downloaded
+        private val prioritySemaphore = Semaphore(PRIORITY_PARALLELISM)
+
+        // Both are guarded by fetcherJobs
+        private val runningJobs = hashMapOf<Int, Job>()
+        private val priorityJobs = hashMapOf<Int, Job>()
         private val pTokenLock = Mutex()
         private var showKey: String? = null
         private val showKeyLock = Mutex()
@@ -560,8 +567,26 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         private var isDownloadMode = false
 
         fun cancelDecode(index: Int) {
-            synchronized(fetcherJobs) { foregroundPages.remove(index) }
+            synchronized(fetcherJobs) {
+                foregroundPages.remove(index)
+                // The page is no longer needed at once, so it gives its place at the front to the others
+                if (index in priorityJobs && index !in runningJobs) {
+                    fetcherJobs[index]?.cancel()
+                    priorityJobs.remove(index)
+                    // Reading only wants the pages near the current one, which the next preload brings back
+                    if (isDownloadMode) doLaunchDownloadJob(index, false)
+                }
+            }
             decoder.cancel(index)
+        }
+
+        /** Makes a page that is waiting in the queue start at once, as somebody is looking at it. */
+        private fun prioritize(index: Int) {
+            if (pageStates[index] == STATE_FINISHED) return
+            val job = fetcherJobs[index]
+            if (job?.isActive == true && (index in runningJobs || index in priorityJobs)) return
+            job?.cancel()
+            doLaunchDownloadJob(index, false, priority = true)
         }
 
         @Synchronized
@@ -596,7 +621,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
             }
         }
 
-        private fun doLaunchDownloadJob(index: Int, force: Boolean) {
+        private fun doLaunchDownloadJob(index: Int, force: Boolean, priority: Boolean = false) {
             val state = pageStates[index]
             if (!force && state == STATE_FINISHED) return
             val currentJob = fetcherJobs[index]
@@ -605,44 +630,58 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
             if (currentJob?.isActive != true) {
                 val job = launch(start = CoroutineStart.LAZY) {
                     currentJob?.join()
-                    runCatching {
-                        // Local images must not wait for unrelated downloads or the pToken lock.
-                        val mode = spiderDen.mode
-                        if (!force && spiderDen.containsExistingImage(index, mode)) {
-                            val context = currentCoroutineContext()
-                            synchronized(this@SpiderQueen) {
-                                context.ensureActive()
-                                if (spiderDen.mode == mode) {
-                                    updatePageState(index, STATE_FINISHED)
-                                    return@launch
+                    try {
+                        runCatching {
+                            // Local images must not wait for unrelated downloads or the pToken lock.
+                            val mode = spiderDen.mode
+                            if (!force && spiderDen.containsExistingImage(index, mode)) {
+                                val context = currentCoroutineContext()
+                                synchronized(this@SpiderQueen) {
+                                    context.ensureActive()
+                                    if (spiderDen.mode == mode) {
+                                        updatePageState(index, STATE_FINISHED)
+                                        return@launch
+                                    }
                                 }
                             }
-                        }
-                        semaphore.withPermit {
-                            doInJob(index, force, skipHath)
-                        }
-                    }.onFailure {
-                        if (it is CancellationException) {
-                            if (readReference > 0) {
-                                Log.d(WORKER_DEBUG_TAG, "Download image $index cancelled")
+                            (if (priority) prioritySemaphore else semaphore).withPermit {
+                                val self = currentCoroutineContext()[Job]
+                                synchronized(fetcherJobs) { self?.let { runningJobs[index] = it } }
+                                try {
+                                    doInJob(index, force, skipHath)
+                                } finally {
+                                    synchronized(fetcherJobs) { if (runningJobs[index] === self) runningJobs.remove(index) }
+                                }
                             }
-                            throw it
+                        }.onFailure {
+                            if (it is CancellationException) {
+                                if (readReference > 0) {
+                                    Log.d(WORKER_DEBUG_TAG, "Download image $index cancelled")
+                                }
+                                throw it
+                            }
+                            currentCoroutineContext().ensureActive()
+                            updatePageState(index, STATE_FAILED, ExceptionUtils.getReadableString(it))
                         }
-                        currentCoroutineContext().ensureActive()
-                        updatePageState(index, STATE_FAILED, ExceptionUtils.getReadableString(it))
+                    } finally {
+                        val self = currentCoroutineContext()[Job]
+                        synchronized(fetcherJobs) { if (priorityJobs[index] === self) priorityJobs.remove(index) }
                     }
                 }
                 fetcherJobs[index] = job
+                if (priority) priorityJobs[index] = job
                 job.start()
             }
         }
 
         fun launch(index: Int, force: Boolean = false) {
             check(index in 0 until size)
-            if (!isDownloadMode) {
-                synchronized(fetcherJobs) {
-                    foregroundPages.add(index)
-                    doLaunchDownloadJob(index, force)
+            synchronized(fetcherJobs) {
+                if (!isDownloadMode) foregroundPages.add(index)
+                if (!force) {
+                    prioritize(index)
+                } else if (!isDownloadMode) {
+                    doLaunchDownloadJob(index, true, priority = true)
                 }
             }
             if (force) decoder.cancel(index)
@@ -870,6 +909,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         private val URL_509_PATTERN = Regex("\\.org/.+/509s?\\.gif")
         private const val FORCE_RETRY = "Force retry"
         private val SAVE_DELAY = 2.seconds
+        private const val PRIORITY_PARALLELISM = 2
         private const val WORKER_DEBUG_TAG = "SpiderQueenWorker"
 
         fun reset(gid: Long) {
