@@ -35,8 +35,13 @@ import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.collect.LongList
 import java.util.LinkedList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 object DownloadManager : OnSpiderListener {
     // All download info list
@@ -62,13 +67,26 @@ object DownloadManager : OnSpiderListener {
     private val speedReminder: SpeedReminder
     private val infoListeners = mutableListOf<DownloadInfoListener>()
     private val notifyTasks = ConcurrentPool<NotifyTask>(5)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     internal var downloadListener: DownloadListener? = null
     private var currentTask: DownloadInfo? = null
     private var currentSpider: SpiderQueen? = null
 
+    private fun persistAsync(block: suspend () -> Unit) {
+        dbScope.launch { block() }
+    }
+
     init {
+        val (allDownloadDirname, loadedLabels, allInfoList) = runBlocking(Dispatchers.IO) {
+            Triple(
+                EhDB.getAllDownloadDirname(),
+                EhDB.getAllDownloadLabelList().toMutableList(),
+                EhDB.getAllDownloadInfo(),
+            )
+        }
         // Get all download dirname
-        val allDownloadDirname = EhDB.allDownloadDirname
         for ((gid, dirname) in allDownloadDirname) {
             if (dirname != null) {
                 downloadDirnames[gid] = dirname
@@ -76,7 +94,6 @@ object DownloadManager : OnSpiderListener {
         }
 
         // Get all labels
-        val loadedLabels = EhDB.allDownloadLabelList.toMutableList()
         labels = loadedLabels
 
         // Create list for each label
@@ -90,7 +107,6 @@ object DownloadManager : OnSpiderListener {
         defaultInfo = LinkedList()
 
         // Get all info
-        val allInfoList = EhDB.allDownloadInfo
         allInfo = LinkedList(allInfoList)
 
         // Create all info map
@@ -111,7 +127,7 @@ object DownloadManager : OnSpiderListener {
                 map[label] = list
                 if (!containLabel(label)) {
                     // Add label to DB and list
-                    labels.add(EhDB.addDownloadLabel(checkNotNull(label)))
+                    labels.add(runBlocking(Dispatchers.IO) { EhDB.addDownloadLabel(checkNotNull(label)) })
                 }
             }
             list.add(info)
@@ -125,12 +141,12 @@ object DownloadManager : OnSpiderListener {
 
     fun putDownloadDirname(gid: Long, dirname: String) {
         downloadDirnames[gid] = dirname
-        EhDB.putDownloadDirname(gid, dirname)
+        persistAsync { EhDB.putDownloadDirname(gid, dirname) }
     }
 
     fun removeDownloadDirname(gid: Long) {
         downloadDirnames.remove(gid)
-        EhDB.removeDownloadDirname(gid)
+        persistAsync { EhDB.removeDownloadDirname(gid) }
     }
 
     private fun getInfoListForLabel(label: String?): LinkedList<DownloadInfo>? = if (label == null) {
@@ -200,7 +216,7 @@ object DownloadManager : OnSpiderListener {
             info.downloaded = 0
             info.legacy = -1
             // Update in DB
-            EhDB.putDownloadInfo(info)
+            persistAsync { EhDB.putDownloadInfo(info) }
             // Start speed count
             speedReminder.start()
             // Notify start downloading
@@ -230,7 +246,7 @@ object DownloadManager : OnSpiderListener {
                 // Add to wait list
                 waiting.add(info)
                 // Update in DB
-                EhDB.putDownloadInfo(info)
+                persistAsync { EhDB.putDownloadInfo(info) }
                 // Notify state update
                 val list: List<DownloadInfo>? = getInfoListForLabel(info.label)
                 if (list != null) {
@@ -264,7 +280,7 @@ object DownloadManager : OnSpiderListener {
             waiting.add(info)
 
             // Save to
-            EhDB.putDownloadInfo(info)
+            persistAsync { EhDB.putDownloadInfo(info) }
 
             // Notify
             for (l in infoListeners) {
@@ -274,7 +290,7 @@ object DownloadManager : OnSpiderListener {
             ensureDownload()
 
             // Add it to history
-            EhDB.putHistoryInfo(info)
+            persistAsync { EhDB.putHistoryInfo(info) }
         }
     }
 
@@ -294,7 +310,7 @@ object DownloadManager : OnSpiderListener {
                 // Add to wait list
                 waiting.add(info)
                 // Update in DB
-                EhDB.putDownloadInfo(info)
+                persistAsync { EhDB.putDownloadInfo(info) }
             }
         }
         if (update) {
@@ -318,7 +334,7 @@ object DownloadManager : OnSpiderListener {
                 // Add to wait list
                 waiting.add(info)
                 // Update in DB
-                EhDB.putDownloadInfo(info)
+                persistAsync { EhDB.putDownloadInfo(info) }
             }
         }
         if (update) {
@@ -331,7 +347,7 @@ object DownloadManager : OnSpiderListener {
         }
     }
 
-    fun addDownload(downloadInfoList: List<DownloadInfo>, notify: Boolean = true) {
+    suspend fun addDownload(downloadInfoList: List<DownloadInfo>, notify: Boolean = true) {
         for (info in downloadInfoList) {
             if (containDownloadInfo(info.gid)) {
                 // Contain
@@ -379,7 +395,7 @@ object DownloadManager : OnSpiderListener {
         }
     }
 
-    fun addDownloadLabel(downloadLabelList: List<DownloadLabel>) {
+    suspend fun addDownloadLabel(downloadLabelList: List<DownloadLabel>) {
         for (label in downloadLabelList) {
             val labelString = label.label
             if (!containLabel(labelString)) {
@@ -414,7 +430,7 @@ object DownloadManager : OnSpiderListener {
         allInfoByGid.put(galleryInfo.gid, info)
 
         // Save to
-        EhDB.putDownloadInfo(info)
+        persistAsync { EhDB.putDownloadInfo(info) }
 
         // Notify
         for (l in infoListeners) {
@@ -469,7 +485,7 @@ object DownloadManager : OnSpiderListener {
         for (info in waiting) {
             info.state = DownloadInfo.STATE_NONE
             // Update in DB
-            EhDB.putDownloadInfo(info)
+            persistAsync { EhDB.putDownloadInfo(info) }
         }
         waiting.clear()
 
@@ -487,7 +503,7 @@ object DownloadManager : OnSpiderListener {
         val info = allInfoByGid[gid]
         if (info != null) {
             // Remove from DB
-            EhDB.removeDownloadInfo(info)
+            persistAsync { EhDB.removeDownloadInfo(info) }
 
             // Remove all list and map
             allInfo.remove(info)
@@ -522,7 +538,7 @@ object DownloadManager : OnSpiderListener {
             }
 
             // Remove from DB
-            EhDB.removeDownloadInfo(info)
+            persistAsync { EhDB.removeDownloadInfo(info) }
 
             // Remove from all info map
             allInfo.remove(info)
@@ -551,7 +567,8 @@ object DownloadManager : OnSpiderListener {
                 allInfo[i].time = if (aTime == bTime) bTime + 1 else bTime
             }
             allInfo[fromPosition].time = time
-            EhDB.updateDownloadInfo(allInfo.slice(toPosition..fromPosition))
+            val slice = allInfo.slice(toPosition..fromPosition)
+            persistAsync { EhDB.updateDownloadInfo(slice) }
         } else {
             val time = allInfo[fromPosition].time
             for (i in fromPosition until toPosition) {
@@ -560,7 +577,8 @@ object DownloadManager : OnSpiderListener {
                 allInfo[i].time = if (aTime == bTime) bTime - 1 else bTime
             }
             allInfo[toPosition].time = time
-            EhDB.updateDownloadInfo(allInfo.slice(fromPosition..toPosition))
+            val slice = allInfo.slice(fromPosition..toPosition)
+            persistAsync { EhDB.updateDownloadInfo(slice) }
         }
         val label = allInfo[fromPosition].label
         allInfo.sortByDateDescending()
@@ -615,7 +633,7 @@ object DownloadManager : OnSpiderListener {
                 // Update state
                 info.state = DownloadInfo.STATE_NONE
                 // Update in DB
-                EhDB.putDownloadInfo(info)
+                persistAsync { EhDB.putDownloadInfo(info) }
                 return info
             }
         }
@@ -643,7 +661,7 @@ object DownloadManager : OnSpiderListener {
         // Update state
         info.state = DownloadInfo.STATE_NONE
         // Update in DB
-        EhDB.putDownloadInfo(info)
+        persistAsync { EhDB.putDownloadInfo(info) }
         // Listener
         downloadListener?.onCancel(info)
         return info
@@ -674,7 +692,7 @@ object DownloadManager : OnSpiderListener {
                     // Update state
                     info.state = DownloadInfo.STATE_NONE
                     // Update in DB
-                    EhDB.putDownloadInfo(info)
+                    persistAsync { EhDB.putDownloadInfo(info) }
                 }
             }
         }
@@ -708,7 +726,7 @@ object DownloadManager : OnSpiderListener {
             dstList.sortByDateDescending()
 
             // Save to DB
-            EhDB.putDownloadInfo(info)
+            persistAsync { EhDB.putDownloadInfo(info) }
         }
         for (l in infoListeners) {
             l.onReload()
@@ -719,7 +737,12 @@ object DownloadManager : OnSpiderListener {
         if (label == null || containLabel(label)) {
             return
         }
-        labels.add(EhDB.addDownloadLabel(label))
+        val raw = DownloadLabel().apply {
+            this.label = label
+            time = System.currentTimeMillis()
+        }
+        labels.add(raw)
+        persistAsync { EhDB.addDownloadLabel(raw) }
         infoListsByLabel[label] = LinkedList()
         for (l in infoListeners) {
             l.onUpdateLabels()
@@ -729,7 +752,7 @@ object DownloadManager : OnSpiderListener {
     fun moveLabel(fromPosition: Int, toPosition: Int) {
         val item = labels.removeAt(fromPosition)
         labels.add(toPosition, item)
-        EhDB.moveDownloadLabel(fromPosition, toPosition)
+        persistAsync { EhDB.moveDownloadLabel(fromPosition, toPosition) }
         for (l in infoListeners) {
             l.onUpdateLabels()
         }
@@ -743,7 +766,7 @@ object DownloadManager : OnSpiderListener {
                 found = true
                 raw.label = to
                 // Update in DB
-                EhDB.updateDownloadLabel(raw)
+                persistAsync { EhDB.updateDownloadLabel(raw) }
                 break
             }
         }
@@ -756,7 +779,7 @@ object DownloadManager : OnSpiderListener {
         for (info in list) {
             info.label = to
             // Update in DB
-            EhDB.putDownloadInfo(info)
+            persistAsync { EhDB.putDownloadInfo(info) }
         }
         // Put list back with new label
         infoListsByLabel[to] = list
@@ -776,7 +799,7 @@ object DownloadManager : OnSpiderListener {
             if (label == raw.label) {
                 found = true
                 iterator.remove()
-                EhDB.removeDownloadLabel(raw)
+                persistAsync { EhDB.removeDownloadLabel(raw) }
                 break
             }
         }
@@ -789,7 +812,7 @@ object DownloadManager : OnSpiderListener {
         for (info in list) {
             info.label = null
             // Update in DB
-            EhDB.putDownloadInfo(info)
+            persistAsync { EhDB.putDownloadInfo(info) }
             defaultInfo.add(info)
         }
 
@@ -1113,7 +1136,7 @@ object DownloadManager : OnSpiderListener {
                             info.state = DownloadInfo.STATE_FAILED
                         }
                         // Update in DB
-                        EhDB.putDownloadInfo(info)
+                        persistAsync { EhDB.putDownloadInfo(info) }
                         // Notify
                         downloadListener?.onFinish(info)
                         val list: List<DownloadInfo>? = getInfoListForLabel(info.label)

@@ -532,9 +532,12 @@ class DownloadsScene :
             // Pin to top
             1 -> {
                 val nowTimeStamp = System.currentTimeMillis()
-                selectedInfos.asReversed().forEachIndexed { i, info ->
+                val infos = selectedInfos.asReversed()
+                infos.forEachIndexed { i, info ->
                     info.time = nowTimeStamp + i
-                    EhDB.putDownloadInfo(info)
+                }
+                lifecycleScope.launchIO {
+                    infos.forEach { EhDB.putDownloadInfo(it) }
                 }
                 rv.outOfCustomChoiceMode()
                 updateForLabel()

@@ -91,7 +91,7 @@ object GalleryDetailParser {
     private const val PINING_STRING = "<p>This gallery is pining for the fjords.</p>"
 
     @Throws(EhException::class)
-    fun parse(body: String): GalleryDetail {
+    suspend fun parse(body: String): GalleryDetail {
         if (body.contains(OFFENSIVE_STRING)) {
             throw OffensiveException()
         }
@@ -115,7 +115,7 @@ object GalleryDetailParser {
     }
 
     @Throws(ParseException::class)
-    private fun parseDetail(gd: GalleryDetail, d: Document, body: String) {
+    private suspend fun parseDetail(gd: GalleryDetail, d: Document, body: String) {
         PATTERN_DETAIL.find(body)?.apply {
             gd.gid = groupValues[1].toLongOrNull() ?: -1L
             gd.token = groupValues[2]

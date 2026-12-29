@@ -26,20 +26,20 @@ import androidx.room.Update
 @Dao
 interface QuickSearchDao : BasicDao<QuickSearch> {
     @Query("SELECT * FROM QUICK_SEARCH ORDER BY TIME ASC")
-    override fun list(): List<QuickSearch>
+    override suspend fun list(): List<QuickSearch>
 
     @Query("SELECT * FROM QUICK_SEARCH ORDER BY TIME ASC LIMIT :limit OFFSET :offset")
-    fun list(offset: Int, limit: Int): List<QuickSearch>
+    suspend fun list(offset: Int, limit: Int): List<QuickSearch>
 
     @Update
-    fun update(quickSearches: List<QuickSearch>)
+    suspend fun update(quickSearches: List<QuickSearch>)
 
     @Update
-    fun update(quickSearch: QuickSearch)
+    suspend fun update(quickSearch: QuickSearch)
 
     @Insert
-    override fun insert(entity: QuickSearch): Long
+    override suspend fun insert(entity: QuickSearch): Long
 
     @Delete
-    fun delete(quickSearch: QuickSearch)
+    suspend fun delete(quickSearch: QuickSearch)
 }

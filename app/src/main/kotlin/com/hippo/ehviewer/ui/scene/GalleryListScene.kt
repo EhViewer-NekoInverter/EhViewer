@@ -47,6 +47,7 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
@@ -568,7 +569,7 @@ class GalleryListScene :
             it.attachToRecyclerView(drawerRv)
         }
         lifecycleScope.launchIO {
-            quickSearchList = EhDB.allQuickSearch.toMutableList()
+            quickSearchList = EhDB.getAllQuickSearch().toMutableList()
             withUIContext {
                 drawerRv.adapter = qsDrawerAdapter
                 updateDrawerView(false)
@@ -845,7 +846,7 @@ class GalleryListScene :
         val fab: View = layout.primaryFab ?: return
         showActionFab = false
         if (animation) {
-            val delay = if (fab.visibility == View.INVISIBLE) {
+            val delay = if (fab.isInvisible) {
                 0L
             } else {
                 layout.setExpanded(expanded = false, animation = true)
@@ -876,7 +877,7 @@ class GalleryListScene :
         val fab: View = layout.primaryFab ?: return
         showActionFab = true
         if (animation) {
-            val delay = if (sFab.visibility == View.INVISIBLE) {
+            val delay = if (sFab.isInvisible) {
                 0L
             } else {
                 sFab.animate().scaleX(0.0f).scaleY(0.0f)

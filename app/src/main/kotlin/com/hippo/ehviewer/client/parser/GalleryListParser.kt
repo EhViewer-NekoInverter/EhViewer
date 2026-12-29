@@ -88,7 +88,7 @@ object GalleryListParser {
         }
     }
 
-    private fun parseGalleryInfo(e: Element): GalleryInfo? {
+    private suspend fun parseGalleryInfo(e: Element): GalleryInfo? {
         val gi: GalleryInfo = BaseGalleryInfo()
 
         // Title, gid, token (required)
@@ -261,12 +261,12 @@ object GalleryListParser {
         return gi
     }
 
-    fun parse(body: String): Result {
+    suspend fun parse(body: String): Result {
         val d = Jsoup.parse(body)
         return parse(d, body)
     }
 
-    fun parse(d: Document, body: String): Result {
+    suspend fun parse(d: Document, body: String): Result {
         val result = Result()
         try {
             val prev = checkNotNull(d.getElementById("uprev"))

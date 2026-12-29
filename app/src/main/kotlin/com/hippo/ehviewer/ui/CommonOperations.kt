@@ -34,11 +34,19 @@ import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.ui.scene.BaseScene
 import com.hippo.unifile.UniFile
 import com.hippo.util.isAtLeastT
+import com.hippo.util.withUIContext
 import com.hippo.yorozuya.collect.LongList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 object CommonOperations {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private fun doAddToFavorites(
         activity: Activity,
         galleryInfo: GalleryInfo,
@@ -62,8 +70,10 @@ object CommonOperations {
     ) {
         when (slot) {
             -1 -> {
-                EhDB.putLocalFavorites(galleryInfo)
-                listener.onSuccess(Unit)
+                dbScope.launch {
+                    EhDB.putLocalFavorites(galleryInfo)
+                    withUIContext { listener.onSuccess(Unit) }
+                }
             }
             in 0..9 -> {
                 if (!foreEdit && Settings.neverAddFavNotes) {
@@ -146,17 +156,21 @@ object CommonOperations {
         listener: EhClient.Callback<Unit>,
         isLocal: Boolean = false,
     ) {
-        EhDB.removeLocalFavorites(galleryInfo.gid)
         if (isLocal) {
-            EhDB.updateHistoryFavSlot(galleryInfo.gid, -2)
-            listener.onSuccess(Unit)
+            dbScope.launch {
+                EhDB.removeLocalFavorites(galleryInfo.gid)
+                EhDB.updateHistoryFavSlot(galleryInfo.gid, -2)
+                withUIContext { listener.onSuccess(Unit) }
+            }
         } else if (activity != null) {
+            dbScope.launch { EhDB.removeLocalFavorites(galleryInfo.gid) }
             EhRequest().apply {
                 setMethod(EhClient.METHOD_ADD_FAVORITES)
                 setArgs(galleryInfo.gid, galleryInfo.token, -1, "")
                 setCallback(DelegateFavoriteCallback(listener, galleryInfo, null, -2))
             }.enqueue(activity)
         } else {
+            dbScope.launch { EhDB.removeLocalFavorites(galleryInfo.gid) }
             listener.onFailure(IllegalStateException("Activity is detached"))
         }
     }
@@ -257,7 +271,7 @@ object CommonOperations {
         private val slot: Int,
     ) : EhClient.Callback<Unit> by delegate {
         override fun onSuccess(result: Unit) {
-            EhDB.updateHistoryFavSlot(info.gid, slot)
+            dbScope.launch { EhDB.updateHistoryFavSlot(info.gid, slot) }
             info.favoriteName = newFavoriteName
             info.favoriteSlot = slot
             delegate.onSuccess(result)

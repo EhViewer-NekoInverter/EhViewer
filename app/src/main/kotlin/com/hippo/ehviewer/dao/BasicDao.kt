@@ -18,6 +18,6 @@
 package com.hippo.ehviewer.dao
 
 interface BasicDao<T> {
-    fun list(): List<T>
-    fun insert(entity: T): Long
+    suspend fun list(): List<T>
+    suspend fun insert(entity: T): Long
 }

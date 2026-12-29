@@ -21,24 +21,28 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 
 @Dao
 interface DownloadDirnameDao : BasicDao<DownloadDirname> {
     @Query("SELECT * FROM DOWNLOAD_DIRNAME WHERE GID = :gid")
-    fun load(gid: Long): DownloadDirname?
+    suspend fun load(gid: Long): DownloadDirname?
 
     @Update
-    fun update(downloadDirname: DownloadDirname)
+    suspend fun update(downloadDirname: DownloadDirname)
 
     @Insert
-    override fun insert(entity: DownloadDirname): Long
+    override suspend fun insert(entity: DownloadDirname): Long
+
+    @Upsert
+    suspend fun upsert(downloadDirname: DownloadDirname)
 
     @Query("DELETE FROM DOWNLOAD_DIRNAME WHERE GID = :gid")
-    fun deleteByKey(gid: Long)
+    suspend fun deleteByKey(gid: Long)
 
     @Query("DELETE FROM DOWNLOAD_DIRNAME")
-    fun deleteAll()
+    suspend fun deleteAll()
 
     @Query("SELECT * FROM DOWNLOAD_DIRNAME")
-    override fun list(): List<DownloadDirname>
+    override suspend fun list(): List<DownloadDirname>
 }

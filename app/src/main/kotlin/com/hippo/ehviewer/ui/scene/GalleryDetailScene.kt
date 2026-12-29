@@ -260,8 +260,7 @@ class GalleryDetailScene :
         if (ACTION_GALLERY_INFO == action) {
             mGalleryInfo = args.getParcelableCompat(KEY_GALLERY_INFO)
             // Add history
-            // DB Actions
-            mGalleryInfo?.let { EhDB.putHistoryInfo(it) }
+            mGalleryInfo?.let { info -> lifecycleScope.launchIO { EhDB.putHistoryInfo(info) } }
         } else if (ACTION_GID_TOKEN == action) {
             mGid = args.getLong(KEY_GID)
             mToken = args.getString(KEY_TOKEN)
@@ -310,7 +309,6 @@ class GalleryDetailScene :
         super.onResume()
         mRead ?: return
         mGalleryInfo?.let {
-            // Other Actions
             viewLifecycleOwner.lifecycleScope.launchIO {
                 runCatching {
                     val queen = SpiderQueen.obtainSpiderQueen(it, MODE_READ)
@@ -716,17 +714,25 @@ class GalleryDetailScene :
         val gd = mGalleryDetail ?: return
         val heart = mHeart ?: return
         val heartOutline = mHeartOutline ?: return
-        if (gd.isFavorited || EhDB.containLocalFavorites(gd.gid)) {
+        if (gd.isFavorited) {
             heart.isVisible = true
-            if (gd.favoriteName == null) {
-                heart.setText(R.string.local_favorites)
-            } else {
-                heart.text = gd.favoriteName
-            }
+            heart.text = gd.favoriteName
             heartOutline.isVisible = false
-        } else {
-            heart.isVisible = false
-            heartOutline.isVisible = true
+            return
+        }
+        lifecycleScope.launchIO {
+            val isLocal = EhDB.containLocalFavorites(gd.gid)
+            withUIContext {
+                if (mGalleryDetail?.gid != gd.gid) return@withUIContext
+                if (isLocal) {
+                    heart.isVisible = true
+                    heart.setText(R.string.local_favorites)
+                    heartOutline.isVisible = false
+                } else {
+                    heart.isVisible = false
+                    heartOutline.isVisible = true
+                }
+            }
         }
     }
 
@@ -984,7 +990,6 @@ class GalleryDetailScene :
                 val downloadState = EhDownloadManager.getDownloadState(galleryDetail.gid)
                 when (downloadState) {
                     DownloadInfo.STATE_INVALID -> {
-                        // CommonOperations Actions
                         CommonOperations.startDownload(activity, galleryDetail, false)
                     }
                     DownloadInfo.STATE_FINISH if galleryDetail.newerVersions.isNotEmpty() -> {
@@ -1038,29 +1043,31 @@ class GalleryDetailScene :
                 startScene(Announcer(GalleryInfoScene::class.java, args))
             }
             mHeartGroup -> {
-                // DB Actions
-                // CommonOperations Actions
                 if (!mModifyingFavorites) {
                     mModifyingFavorites = true
-                    val isLocalFavorites = EhDB.containLocalFavorites(galleryDetail.gid)
-                    val isOnlineFavorites = galleryDetail.isFavorited
-                    if (isLocalFavorites || isOnlineFavorites) {
-                        CommonOperations.removeFromFavorites(
-                            activity,
-                            galleryDetail,
-                            ModifyFavoritesListener(context, true),
-                            isLocalFavorites && !isOnlineFavorites,
-                        )
-                    } else {
-                        CommonOperations.addToFavorites(
-                            activity,
-                            galleryDetail,
-                            ModifyFavoritesListener(context, false),
-                            false,
-                        )
+                    lifecycleScope.launchIO {
+                        val isLocalFavorites = EhDB.containLocalFavorites(galleryDetail.gid)
+                        val isOnlineFavorites = galleryDetail.isFavorited
+                        withUIContext {
+                            if (isLocalFavorites || isOnlineFavorites) {
+                                CommonOperations.removeFromFavorites(
+                                    activity,
+                                    galleryDetail,
+                                    ModifyFavoritesListener(context, true),
+                                    isLocalFavorites && !isOnlineFavorites,
+                                )
+                            } else {
+                                CommonOperations.addToFavorites(
+                                    activity,
+                                    galleryDetail,
+                                    ModifyFavoritesListener(context, false),
+                                    false,
+                                )
+                            }
+                            // Update UI
+                            updateFavoriteDrawable()
+                        }
                     }
-                    // Update UI
-                    updateFavoriteDrawable()
                 }
             }
             mShare -> {
@@ -1401,22 +1408,27 @@ class GalleryDetailScene :
                 val detail = mGalleryDetail ?: return false
                 if (!mModifyingFavorites) {
                     mModifyingFavorites = true
-                    if (EhDB.containLocalFavorites(detail.gid)) {
-                        CommonOperations.removeFromFavorites(
-                            activity,
-                            detail,
-                            ModifyFavoritesListener(activity, true),
-                            true,
-                        )
-                    } else {
-                        CommonOperations.addToFavorites(
-                            activity,
-                            detail,
-                            ModifyFavoritesListener(activity, false),
-                            true,
-                        )
+                    lifecycleScope.launchIO {
+                        val isLocalFavorites = EhDB.containLocalFavorites(detail.gid)
+                        withUIContext {
+                            if (isLocalFavorites) {
+                                CommonOperations.removeFromFavorites(
+                                    activity,
+                                    detail,
+                                    ModifyFavoritesListener(activity, true),
+                                    true,
+                                )
+                            } else {
+                                CommonOperations.addToFavorites(
+                                    activity,
+                                    detail,
+                                    ModifyFavoritesListener(activity, false),
+                                    true,
+                                )
+                            }
+                            updateFavoriteDrawable()
+                        }
                     }
-                    updateFavoriteDrawable()
                 }
             }
             else -> {
@@ -1674,16 +1686,13 @@ class GalleryDetailScene :
                 return
             }
             // Delete
-            // DownloadManager Actions
             EhDownloadManager.deleteDownload(mGalleryInfo.gid)
             // Delete image files
             val checked = mBuilder.isChecked
             Settings.putRemoveImageFiles(checked)
             if (checked) {
                 val file = SpiderDen.getGalleryDownloadDir(mGalleryInfo.gid)
-                // DB Actions
                 EhDownloadManager.removeDownloadDirname(mGalleryInfo.gid)
-                // Other Actions
                 lifecycleScope.launchIO {
                     runCatching {
                         file?.delete()
@@ -1699,8 +1708,7 @@ class GalleryDetailScene :
             // Put gallery detail to cache
             galleryDetailCache.put(result.gid, result)
             // Add history
-            // DB Actions
-            EhDB.putHistoryInfo(result)
+            lifecycleScope.launchIO { EhDB.putHistoryInfo(result) }
             // Notify success
             val scene = this@GalleryDetailScene
             scene.onGetGalleryDetailSuccess(result)

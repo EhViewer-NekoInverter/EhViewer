@@ -19,6 +19,12 @@ import android.util.Log
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.dao.Filter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 object EhFilter {
     private val titleFilters = mutableListOf<Filter>()
@@ -36,8 +42,11 @@ object EhFilter {
     private const val MODE_COMMENT = 5
     private val TAG = EhFilter::class.java.simpleName
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     init {
-        EhDB.allFilter.forEach { filter ->
+        runBlocking(Dispatchers.IO) { EhDB.getAllFilter() }.forEach { filter ->
             when (filter.mode) {
                 MODE_TITLE -> {
                     filter.text = filter.text?.lowercase()
@@ -106,27 +115,33 @@ object EhFilter {
                 filter.text = filter.text?.lowercase() ?: return false
             }
         }
-        if (!EhDB.addFilter(filter)) return false
-        when (filter.mode) {
-            MODE_TITLE -> titleFilters.add(filter)
-            MODE_TAG -> tagFilters.add(filter)
-            MODE_TAG_NAMESPACE -> tagNamespaceFilters.add(filter)
-            MODE_UPLOADER -> uploaderFilters.add(filter)
-            MODE_COMMENTER -> commenterFilters.add(filter)
-            MODE_COMMENT -> commentFilters.add(filter)
-            else -> Log.d(TAG, "Unknown mode: ${filter.mode}")
+        val text = filter.text ?: return false
+        val targetList = when (filter.mode) {
+            MODE_TITLE -> titleFilters
+            MODE_TAG -> tagFilters
+            MODE_TAG_NAMESPACE -> tagNamespaceFilters
+            MODE_UPLOADER -> uploaderFilters
+            MODE_COMMENTER -> commenterFilters
+            MODE_COMMENT -> commentFilters
+            else -> {
+                Log.d(TAG, "Unknown mode: ${filter.mode}")
+                return false
+            }
         }
+        if (targetList.any { it.text == text }) return false
+        targetList.add(filter)
+        dbScope.launch { EhDB.addFilter(filter) }
         return true
     }
 
     @Synchronized
     fun triggerFilter(filter: Filter) {
-        EhDB.triggerFilter(filter)
+        dbScope.launch { EhDB.triggerFilter(filter) }
     }
 
     @Synchronized
     fun deleteFilter(filter: Filter) {
-        EhDB.deleteFilter(filter)
+        dbScope.launch { EhDB.deleteFilter(filter) }
         when (filter.mode) {
             MODE_TITLE -> titleFilters.remove(filter)
             MODE_TAG -> tagFilters.remove(filter)

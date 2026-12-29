@@ -25,11 +25,11 @@ import androidx.room.Query
 @Dao
 interface BookmarksDao : BasicDao<BookmarkInfo> {
     @Insert
-    override fun insert(entity: BookmarkInfo): Long
+    override suspend fun insert(entity: BookmarkInfo): Long
 
     @Delete
-    fun delete(bookmark: BookmarkInfo)
+    suspend fun delete(bookmark: BookmarkInfo)
 
     @Query("SELECT * FROM BOOKMARKS ORDER BY TIME DESC")
-    override fun list(): List<BookmarkInfo>
+    override suspend fun list(): List<BookmarkInfo>
 }

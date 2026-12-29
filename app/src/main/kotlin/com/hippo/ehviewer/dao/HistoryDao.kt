@@ -21,35 +21,43 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 
 @Dao
 interface HistoryDao : BasicDao<HistoryInfo> {
     @Query("SELECT * FROM HISTORY WHERE GID = :gid")
-    fun load(gid: Long): HistoryInfo?
+    suspend fun load(gid: Long): HistoryInfo?
 
     @Query("SELECT * FROM HISTORY ORDER BY TIME DESC")
-    override fun list(): List<HistoryInfo>
+    override suspend fun list(): List<HistoryInfo>
 
     @Query("SELECT * FROM HISTORY ORDER BY TIME DESC LIMIT :limit OFFSET :offset")
-    fun list(offset: Int, limit: Int): List<HistoryInfo>
+    suspend fun list(offset: Int, limit: Int): List<HistoryInfo>
 
     @Query("SELECT * FROM HISTORY ORDER BY TIME DESC")
     fun listLazy(): PagingSource<Int, HistoryInfo>
 
     @Update
-    fun update(historyInfo: HistoryInfo)
+    suspend fun update(historyInfo: HistoryInfo)
 
     @Insert
-    override fun insert(entity: HistoryInfo): Long
+    override suspend fun insert(entity: HistoryInfo): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOrIgnore(historyInfoList: List<HistoryInfo>)
+
+    @Upsert
+    suspend fun upsert(historyInfo: HistoryInfo)
 
     @Delete
-    fun delete(historyInfo: HistoryInfo)
+    suspend fun delete(historyInfo: HistoryInfo)
 
     @Delete
-    fun delete(historyInfo: List<HistoryInfo>)
+    suspend fun delete(historyInfo: List<HistoryInfo>)
 
     @Query("DELETE FROM HISTORY")
-    fun deleteAll()
+    suspend fun deleteAll()
 }

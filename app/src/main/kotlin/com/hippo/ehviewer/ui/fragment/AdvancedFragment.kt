@@ -269,7 +269,9 @@ class AdvancedFragment : BasePreferenceFragment() {
                             BaseScene.LENGTH_SHORT,
                         )
                         Log.d("LocalFavorites", "now backup page $status")
-                        EhDB.putLocalFavorites(result.galleryInfoList)
+                        viewLifecycleOwner.lifecycleScope.launchIO {
+                            EhDB.putLocalFavorites(result.galleryInfoList)
+                        }
                         if (result.next != null) {
                             favIndex++
                             favListUrlBuilder.setIndex(result.next, true)

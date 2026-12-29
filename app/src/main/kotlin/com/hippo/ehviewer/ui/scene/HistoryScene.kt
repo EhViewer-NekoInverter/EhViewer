@@ -265,7 +265,7 @@ class HistoryScene : ToolbarScene() {
                         CommonOperations.addToFavorites(activity, gi, AddToFavoriteListener(context), false)
                     }
                     3 -> lifecycleScope.launchIO {
-                        (gi as? HistoryInfo)?.let(EhDB::deleteHistoryInfo)
+                        (gi as? HistoryInfo)?.let { EhDB.deleteHistoryInfo(it) }
                         withUIContext { adapter.refresh() }
                     }
                     4 -> {
@@ -392,7 +392,7 @@ class HistoryScene : ToolbarScene() {
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
             val position = viewHolder.bindingAdapterPosition
             lifecycleScope.launchIO {
-                adapter.peek(position)?.let(EhDB::deleteHistoryInfo)
+                adapter.peek(position)?.let { EhDB.deleteHistoryInfo(it) }
                 withUIContext { adapter.refresh() }
             }
         }

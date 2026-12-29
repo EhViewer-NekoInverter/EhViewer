@@ -23,7 +23,7 @@ import com.hippo.util.JsoupUtils
 import org.jsoup.Jsoup
 
 object FavoritesParser {
-    fun parse(body: String): Result {
+    suspend fun parse(body: String): Result {
         if (body.contains("This page requires you to log on.</p>")) {
             throw NotLoggedInException()
         }

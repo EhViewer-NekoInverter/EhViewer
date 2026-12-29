@@ -20,28 +20,32 @@ package com.hippo.ehviewer.dao
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
 @Dao
 interface LocalFavoritesDao : BasicDao<LocalFavoriteInfo> {
     @Query("SELECT * FROM LOCAL_FAVORITES ORDER BY TIME DESC")
-    override fun list(): List<LocalFavoriteInfo>
+    override suspend fun list(): List<LocalFavoriteInfo>
 
     @Query("SELECT * FROM LOCAL_FAVORITES WHERE TITLE LIKE :title ORDER BY TIME DESC")
-    fun list(title: String): List<LocalFavoriteInfo>
+    suspend fun list(title: String): List<LocalFavoriteInfo>
 
     @Query("SELECT * FROM LOCAL_FAVORITES WHERE GID = :gid")
-    fun load(gid: Long): LocalFavoriteInfo?
+    suspend fun load(gid: Long): LocalFavoriteInfo?
 
     @Query("SELECT EXISTS(SELECT * FROM LOCAL_FAVORITES WHERE GID = :gid)")
-    fun contains(gid: Long): Boolean
+    suspend fun contains(gid: Long): Boolean
 
     @Insert
-    override fun insert(entity: LocalFavoriteInfo): Long
+    override suspend fun insert(entity: LocalFavoriteInfo): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOrIgnore(entity: LocalFavoriteInfo)
 
     @Delete
-    fun delete(localFavoriteInfo: LocalFavoriteInfo)
+    suspend fun delete(localFavoriteInfo: LocalFavoriteInfo)
 
     @Query("DELETE FROM LOCAL_FAVORITES WHERE GID = :gid")
-    fun deleteByKey(gid: Long)
+    suspend fun deleteByKey(gid: Long)
 }

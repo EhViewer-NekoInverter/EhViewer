@@ -22,24 +22,28 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 
 @Dao
 interface DownloadsDao : BasicDao<DownloadInfo> {
     @Query("SELECT * FROM DOWNLOADS ORDER BY TIME DESC")
-    override fun list(): List<DownloadInfo>
+    override suspend fun list(): List<DownloadInfo>
 
     @Query("SELECT * FROM DOWNLOADS WHERE GID = :gid")
-    fun load(gid: Long): DownloadInfo?
+    suspend fun load(gid: Long): DownloadInfo?
 
     @Update
-    fun update(downloadInfos: List<DownloadInfo>)
+    suspend fun update(downloadInfos: List<DownloadInfo>)
 
     @Update
-    fun update(downloadInfo: DownloadInfo)
+    suspend fun update(downloadInfo: DownloadInfo)
 
     @Insert
-    override fun insert(entity: DownloadInfo): Long
+    override suspend fun insert(entity: DownloadInfo): Long
+
+    @Upsert
+    suspend fun upsert(downloadInfo: DownloadInfo)
 
     @Delete
-    fun delete(downloadInfo: DownloadInfo)
+    suspend fun delete(downloadInfo: DownloadInfo)
 }

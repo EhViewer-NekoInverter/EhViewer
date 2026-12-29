@@ -34,6 +34,7 @@ import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.datepicker.CalendarConstraints
@@ -63,7 +64,9 @@ import com.hippo.ehviewer.widget.GalleryInfoContentHelper
 import com.hippo.ehviewer.widget.SearchBar
 import com.hippo.scene.Announcer
 import com.hippo.util.getParcelableCompat
+import com.hippo.util.launchIO
 import com.hippo.util.toEpochMillis
+import com.hippo.util.withUIContext
 import com.hippo.widget.ContentLayout
 import com.hippo.widget.FabLayout
 import com.hippo.widget.FabLayout.OnClickFabListener
@@ -598,10 +601,12 @@ class FavoritesScene :
                 favSlot = -2
                 if (urlBuilder.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
                     val gidArray = modifyGiList.map { it.gid }.toLongArray()
-                    EhDB.removeLocalFavorites(gidArray)
-                    updateHistoryFavSlot(gidArray, favSlot)
                     modifyGiList.clear()
-                    currentHelper.refresh()
+                    lifecycleScope.launchIO {
+                        EhDB.removeLocalFavorites(gidArray)
+                        gidArray.forEach { gid -> EhDB.updateHistoryFavSlot(gid, favSlot) }
+                        withUIContext { currentHelper.refresh() }
+                    }
                 } else {
                     enableModify = true
                     modifyFavCat = -1
@@ -631,18 +636,27 @@ class FavoritesScene :
                 when {
                     srcCat == FavListUrlBuilder.FAV_CAT_LOCAL -> {
                         val gidArray = modifyGiList.map { it.gid }.toLongArray()
-                        EhDB.removeLocalFavorites(gidArray)
                         enableModify = true
                         modifyFavCat = dstCat
                         modifyAdd = true
                         favSlot = dstCat
+                        lifecycleScope.launchIO {
+                            EhDB.removeLocalFavorites(gidArray)
+                            withUIContext { currentHelper.refresh() }
+                        }
+                        return@setItems
                     }
                     dstCat == FavListUrlBuilder.FAV_CAT_LOCAL -> {
-                        EhDB.putLocalFavorites(modifyGiList)
+                        val toPut = modifyGiList.toList()
                         enableModify = true
                         modifyFavCat = -1
                         modifyAdd = false
                         favSlot = -1
+                        lifecycleScope.launchIO {
+                            EhDB.putLocalFavorites(toPut)
+                            withUIContext { currentHelper.refresh() }
+                        }
+                        return@setItems
                     }
                     else -> {
                         enableModify = true
@@ -752,21 +766,29 @@ class FavoritesScene :
     private fun onGetFavoritesLocal(keyword: String?, taskId: Int) {
         val currentHelper = helper ?: return
         if (!currentHelper.isCurrentTask(taskId)) return
-        val list = if (keyword.isNullOrEmpty()) {
-            EhDB.allLocalFavorites
-        } else {
-            EhDB.searchLocalFavorites(keyword)
-        }
-        currentHelper.onGetPageData(taskId, if (list.isEmpty()) 0 else 1, 0, null, null, list)
-        if (keyword.isNullOrEmpty()) {
-            favLocalCount = list.size
-            Settings.putFavLocalCount(favLocalCount)
-            drawerAdapter?.notifyDataSetChanged()
+        lifecycleScope.launchIO {
+            val list = if (keyword.isNullOrEmpty()) {
+                EhDB.getAllLocalFavorites()
+            } else {
+                EhDB.searchLocalFavorites(keyword)
+            }
+            withUIContext {
+                if (!currentHelper.isCurrentTask(taskId)) return@withUIContext
+                currentHelper.onGetPageData(taskId, if (list.isEmpty()) 0 else 1, 0, null, null, list)
+                if (keyword.isNullOrEmpty()) {
+                    favLocalCount = list.size
+                    Settings.putFavLocalCount(favLocalCount)
+                    drawerAdapter?.notifyDataSetChanged()
+                }
+            }
         }
     }
 
     private fun updateHistoryFavSlot(gidArray: LongArray?, slot: Int) {
-        gidArray?.forEach { gid -> EhDB.updateHistoryFavSlot(gid, slot) }
+        gidArray ?: return
+        lifecycleScope.launchIO {
+            gidArray.forEach { gid -> EhDB.updateHistoryFavSlot(gid, slot) }
+        }
     }
 
     private class FavDrawerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -788,8 +810,10 @@ class FavoritesScene :
         }
 
         override fun onFailure(e: Exception) {
-            EhDB.putLocalFavorites(backup)
-            onGetFavoritesLocal(keyword, taskId)
+            lifecycleScope.launchIO {
+                EhDB.putLocalFavorites(backup)
+                withUIContext { onGetFavoritesLocal(keyword, taskId) }
+            }
         }
 
         override fun onCancel() {}

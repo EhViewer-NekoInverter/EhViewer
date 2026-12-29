@@ -26,20 +26,20 @@ import androidx.room.Update
 @Dao
 interface DownloadLabelDao : BasicDao<DownloadLabel> {
     @Query("SELECT * FROM DOWNLOAD_LABELS ORDER BY TIME ASC")
-    override fun list(): List<DownloadLabel>
+    override suspend fun list(): List<DownloadLabel>
 
     @Query("SELECT * FROM DOWNLOAD_LABELS ORDER BY TIME ASC LIMIT :limit OFFSET :offset")
-    fun list(offset: Int, limit: Int): List<DownloadLabel>
+    suspend fun list(offset: Int, limit: Int): List<DownloadLabel>
 
     @Update
-    fun update(downloadLabels: List<DownloadLabel>)
+    suspend fun update(downloadLabels: List<DownloadLabel>)
 
     @Update
-    fun update(downloadLabel: DownloadLabel)
+    suspend fun update(downloadLabel: DownloadLabel)
 
     @Insert
-    override fun insert(entity: DownloadLabel): Long
+    override suspend fun insert(entity: DownloadLabel): Long
 
     @Delete
-    fun delete(downloadLabel: DownloadLabel)
+    suspend fun delete(downloadLabel: DownloadLabel)
 }

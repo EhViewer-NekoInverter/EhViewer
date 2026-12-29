@@ -34,106 +34,68 @@ import com.hippo.ehviewer.dao.QuickSearch
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.unifile.UniFile
 import com.hippo.util.sendTo
+import com.hippo.util.withIOContext
 
 object EhDB {
     private val TAG = EhDB::class.java.simpleName
     private val db = ehDatabase
 
     // Fix state
-    @get:Synchronized
-    val allDownloadInfo: List<DownloadInfo>
-        get() = db.downloadsDao().list().onEach {
-            if (it.state == DownloadInfo.STATE_WAIT || it.state == DownloadInfo.STATE_DOWNLOAD) {
-                it.state = DownloadInfo.STATE_NONE
-            }
-        }
-
-    @Synchronized
-    fun updateDownloadInfo(downloadInfos: List<DownloadInfo>) {
-        val dao = db.downloadsDao()
-        dao.update(downloadInfos)
-    }
-
-    @Synchronized
-    fun putDownloadInfo(downloadInfo: DownloadInfo) {
-        db.downloadsDao().run {
-            if (load(downloadInfo.gid) != null) {
-                update(downloadInfo)
-            } else {
-                insert(downloadInfo)
-            }
+    suspend fun getAllDownloadInfo(): List<DownloadInfo> = db.downloadsDao().list().onEach {
+        if (it.state == DownloadInfo.STATE_WAIT || it.state == DownloadInfo.STATE_DOWNLOAD) {
+            it.state = DownloadInfo.STATE_NONE
         }
     }
 
-    @Synchronized
-    fun removeDownloadInfo(downloadInfo: DownloadInfo) {
+    suspend fun updateDownloadInfo(downloadInfos: List<DownloadInfo>) {
+        db.downloadsDao().update(downloadInfos)
+    }
+
+    suspend fun putDownloadInfo(downloadInfo: DownloadInfo) {
+        db.downloadsDao().upsert(downloadInfo)
+    }
+
+    suspend fun removeDownloadInfo(downloadInfo: DownloadInfo) {
         db.downloadsDao().delete(downloadInfo)
     }
 
-    @get:Synchronized
-    val allDownloadDirname: List<DownloadDirname>
-        get() = db.downloadDirnameDao().list()
+    suspend fun getAllDownloadDirname(): List<DownloadDirname> = db.downloadDirnameDao().list()
 
-    @Synchronized
-    fun downloadDirname(gid: Long): String? {
-        val dao = db.downloadDirnameDao()
-        val raw = dao.load(gid)
-        return raw?.dirname
+    suspend fun downloadDirname(gid: Long): String? = db.downloadDirnameDao().load(gid)?.dirname
+
+    suspend fun putDownloadDirname(gid: Long, dirname: String?) {
+        db.downloadDirnameDao().upsert(DownloadDirname(gid, dirname))
     }
 
-    @Synchronized
-    fun putDownloadDirname(gid: Long, dirname: String?) {
-        val dao = db.downloadDirnameDao()
-        var raw = dao.load(gid)
-        if (raw != null) {
-            raw.dirname = dirname
-            dao.update(raw)
-        } else {
-            raw = DownloadDirname(gid, dirname)
-            dao.insert(raw)
-        }
+    suspend fun removeDownloadDirname(gid: Long) {
+        db.downloadDirnameDao().deleteByKey(gid)
     }
 
-    @Synchronized
-    fun removeDownloadDirname(gid: Long) {
-        val dao = db.downloadDirnameDao()
-        dao.deleteByKey(gid)
-    }
+    suspend fun getAllDownloadLabelList(): List<DownloadLabel> = db.downloadLabelDao().list()
 
-    @get:Synchronized
-    val allDownloadLabelList: List<DownloadLabel>
-        get() = db.downloadLabelDao().list()
-
-    @Synchronized
-    fun addDownloadLabel(label: String): DownloadLabel {
+    suspend fun addDownloadLabel(label: String): DownloadLabel {
         val dao = db.downloadLabelDao()
-        val raw = DownloadLabel()
-        raw.label = label
-        raw.time = System.currentTimeMillis()
+        val raw = DownloadLabel().apply {
+            this.label = label
+            time = System.currentTimeMillis()
+        }
         raw.id = dao.insert(raw)
         return raw
     }
 
-    @Synchronized
-    fun addDownloadLabel(raw: DownloadLabel): DownloadLabel {
+    suspend fun addDownloadLabel(raw: DownloadLabel): DownloadLabel {
         // Reset id
         raw.id = null
-        val dao = db.downloadLabelDao()
-        raw.id = dao.insert(raw)
+        raw.id = db.downloadLabelDao().insert(raw)
         return raw
     }
 
-    @Synchronized
-    fun updateDownloadLabel(raw: DownloadLabel) {
-        val dao = db.downloadLabelDao()
-        dao.update(raw)
+    suspend fun updateDownloadLabel(raw: DownloadLabel) {
+        db.downloadLabelDao().update(raw)
     }
 
-    @Synchronized
-    fun moveDownloadLabel(fromPosition: Int, toPosition: Int) {
-        if (fromPosition == toPosition) {
-            return
-        }
+    suspend fun moveDownloadLabel(fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition) return
         val reverse = fromPosition > toPosition
         val offset = if (reverse) toPosition else fromPosition
         val limit = if (reverse) fromPosition - toPosition + 1 else toPosition - fromPosition + 1
@@ -154,101 +116,62 @@ object EhDB {
         dao.update(list)
     }
 
-    @Synchronized
-    fun removeDownloadLabel(raw: DownloadLabel) {
-        val dao = db.downloadLabelDao()
-        dao.delete(raw)
+    suspend fun removeDownloadLabel(raw: DownloadLabel) {
+        db.downloadLabelDao().delete(raw)
     }
 
-    @get:Synchronized
-    val allLocalFavorites: List<GalleryInfo>
-        get() {
-            val dao = db.localFavoritesDao()
-            val list = dao.list()
-            return ArrayList<GalleryInfo>(list)
-        }
+    suspend fun getAllLocalFavorites(): List<GalleryInfo> = db.localFavoritesDao().list()
 
-    @Synchronized
-    fun searchLocalFavorites(query: String): List<GalleryInfo> {
-        val dao = db.localFavoritesDao()
-        val list = dao.list("%$query%")
-        return ArrayList<GalleryInfo>(list)
-    }
+    suspend fun searchLocalFavorites(query: String): List<GalleryInfo> = db.localFavoritesDao().list("%$query%")
 
-    @Synchronized
-    fun removeLocalFavorites(gid: Long) {
+    suspend fun removeLocalFavorites(gid: Long) {
         db.localFavoritesDao().deleteByKey(gid)
     }
 
-    @Synchronized
-    fun removeLocalFavorites(gidArray: LongArray) {
+    suspend fun removeLocalFavorites(gidArray: LongArray) {
         val dao = db.localFavoritesDao()
         for (gid in gidArray) {
             dao.deleteByKey(gid)
         }
     }
 
-    @Synchronized
-    fun containLocalFavorites(gid: Long): Boolean {
-        val dao = db.localFavoritesDao()
-        return dao.contains(gid)
-    }
+    suspend fun containLocalFavorites(gid: Long): Boolean = db.localFavoritesDao().contains(gid)
 
-    @Synchronized
-    fun putLocalFavorites(galleryInfo: GalleryInfo) {
-        val dao = db.localFavoritesDao()
-        if (dao.load(galleryInfo.gid) == null) {
-            val info: LocalFavoriteInfo
-            if (galleryInfo is LocalFavoriteInfo) {
-                info = galleryInfo
-            } else {
-                info = LocalFavoriteInfo(galleryInfo)
-                info.time = System.currentTimeMillis()
+    suspend fun putLocalFavorites(galleryInfo: GalleryInfo) {
+        val info = galleryInfo as? LocalFavoriteInfo
+            ?: LocalFavoriteInfo(galleryInfo).apply {
+                time = System.currentTimeMillis()
             }
-            dao.insert(info)
-        }
+        db.localFavoritesDao().insertOrIgnore(info)
     }
 
-    @Synchronized
-    fun putLocalFavorites(galleryInfoList: List<GalleryInfo>) {
+    suspend fun putLocalFavorites(galleryInfoList: List<GalleryInfo>) {
         for (gi in galleryInfoList) {
             putLocalFavorites(gi)
         }
     }
 
-    @get:Synchronized
-    val allQuickSearch: List<QuickSearch>
-        get() {
-            val dao = db.quickSearchDao()
-            return dao.list()
-        }
+    suspend fun getAllQuickSearch(): List<QuickSearch> = db.quickSearchDao().list()
 
-    @Synchronized
-    fun insertQuickSearch(quickSearch: QuickSearch) {
+    suspend fun insertQuickSearch(quickSearch: QuickSearch) {
         val dao = db.quickSearchDao()
         quickSearch.id = null
         quickSearch.time = System.currentTimeMillis()
         quickSearch.id = dao.insert(quickSearch)
     }
 
-    @Synchronized
-    fun importQuickSearch(quickSearchList: List<QuickSearch>) {
+    suspend fun importQuickSearch(quickSearchList: List<QuickSearch>) {
         val dao = db.quickSearchDao()
-        quickSearchList.forEach(dao::insert)
+        quickSearchList.forEach { dao.insert(it) }
     }
 
-    @Synchronized
-    fun deleteQuickSearch(quickSearch: QuickSearch?) {
+    suspend fun deleteQuickSearch(quickSearch: QuickSearch?) {
         quickSearch ?: return
-        val dao = db.quickSearchDao()
-        dao.delete(quickSearch)
+        db.quickSearchDao().delete(quickSearch)
     }
 
-    @Synchronized
-    fun moveQuickSearch(fromPosition: Int, toPosition: Int) {
-        if (fromPosition == toPosition) {
-            return
-        }
+    suspend fun moveQuickSearch(fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition) return
         val reverse = fromPosition > toPosition
         val offset = if (reverse) toPosition else fromPosition
         val limit = if (reverse) fromPosition - toPosition + 1 else toPosition - fromPosition + 1
@@ -269,24 +192,16 @@ object EhDB {
         dao.update(list)
     }
 
-    @get:Synchronized
     val historyLazyList: PagingSource<Int, HistoryInfo>
         get() = db.historyDao().listLazy()
 
-    @Synchronized
-    fun putHistoryInfo(galleryInfo: GalleryInfo) {
-        val dao = db.historyDao()
+    suspend fun putHistoryInfo(galleryInfo: GalleryInfo) {
         val info = galleryInfo as? HistoryInfo ?: HistoryInfo(galleryInfo)
         info.time = System.currentTimeMillis()
-        if (dao.load(info.gid) != null) {
-            dao.update(info)
-        } else {
-            dao.insert(info)
-        }
+        db.historyDao().upsert(info)
     }
 
-    @Synchronized
-    fun updateHistoryFavSlot(gid: Long, slot: Int) {
+    suspend fun updateHistoryFavSlot(gid: Long, slot: Int) {
         val dao = db.historyDao()
         val info = dao.load(gid)
         if (info != null) {
@@ -295,40 +210,25 @@ object EhDB {
         }
     }
 
-    @Synchronized
-    fun putHistoryInfo(historyInfoList: List<HistoryInfo>) {
-        val dao = db.historyDao()
-        for (info in historyInfoList) {
-            if (dao.load(info.gid) == null) {
-                dao.insert(info)
-            }
-        }
+    suspend fun putHistoryInfo(historyInfoList: List<HistoryInfo>) {
+        db.historyDao().insertOrIgnore(historyInfoList)
     }
 
-    @Synchronized
-    fun deleteHistoryInfo(info: HistoryInfo) {
-        val dao = db.historyDao()
-        dao.delete(info)
+    suspend fun deleteHistoryInfo(info: HistoryInfo) {
+        db.historyDao().delete(info)
     }
 
-    @Synchronized
-    fun clearHistoryInfo() {
-        val dao = db.historyDao()
-        dao.deleteAll()
+    suspend fun clearHistoryInfo() {
+        db.historyDao().deleteAll()
     }
 
-    @get:Synchronized
-    val allFilter: List<Filter>
-        get() = db.filterDao().list()
+    suspend fun getAllFilter(): List<Filter> = db.filterDao().list()
 
-    @Synchronized
-    fun addFilter(filter: Filter): Boolean {
+    suspend fun addFilter(filter: Filter): Boolean {
         val text = filter.text ?: return false
-        val existFilter: Filter? = try {
+        val existFilter = runCatching {
             db.filterDao().load(text, filter.mode)
-        } catch (_: Exception) {
-            null
-        }
+        }.getOrNull()
         return if (existFilter == null) {
             filter.id = null
             filter.id = db.filterDao().insert(filter)
@@ -338,114 +238,112 @@ object EhDB {
         }
     }
 
-    @Synchronized
-    fun deleteFilter(filter: Filter) {
+    suspend fun deleteFilter(filter: Filter) {
         db.filterDao().delete(filter)
     }
 
-    @Synchronized
-    fun triggerFilter(filter: Filter) {
+    suspend fun triggerFilter(filter: Filter) {
         filter.enable = filter.enable?.not() == true
         db.filterDao().update(filter)
     }
 
-    private fun <T> copyDao(from: BasicDao<T>, to: BasicDao<T>) {
+    private suspend fun <T> copyDao(from: BasicDao<T>, to: BasicDao<T>) {
         val list = from.list()
         for (item in list) to.insert(item)
     }
 
-    @Synchronized
-    fun exportDB(context: Context, uri: Uri): Boolean {
+    suspend fun exportDB(context: Context, uri: Uri): Boolean = withIOContext {
         val ehExportName = "eh.export.db"
         runCatching {
             // Delete old export db
             context.deleteDatabase(ehExportName)
-            val newDb =
-                databaseBuilder(context, EhDatabase::class.java, ehExportName).build()
-
-            // Copy data to an export db
-            copyDao(db.downloadsDao(), newDb.downloadsDao())
-            copyDao(db.downloadLabelDao(), newDb.downloadLabelDao())
-            copyDao(db.downloadDirnameDao(), newDb.downloadDirnameDao())
-            copyDao(db.historyDao(), newDb.historyDao())
-            copyDao(db.quickSearchDao(), newDb.quickSearchDao())
-            copyDao(db.localFavoritesDao(), newDb.localFavoritesDao())
-            copyDao(db.filterDao(), newDb.filterDao())
-
-            // Close export db so we can copy it
-            newDb.close()
+            val newDb = databaseBuilder(context, EhDatabase::class.java, ehExportName).build()
+            try {
+                // Copy data to an export db
+                copyDao(db.downloadsDao(), newDb.downloadsDao())
+                copyDao(db.downloadLabelDao(), newDb.downloadLabelDao())
+                copyDao(db.downloadDirnameDao(), newDb.downloadDirnameDao())
+                copyDao(db.historyDao(), newDb.historyDao())
+                copyDao(db.quickSearchDao(), newDb.quickSearchDao())
+                copyDao(db.localFavoritesDao(), newDb.localFavoritesDao())
+                copyDao(db.filterDao(), newDb.filterDao())
+            } finally {
+                // Close export db so we can copy it
+                newDb.close()
+            }
 
             // Copy export db to data dir
             val dbFile = context.getDatabasePath(ehExportName)
-            val destination = UniFile.fromUri(context, uri) ?: return false
+            val destination = UniFile.fromUri(context, uri) ?: return@withIOContext false
             UniFile.fromFile(dbFile) sendTo destination
-            return true
+            true
         }.onFailure {
             Log.e(TAG, "Error", it)
-        }
-        return false
+        }.getOrDefault(false)
     }
 
     /**
      * @return error string, null for no error
      */
-    @Synchronized
-    fun importDB(context: Context, uri: Uri): String? {
+    suspend fun importDB(context: Context, uri: Uri): String? = withIOContext {
         val tmpDBName = "tmp.db"
         runCatching {
             val oldDB = databaseBuilder(context, EhDatabase::class.java, tmpDBName)
                 .createFromInputStream { context.contentResolver.openInputStream(uri) }.build()
-            // Download label
-            val manager = DownloadManager
-            runCatching {
-                val downloadLabelList = oldDB.downloadLabelDao().list()
-                manager.addDownloadLabel(downloadLabelList)
-            }
-            // Downloads
-            runCatching {
-                val downloadInfoList = oldDB.downloadsDao().list()
-                manager.addDownload(downloadInfoList, false)
-            }
-            // Download dirname
-            runCatching {
-                oldDB.downloadDirnameDao().list().forEach {
-                    putDownloadDirname(it.gid, it.dirname)
+            try {
+                // Download label
+                val manager = DownloadManager
+                runCatching {
+                    val downloadLabelList = oldDB.downloadLabelDao().list()
+                    manager.addDownloadLabel(downloadLabelList)
                 }
-            }
-            // History
-            runCatching {
-                val historyInfoList = oldDB.historyDao().list()
-                putHistoryInfo(historyInfoList)
-            }
-            // QuickSearch
-            runCatching {
-                val quickSearchList = oldDB.quickSearchDao().list()
-                val currentQuickSearchList = db.quickSearchDao().list()
-                val importList = quickSearchList.mapNotNull { newQS ->
-                    newQS.takeIf { currentQuickSearchList.find { it.name == newQS.name } == null }
+                // Downloads
+                runCatching {
+                    val downloadInfoList = oldDB.downloadsDao().list()
+                    manager.addDownload(downloadInfoList, false)
                 }
-                importQuickSearch(importList)
-            }
-            // LocalFavorites
-            runCatching {
-                oldDB.localFavoritesDao().list().forEach {
-                    putLocalFavorites(it)
+                // Download dirname
+                runCatching {
+                    oldDB.downloadDirnameDao().list().forEach {
+                        putDownloadDirname(it.gid, it.dirname)
+                    }
                 }
-            }
-            // Filter
-            runCatching {
-                val filterList = oldDB.filterDao().list()
-                val currentFilterList = db.filterDao().list()
-                filterList.forEach {
-                    if (it !in currentFilterList) addFilter(it)
+                // History
+                runCatching {
+                    val historyInfoList = oldDB.historyDao().list()
+                    putHistoryInfo(historyInfoList)
                 }
+                // QuickSearch
+                runCatching {
+                    val quickSearchList = oldDB.quickSearchDao().list()
+                    val currentQuickSearchList = db.quickSearchDao().list()
+                    val importList = quickSearchList.mapNotNull { newQS ->
+                        newQS.takeIf { currentQuickSearchList.none { it.name == newQS.name } }
+                    }
+                    importQuickSearch(importList)
+                }
+                // LocalFavorites
+                runCatching {
+                    oldDB.localFavoritesDao().list().forEach {
+                        putLocalFavorites(it)
+                    }
+                }
+                // Filter
+                runCatching {
+                    val filterList = oldDB.filterDao().list()
+                    val currentFilterList = db.filterDao().list()
+                    filterList.forEach {
+                        if (it !in currentFilterList) addFilter(it)
+                    }
+                }
+            } finally {
+                oldDB.close()
+                context.deleteDatabase(tmpDBName)
             }
-            oldDB.close()
-            context.deleteDatabase(tmpDBName)
         }.onFailure {
             Log.e(TAG, "Error", it)
-            return context.getString(R.string.settings_advanced_import_data_cant_read)
+            return@withIOContext context.getString(R.string.settings_advanced_import_data_cant_read)
         }
-        return null
+        null
     }
 }

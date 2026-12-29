@@ -124,7 +124,7 @@ private fun rethrowExactly(code: Int, body: String, e: Throwable) {
     throw e
 }
 
-private suspend inline fun <T> Request.Builder.executeAndParsingWith(block: String.() -> T): T = okHttpClient.newCall(this.build()).executeAsync().use { response ->
+private suspend inline fun <T> Request.Builder.executeAndParsingWith(block: suspend String.() -> T): T = okHttpClient.newCall(this.build()).executeAsync().use { response ->
     val body = response.body.string()
     runCatching {
         block(body)
