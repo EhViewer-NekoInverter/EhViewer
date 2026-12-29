@@ -906,6 +906,7 @@ class DownloadsScene :
                     rv.toggleItemChecked(index)
                 } else {
                     currentList.getOrNull(index)?.let { item ->
+                        lifecycleScope.launchIO { EhDB.putHistoryInfo(item) }
                         val intent = Intent(activity, GalleryActivity::class.java).apply {
                             action = GalleryActivity.ACTION_EH
                             putExtra(GalleryActivity.KEY_GALLERY_INFO, item)

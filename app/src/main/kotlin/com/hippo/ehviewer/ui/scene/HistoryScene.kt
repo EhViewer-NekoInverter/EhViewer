@@ -242,6 +242,7 @@ class HistoryScene : ToolbarScene() {
             .setAdapter(SelectItemWithIconAdapter(context, items, icons)) { _, which ->
                 when (which) {
                     0 -> {
+                        lifecycleScope.launchIO { EhDB.putHistoryInfo(gi) }
                         val intent = Intent(activity, GalleryActivity::class.java).apply {
                             action = GalleryActivity.ACTION_EH
                             putExtra(GalleryActivity.KEY_GALLERY_INFO, gi)
