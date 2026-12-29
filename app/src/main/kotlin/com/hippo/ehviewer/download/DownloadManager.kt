@@ -601,25 +601,7 @@ object DownloadManager : OnSpiderListener {
         allInfo.sortByDateDescending()
     }
 
-    suspend fun resetAllReadingProgress() = coroutineScope {
-        allInfoByGid.keyIterator().forEach { gid ->
-            launch {
-                runCatching {
-                    resetReadingProgress(gid)
-                }.onFailure {
-                    Log.e(TAG, "Can't write SpiderInfo", it)
-                }
-            }
-        }
-    }
-
-    private fun resetReadingProgress(gid: Long) {
-        val downloadDir = SpiderDen.getGalleryDownloadDir(gid) ?: return
-        val file = downloadDir.findFile(SpiderQueen.SPIDER_INFO_FILENAME) ?: return
-        val spiderInfo = readFromUniFile(file) ?: return
-        spiderInfo.startPage = 0
-        spiderInfo.saveToUniFile(file)
-    }
+    suspend fun resetAllReadingProgress() = EhDB.clearProgressInfo()
 
     // Update in DB
     // Update listener

@@ -30,6 +30,7 @@ import com.hippo.ehviewer.dao.EhDatabase
 import com.hippo.ehviewer.dao.Filter
 import com.hippo.ehviewer.dao.HistoryInfo
 import com.hippo.ehviewer.dao.LocalFavoriteInfo
+import com.hippo.ehviewer.dao.ProgressInfo
 import com.hippo.ehviewer.dao.QuickSearch
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.unifile.UniFile
@@ -39,6 +40,16 @@ import com.hippo.util.withIOContext
 object EhDB {
     private val TAG = EhDB::class.java.simpleName
     private val db = ehDatabase
+
+    suspend fun getReadProgress(gid: Long): Int = db.progressDao().getPage(gid) ?: 0
+
+    suspend fun putReadProgress(gid: Long, page: Int) {
+        db.progressDao().upsert(ProgressInfo(gid, page))
+    }
+
+    suspend fun clearProgressInfo() {
+        db.progressDao().deleteAll()
+    }
 
     // Fix state
     suspend fun getAllDownloadInfo(): List<DownloadInfo> = db.downloadsDao().list().onEach {
@@ -266,6 +277,7 @@ object EhDB {
                 copyDao(db.historyDao(), newDb.historyDao())
                 copyDao(db.quickSearchDao(), newDb.quickSearchDao())
                 copyDao(db.localFavoritesDao(), newDb.localFavoritesDao())
+                copyDao(db.progressDao(), newDb.progressDao())
                 copyDao(db.filterDao(), newDb.filterDao())
             } finally {
                 // Close export db so we can copy it
@@ -289,7 +301,8 @@ object EhDB {
         val tmpDBName = "tmp.db"
         runCatching {
             val oldDB = databaseBuilder(context, EhDatabase::class.java, tmpDBName)
-                .createFromInputStream { context.contentResolver.openInputStream(uri) }.build()
+                .createFromInputStream { context.contentResolver.openInputStream(uri) }
+                .build()
             try {
                 // Download label
                 val manager = DownloadManager
@@ -327,6 +340,10 @@ object EhDB {
                     oldDB.localFavoritesDao().list().forEach {
                         putLocalFavorites(it)
                     }
+                }
+                // Progress
+                runCatching {
+                    db.progressDao().insertOrIgnore(oldDB.progressDao().list())
                 }
                 // Filter
                 runCatching {

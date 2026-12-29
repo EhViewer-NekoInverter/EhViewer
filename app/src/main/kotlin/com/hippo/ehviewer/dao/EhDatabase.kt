@@ -18,14 +18,18 @@
 package com.hippo.ehviewer.dao
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [BookmarkInfo::class, DownloadInfo::class, DownloadLabel::class, DownloadDirname::class, Filter::class, HistoryInfo::class, LocalFavoriteInfo::class, QuickSearch::class],
-    version = 4,
-    exportSchema = false,
+    entities = [BookmarkInfo::class, DownloadInfo::class, DownloadLabel::class, DownloadDirname::class, Filter::class, HistoryInfo::class, LocalFavoriteInfo::class, ProgressInfo::class, QuickSearch::class],
+    version = 5,
+    exportSchema = true,
+    autoMigrations = [
+        AutoMigration(from = 4, to = 5),
+    ],
 )
 abstract class EhDatabase : RoomDatabase() {
     abstract fun bookmarksDao(): BookmarksDao
@@ -35,6 +39,7 @@ abstract class EhDatabase : RoomDatabase() {
     abstract fun filterDao(): FilterDao
     abstract fun historyDao(): HistoryDao
     abstract fun localFavoritesDao(): LocalFavoritesDao
+    abstract fun progressDao(): ProgressDao
     abstract fun quickSearchDao(): QuickSearchDao
 }
 

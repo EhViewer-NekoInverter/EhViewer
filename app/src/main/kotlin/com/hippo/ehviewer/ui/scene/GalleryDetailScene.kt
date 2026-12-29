@@ -310,19 +310,13 @@ class GalleryDetailScene :
         mRead ?: return
         mGalleryInfo?.let {
             viewLifecycleOwner.lifecycleScope.launchIO {
-                runCatching {
-                    val queen = SpiderQueen.obtainSpiderQueen(it, MODE_READ)
-                    val startPage = queen.awaitStartPage()
-                    SpiderQueen.releaseSpiderQueen(queen, MODE_READ)
-                    withUIContext {
-                        mRead?.text = if (startPage == 0) {
-                            getString(R.string.read)
-                        } else {
-                            getString(R.string.read_from, startPage + 1)
-                        }
+                val startPage = EhDB.getReadProgress(it.gid)
+                withUIContext {
+                    mRead?.text = if (startPage == 0) {
+                        getString(R.string.read)
+                    } else {
+                        getString(R.string.read_from, startPage + 1)
                     }
-                }.onFailure { e ->
-                    Log.e(TAG, "Error", e)
                 }
             }
         }

@@ -252,12 +252,6 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         return isReady
     }
 
-    suspend fun awaitStartPage(): Int {
-        prepareJob.join()
-        if (!isReady) return 0
-        return spiderInfo.startPage
-    }
-
     private fun stop() {
         val queenScope = this
         // Cancelling the scope would cancel this very coroutine, so the saving has to be non-cancellable
@@ -371,28 +365,6 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
             null
         } else {
             spiderDen.getExtension(index)
-        }
-    }
-
-    val startPage: Int
-        get() = spiderInfo.startPage
-
-    fun putStartPage(page: Int) {
-        spiderInfo.startPage = page
-        scheduleSave()
-    }
-
-    private val saveLock = Any()
-    private var saveJob: Job? = null
-
-    /** Saves shortly after the last change, so that the reading progress survives the process being killed. */
-    private fun scheduleSave() {
-        synchronized(saveLock) {
-            saveJob?.cancel()
-            saveJob = launchIO {
-                delay(SAVE_DELAY)
-                runCatching { writeSpiderInfoToLocal() }.onFailure { Log.e(TAG, "Error", it) }
-            }
         }
     }
 
@@ -909,7 +881,6 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         private val DECODE_ERROR get() = GetText.getString(R.string.error_decoding_failed)
         private val URL_509_PATTERN = Regex("\\.org/.+/509s?\\.gif")
         private const val FORCE_RETRY = "Force retry"
-        private val SAVE_DELAY = 2.seconds
         private const val PRIORITY_PARALLELISM = 2
         private const val WORKER_DEBUG_TAG = "SpiderQueenWorker"
 

@@ -152,9 +152,18 @@ class GalleryActivity :
         lifecycleScope.launchIO {
             provider.start()
             val ready = provider.awaitReady()
+            val initialPage = if (ready && !fromFirstPage && currentIndex == 0 && page < 0) {
+                provider.awaitStartPage()
+            } else {
+                0
+            }
             withUIContext {
                 if (ready) {
-                    if (fromFirstPage) currentIndex = 0
+                    if (fromFirstPage) {
+                        currentIndex = 0
+                    } else if (currentIndex == 0) {
+                        currentIndex = if (page >= 0) page else initialPage
+                    }
                     setGallery()
                 } else if (!isFinishing) {
                     Toast.makeText(this@GalleryActivity, R.string.error_reading_failed, Toast.LENGTH_SHORT).show()
@@ -294,7 +303,7 @@ class GalleryActivity :
         gLLoading?.isVisible = false
         rootView.isVisible = true
         // Get start page
-        if (currentIndex == 0) currentIndex = if (page >= 0) page else provider.startPage
+        if (currentIndex == 0 && page >= 0) currentIndex = page
         currentEndIndex = currentIndex
         val adapter = GalleryAdapter(rootView, provider).also { galleryAdapter = it }
         val resources = resources
@@ -540,7 +549,9 @@ class GalleryActivity :
 
     // The gallery view reports from the GL thread, everything below touches views on the main thread
     override fun onUpdateCurrentIndex(index: Int, endIndex: Int) {
-        galleryProvider?.startPage = index
+        galleryProvider?.let { provider ->
+            lifecycleScope.launchIO { provider.putStartPage(index) }
+        }
         SimpleHandler.instance.post {
             currentIndex = index
             currentEndIndex = endIndex

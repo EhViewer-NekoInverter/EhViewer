@@ -20,9 +20,9 @@ import com.hippo.unifile.UniFile
 
 abstract class GalleryProvider2 : GalleryProvider() {
     /** The page to start reading from; providers that don't remember it start from the first page. */
-    open var startPage: Int
-        get() = 0
-        set(_) {}
+    open suspend fun awaitStartPage(): Int = 0
+
+    open suspend fun putStartPage(page: Int) {}
 
     /** File name for the page without extension. */
     abstract fun getImageFilename(index: Int): String

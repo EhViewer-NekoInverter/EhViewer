@@ -15,6 +15,7 @@
  */
 package com.hippo.ehviewer.ui.reader
 
+import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.GetText
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.data.GalleryInfo
@@ -36,9 +37,9 @@ class EhGalleryProvider(private val galleryInfo: GalleryInfo) :
 
     override val isReady: Boolean get() = spiderQueen.isReady
 
-    override var startPage: Int
-        get() = spiderQueen.startPage
-        set(value) = spiderQueen.putStartPage(value)
+    override suspend fun awaitStartPage(): Int = EhDB.getReadProgress(galleryInfo.gid)
+
+    override suspend fun putStartPage(page: Int) = EhDB.putReadProgress(galleryInfo.gid, page)
 
     override fun start() {
         spiderQueen = obtainSpiderQueen(galleryInfo, SpiderQueen.MODE_READ)
