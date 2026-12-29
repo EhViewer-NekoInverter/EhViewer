@@ -1333,6 +1333,9 @@ class GalleryListScene :
     }
 
     private inner class GalleryListQSItemTouchHelperCallback(private val qsAdapter: QsDrawerAdapter) : ItemTouchHelper.Callback() {
+        private var dragStartPos = RecyclerView.NO_POSITION
+        private var dragEndPos = RecyclerView.NO_POSITION
+
         override fun getMovementFlags(
             recyclerView: RecyclerView,
             viewHolder: RecyclerView.ViewHolder,
@@ -1348,10 +1351,24 @@ class GalleryListScene :
             val fromPosition = viewHolder.bindingAdapterPosition
             val toPosition = target.bindingAdapterPosition
             if (fromPosition == toPosition) return false
+            if (dragStartPos == RecyclerView.NO_POSITION) {
+                dragStartPos = fromPosition
+            }
+            dragEndPos = toPosition
             quickSearchList.add(toPosition, quickSearchList.removeAt(fromPosition))
             qsAdapter.notifyItemMoved(fromPosition, toPosition)
-            lifecycleScope.launchIO { EhDB.moveQuickSearch(fromPosition, toPosition) }
             return true
+        }
+
+        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            val from = dragStartPos
+            val to = dragEndPos
+            dragStartPos = RecyclerView.NO_POSITION
+            dragEndPos = RecyclerView.NO_POSITION
+            if (from != RecyclerView.NO_POSITION && to != RecyclerView.NO_POSITION && from != to) {
+                lifecycleScope.launchIO { EhDB.moveQuickSearch(from, to) }
+            }
         }
 
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}

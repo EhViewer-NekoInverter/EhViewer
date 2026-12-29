@@ -558,41 +558,47 @@ object DownloadManager : OnSpiderListener {
         ensureDownload()
     }
 
-    fun moveDownload(fromPosition: Int, toPosition: Int) {
-        if (fromPosition > toPosition) {
-            val time = allInfo[toPosition].time
-            for (i in toPosition until fromPosition) {
-                val aTime = allInfo[i].time
-                val bTime = allInfo[i + 1].time
-                allInfo[i].time = if (aTime == bTime) bTime + 1 else bTime
-            }
-            allInfo[fromPosition].time = time
-            val slice = allInfo.slice(toPosition..fromPosition)
-            persistAsync { EhDB.updateDownloadInfo(slice) }
-        } else {
-            val time = allInfo[fromPosition].time
-            for (i in fromPosition until toPosition) {
-                val aTime = allInfo[i].time
-                val bTime = allInfo[i + 1].time
-                allInfo[i].time = if (aTime == bTime) bTime - 1 else bTime
-            }
-            allInfo[toPosition].time = time
-            val slice = allInfo.slice(fromPosition..toPosition)
-            persistAsync { EhDB.updateDownloadInfo(slice) }
-        }
-        val label = allInfo[fromPosition].label
-        allInfo.sortByDateDescending()
-        val list = getInfoListForLabel(label) ?: return
-        list.sortByDateDescending()
+    fun moveDownloadInMemory(fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition || fromPosition !in allInfo.indices || toPosition !in allInfo.indices) return
+        allInfo.add(toPosition, allInfo.removeAt(fromPosition))
     }
 
-    fun moveDownload(label: String?, fromPosition: Int, toPosition: Int) {
-        val list = getInfoListForLabel(label)
-        list?.let {
-            val absFromPosition = allInfo.indexOf(it[fromPosition])
-            val absToPosition = allInfo.indexOf(it[toPosition])
-            moveDownload(absFromPosition, absToPosition)
+    fun moveDownloadInMemory(label: String?, fromPosition: Int, toPosition: Int) {
+        val list = getInfoListForLabel(label) ?: return
+        if (fromPosition == toPosition || fromPosition !in list.indices || toPosition !in list.indices) return
+        list.add(toPosition, list.removeAt(fromPosition))
+    }
+
+    private fun reassignDescendingTimes(list: List<DownloadInfo>) {
+        val targetTimes = list.map { it.time }.sortedDescending()
+        val changed = mutableListOf<DownloadInfo>()
+        var prevTime = Long.MAX_VALUE
+        for (i in list.indices) {
+            val targetTime = minOf(targetTimes[i], if (prevTime == Long.MAX_VALUE) targetTimes[i] else prevTime - 1)
+            prevTime = targetTime
+            val entry = list[i]
+            if (entry.time != targetTime) {
+                entry.time = targetTime
+                changed.add(entry)
+            }
         }
+        if (changed.isNotEmpty()) {
+            persistAsync { EhDB.updateDownloadInfo(changed) }
+        }
+    }
+
+    fun commitMoveDownload(fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition) return
+        reassignDescendingTimes(allInfo)
+        // Keep the corresponding label list in sync
+        allInfo.getOrNull(toPosition)?.label?.let { getInfoListForLabel(it)?.sortByDateDescending() }
+    }
+
+    fun commitMoveDownload(label: String?, fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition) return
+        val list = getInfoListForLabel(label) ?: return
+        reassignDescendingTimes(list)
+        allInfo.sortByDateDescending()
     }
 
     suspend fun resetAllReadingProgress() = coroutineScope {
@@ -749,9 +755,14 @@ object DownloadManager : OnSpiderListener {
         }
     }
 
-    fun moveLabel(fromPosition: Int, toPosition: Int) {
+    fun moveLabelInMemory(fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition || fromPosition !in labels.indices || toPosition !in labels.indices) return
         val item = labels.removeAt(fromPosition)
         labels.add(toPosition, item)
+    }
+
+    fun commitMoveLabel(fromPosition: Int, toPosition: Int) {
+        if (fromPosition == toPosition) return
         persistAsync { EhDB.moveDownloadLabel(fromPosition, toPosition) }
         for (l in infoListeners) {
             l.onUpdateLabels()

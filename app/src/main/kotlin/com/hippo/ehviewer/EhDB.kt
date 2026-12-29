@@ -94,26 +94,40 @@ object EhDB {
         db.downloadLabelDao().update(raw)
     }
 
+    private fun <T> moveItemByTime(
+        list: MutableList<T>,
+        fromPosition: Int,
+        toPosition: Int,
+        getTime: (T) -> Long,
+        setTime: (T, Long) -> Unit,
+    ): List<T> {
+        if (fromPosition == toPosition || fromPosition !in list.indices || toPosition !in list.indices) {
+            return emptyList()
+        }
+        val oldTimes = list.map(getTime)
+        val item = list.removeAt(fromPosition)
+        list.add(toPosition, item)
+        // Assign strictly increasing timestamps, only updating rows that actually changed
+        val changed = mutableListOf<T>()
+        var prevTime = Long.MIN_VALUE
+        for (i in list.indices) {
+            val targetTime = maxOf(oldTimes[i], if (prevTime == Long.MIN_VALUE) oldTimes[i] else prevTime + 1)
+            prevTime = targetTime
+            val entry = list[i]
+            if (getTime(entry) != targetTime) {
+                setTime(entry, targetTime)
+                changed.add(entry)
+            }
+        }
+        return changed
+    }
+
     suspend fun moveDownloadLabel(fromPosition: Int, toPosition: Int) {
         if (fromPosition == toPosition) return
-        val reverse = fromPosition > toPosition
-        val offset = if (reverse) toPosition else fromPosition
-        val limit = if (reverse) fromPosition - toPosition + 1 else toPosition - fromPosition + 1
         val dao = db.downloadLabelDao()
-        val list = dao.list(offset, limit)
-        val step = if (reverse) 1 else -1
-        val start = if (reverse) limit - 1 else 0
-        val end = if (reverse) 0 else limit - 1
-        val toTime = list[end].time
-        var i = end
-        while (if (reverse) i < start else i > 0) {
-            val aTime = list[i].time
-            val bTime = list[i + step].time
-            list[i].time = if (aTime == bTime) bTime + step else bTime
-            i += step
-        }
-        list[start].time = toTime
-        dao.update(list)
+        val list = dao.list().toMutableList()
+        val changed = moveItemByTime(list, fromPosition, toPosition, DownloadLabel::time) { it, t -> it.time = t }
+        if (changed.isNotEmpty()) dao.update(changed)
     }
 
     suspend fun removeDownloadLabel(raw: DownloadLabel) {
@@ -172,24 +186,10 @@ object EhDB {
 
     suspend fun moveQuickSearch(fromPosition: Int, toPosition: Int) {
         if (fromPosition == toPosition) return
-        val reverse = fromPosition > toPosition
-        val offset = if (reverse) toPosition else fromPosition
-        val limit = if (reverse) fromPosition - toPosition + 1 else toPosition - fromPosition + 1
         val dao = db.quickSearchDao()
-        val list = dao.list(offset, limit)
-        val step = if (reverse) 1 else -1
-        val start = if (reverse) limit - 1 else 0
-        val end = if (reverse) 0 else limit - 1
-        val toTime = list[end].time
-        var i = end
-        while (if (reverse) i < start else i > 0) {
-            val aTime = list[i].time
-            val bTime = list[i + step].time
-            list[i].time = if (aTime == bTime) bTime + step else bTime
-            i += step
-        }
-        list[start].time = toTime
-        dao.update(list)
+        val list = dao.list().toMutableList()
+        val changed = moveItemByTime(list, fromPosition, toPosition, QuickSearch::time) { it, t -> it.time = t }
+        if (changed.isNotEmpty()) dao.update(changed)
     }
 
     val historyLazyList: PagingSource<Int, HistoryInfo>

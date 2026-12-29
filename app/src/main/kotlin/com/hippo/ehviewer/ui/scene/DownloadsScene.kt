@@ -1020,6 +1020,9 @@ class DownloadsScene :
     }
 
     private inner class DownloadLabelItemTouchHelperCallback : ItemTouchHelper.Callback() {
+        private var dragStartPos = RecyclerView.NO_POSITION
+        private var dragEndPos = RecyclerView.NO_POSITION
+
         override fun getMovementFlags(
             recyclerView: RecyclerView,
             viewHolder: RecyclerView.ViewHolder,
@@ -1039,16 +1042,32 @@ class DownloadsScene :
             val fromPosition = viewHolder.bindingAdapterPosition
             val toPosition = target.bindingAdapterPosition
             if (fromPosition == toPosition || toPosition < LABEL_OFFSET) return false
-            DownloadManager.moveLabel(fromPosition - LABEL_OFFSET, toPosition - LABEL_OFFSET)
+            if (dragStartPos == RecyclerView.NO_POSITION) {
+                dragStartPos = fromPosition
+            }
+            dragEndPos = toPosition
+            DownloadManager.moveLabelInMemory(fromPosition - LABEL_OFFSET, toPosition - LABEL_OFFSET)
             labels.add(toPosition, labels.removeAt(fromPosition))
             labelAdapter?.notifyItemMoved(fromPosition, toPosition)
             return true
+        }
+
+        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            if (dragStartPos != RecyclerView.NO_POSITION && dragEndPos != RecyclerView.NO_POSITION && dragStartPos != dragEndPos) {
+                DownloadManager.commitMoveLabel(dragStartPos - LABEL_OFFSET, dragEndPos - LABEL_OFFSET)
+            }
+            dragStartPos = RecyclerView.NO_POSITION
+            dragEndPos = RecyclerView.NO_POSITION
         }
 
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
     }
 
     private inner class DownloadItemTouchHelperCallback : ItemTouchHelper.Callback() {
+        private var dragStartPos = RecyclerView.NO_POSITION
+        private var dragEndPos = RecyclerView.NO_POSITION
+
         override fun getMovementFlags(
             recyclerView: RecyclerView,
             viewHolder: RecyclerView.ViewHolder,
@@ -1064,13 +1083,30 @@ class DownloadsScene :
             val fromPosition = viewHolder.bindingAdapterPosition
             val toPosition = target.bindingAdapterPosition
             if (fromPosition == toPosition) return false
+            if (dragStartPos == RecyclerView.NO_POSITION) {
+                dragStartPos = fromPosition
+            }
+            dragEndPos = toPosition
             when (label) {
-                null -> DownloadManager.moveDownload(fromPosition, toPosition)
-                getString(R.string.default_download_label_name) -> DownloadManager.moveDownload(null, fromPosition, toPosition)
-                else -> DownloadManager.moveDownload(label, fromPosition, toPosition)
+                null -> DownloadManager.moveDownloadInMemory(fromPosition, toPosition)
+                getString(R.string.default_download_label_name) -> DownloadManager.moveDownloadInMemory(null, fromPosition, toPosition)
+                else -> DownloadManager.moveDownloadInMemory(label, fromPosition, toPosition)
             }
             adapter?.notifyItemMoved(fromPosition, toPosition)
             return true
+        }
+
+        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            if (dragStartPos != RecyclerView.NO_POSITION && dragEndPos != RecyclerView.NO_POSITION && dragStartPos != dragEndPos) {
+                when (label) {
+                    null -> DownloadManager.commitMoveDownload(dragStartPos, dragEndPos)
+                    getString(R.string.default_download_label_name) -> DownloadManager.commitMoveDownload(null, dragStartPos, dragEndPos)
+                    else -> DownloadManager.commitMoveDownload(label, dragStartPos, dragEndPos)
+                }
+            }
+            dragStartPos = RecyclerView.NO_POSITION
+            dragEndPos = RecyclerView.NO_POSITION
         }
 
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
