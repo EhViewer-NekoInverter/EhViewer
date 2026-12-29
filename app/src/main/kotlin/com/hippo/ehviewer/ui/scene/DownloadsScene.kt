@@ -79,6 +79,7 @@ import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.ViewUtils
 import com.hippo.yorozuya.collect.LongList
+import kotlin.math.abs
 import rikka.core.res.resolveColor
 
 @SuppressLint("RtlHardcoded")
@@ -1108,6 +1109,33 @@ class DownloadsScene :
             }
             dragStartPos = RecyclerView.NO_POSITION
             dragEndPos = RecyclerView.NO_POSITION
+        }
+
+        override fun onMoved(
+            recyclerView: RecyclerView,
+            viewHolder: RecyclerView.ViewHolder,
+            fromPos: Int,
+            target: RecyclerView.ViewHolder,
+            toPos: Int,
+            x: Int,
+            y: Int,
+        ) {
+            // Keep edge scrolling incremental instead of jumping to the swap target.
+        }
+
+        override fun interpolateOutOfBoundsScroll(
+            recyclerView: RecyclerView,
+            viewSize: Int,
+            viewSizeOutOfBounds: Int,
+            totalSize: Int,
+            msSinceStartScroll: Long,
+        ): Int {
+            if (viewSizeOutOfBounds == 0 || viewSize == 0) return 0
+            val direction = if (viewSizeOutOfBounds > 0) 1 else -1
+            val outOfBoundsRatio = (abs(viewSizeOutOfBounds).toFloat() / viewSize).coerceAtMost(1f)
+            val timeFactor = (msSinceStartScroll / 2000f).coerceIn(0.25f, 1f)
+            val speed = 2f + 6f * outOfBoundsRatio * timeFactor
+            return direction * LayoutUtils.dpToPx(recyclerView.context, speed).coerceAtLeast(1)
         }
 
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
