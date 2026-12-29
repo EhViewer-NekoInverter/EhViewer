@@ -29,7 +29,6 @@ import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ImageSpan
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -1116,17 +1115,16 @@ class GalleryListScene :
         override fun onCancel() {}
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private inner class QsDrawerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val key: TextView = itemView.findViewById(R.id.tv_key)
         val option: ImageView = itemView.findViewById(R.id.iv_option)
 
         init {
-            option.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) {
-                    itemTouchHelper?.startDrag(this)
-                }
-                false
+            option.setOnLongClickListener {
+                val helper = itemTouchHelper ?: return@setOnLongClickListener false
+                if (bindingAdapterPosition == RecyclerView.NO_POSITION) return@setOnLongClickListener false
+                helper.startDrag(this)
+                true
             }
         }
     }

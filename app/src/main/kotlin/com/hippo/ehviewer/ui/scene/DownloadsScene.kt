@@ -21,7 +21,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -717,17 +716,16 @@ class DownloadsScene :
         holder.speed.text = "${FileUtils.humanReadableByteCount(speed, false)}/S"
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private inner class DownloadLabelHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val label: TextView = itemView.findViewById(R.id.tv_key)
         val option: ImageView = itemView.findViewById(R.id.iv_option)
 
         init {
-            option.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) {
-                    labelItemTouchHelper?.startDrag(this)
-                }
-                false
+            option.setOnLongClickListener {
+                val helper = labelItemTouchHelper ?: return@setOnLongClickListener false
+                if (bindingAdapterPosition < LABEL_OFFSET) return@setOnLongClickListener false
+                helper.startDrag(this)
+                true
             }
         }
     }
@@ -799,7 +797,6 @@ class DownloadsScene :
         override fun getItemCount(): Int = labels.size
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private inner class DownloadHolder(itemView: View) :
         RecyclerView.ViewHolder(itemView),
         View.OnClickListener {
@@ -821,11 +818,11 @@ class DownloadsScene :
             thumb.setOnClickListener(this)
             start.setOnClickListener(this)
             stop.setOnClickListener(this)
-            move.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) {
-                    itemTouchHelper?.startDrag(this)
-                }
-                false
+            move.setOnLongClickListener {
+                val helper = itemTouchHelper ?: return@setOnLongClickListener false
+                if (bindingAdapterPosition == RecyclerView.NO_POSITION) return@setOnLongClickListener false
+                helper.startDrag(this)
+                true
             }
         }
 
