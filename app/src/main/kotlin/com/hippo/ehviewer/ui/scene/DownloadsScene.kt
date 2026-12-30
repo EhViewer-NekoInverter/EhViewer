@@ -1074,6 +1074,15 @@ class DownloadsScene :
 
         override fun isLongPressDragEnabled(): Boolean = false
 
+        override fun canDropOver(
+            recyclerView: RecyclerView,
+            current: RecyclerView.ViewHolder,
+            target: RecyclerView.ViewHolder,
+        ): Boolean {
+            // Keep the staggered grid's first child as its anchor until scrolling reveals the previous row.
+            return target.itemView !== recyclerView.layoutManager?.getChildAt(0) || !recyclerView.canScrollVertically(-1)
+        }
+
         override fun onMove(
             recyclerView: RecyclerView,
             viewHolder: RecyclerView.ViewHolder,
@@ -1130,8 +1139,10 @@ class DownloadsScene :
             if (viewSizeOutOfBounds == 0 || viewSize == 0) return 0
             val direction = if (viewSizeOutOfBounds > 0) 1 else -1
             val outOfBoundsRatio = (abs(viewSizeOutOfBounds).toFloat() / viewSize).coerceAtMost(1f)
+            val edgeFactor = outOfBoundsRatio * (2f - outOfBoundsRatio)
             val timeFactor = (msSinceStartScroll / 2000f).coerceIn(0.25f, 1f)
-            val speed = 2f + 6f * outOfBoundsRatio * timeFactor
+            val baseSpeed = if (direction < 0) 2f * (edgeFactor * 4f).coerceAtMost(1f) else 2f
+            val speed = baseSpeed + 7f * edgeFactor * timeFactor
             return direction * LayoutUtils.dpToPx(recyclerView.context, speed).coerceAtLeast(1)
         }
 
