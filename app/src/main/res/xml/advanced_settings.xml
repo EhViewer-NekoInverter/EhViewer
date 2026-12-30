@@ -67,6 +67,12 @@
         app:negativeButtonText="@android:string/cancel"
         app:positiveButtonText="@android:string/ok" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="auto_cloudflare_verification"
+        android:title="@string/settings_advanced_auto_cloudflare_verification"
+        app:iconSpaceReserved="false" />
+
     <Preference
         android:key="backup_favorite"
         android:summary="@string/settings_advanced_backup_favorite_summary"

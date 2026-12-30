@@ -526,6 +526,7 @@
     <string name="settings_advanced_read_cache_size">読書用キャッシュのサイズ</string>
     <string name="settings_advanced_app_language_title">アプリの言語</string>
     <string name="settings_advanced_proxy">プロキシ</string>
+    <string name="settings_advanced_auto_cloudflare_verification">Cloudflare の認証を自動で行う</string>
     <string name="settings_advanced_backup_favorite">お気に入りリストをバックアップ</string>
     <string name="settings_advanced_backup_favorite_summary">リモートのお気に入りリストをローカルにバックアップします</string>
     <string name="settings_advanced_backup_favorite_start">お気に入りリスト「%s」をバックアップ中です</string>

@@ -534,6 +534,7 @@
     <string name="settings_advanced_read_cache_size">閲讀緩存大小</string>
     <string name="settings_advanced_app_language_title">App 界面語言</string>
     <string name="settings_advanced_proxy">代理</string>
+    <string name="settings_advanced_auto_cloudflare_verification">自動進行 Cloudflare 驗證</string>
     <string name="settings_advanced_backup_favorite">備份收藏列表</string>
     <string name="settings_advanced_backup_favorite_summary">備份雲端收藏列表到本地</string>
     <string name="settings_advanced_backup_favorite_start">正在備份收藏列表 %s</string>

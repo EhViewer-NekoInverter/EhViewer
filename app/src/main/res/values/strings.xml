@@ -561,6 +561,7 @@
     <string name="settings_advanced_read_cache_size">Read cache size</string>
     <string name="settings_advanced_app_language_title">App language</string>
     <string name="settings_advanced_proxy">Proxy</string>
+    <string name="settings_advanced_auto_cloudflare_verification">Automatically verify Cloudflare challenges</string>
     <string name="settings_advanced_proxy_summary_1" translatable="false">%1$s %2$s:%3$d</string>
     <string name="settings_advanced_proxy_summary_2" translatable="false">%1$s</string>
     <string name="settings_advanced_user_agent_title" translatable="false">User Agent</string>

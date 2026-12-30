@@ -70,7 +70,10 @@ class EhFragment : BasePreferenceFragment() {
         listThumbSize.onPreferenceChangeListener = this
         thumbSize.onPreferenceChangeListener = this
         thumbShowTitle.onPreferenceChangeListener = this
-        Settings.displayName?.let { account?.summary = it }
+        val displayName = Settings.displayName
+        if (signedIn || displayName != null) {
+            account?.summary = displayName.orEmpty()
+        }
         if (!EhTagDatabase.isTranslatable(requireActivity())) {
             if (!Settings.showTagTranslations && showTagTranslations != null) {
                 preferenceScreen.removePreference(showTagTranslations)
