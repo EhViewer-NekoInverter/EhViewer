@@ -125,6 +125,7 @@ import com.hippo.util.getParcelableCompat
 import com.hippo.util.isAtLeastQ
 import com.hippo.util.isAtLeastS
 import com.hippo.util.launchIO
+import com.hippo.util.launchUI
 import com.hippo.util.loadHtml
 import com.hippo.util.withUIContext
 import com.hippo.view.ViewTransition
@@ -1941,22 +1942,24 @@ class GalleryDetailScene :
             val context = context
             val torrent = mTorrentList?.getOrNull(position)
             if (context != null && torrent != null) {
-                val r = DownloadManager.Request(torrent.url.replace("exhentai.org/torrent", "ehtracker.org/get").toUri()).apply {
-                    setDestinationInExternalPublicDir(
-                        Environment.DIRECTORY_DOWNLOADS,
-                        FileUtils.sanitizeFilename("${torrent.name}.torrent"),
-                    )
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    addRequestHeader("Cookie", EhCookieStore.getCookieHeader(torrent.url.toHttpUrl()))
-                }
-                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                try {
-                    dm.enqueue(r)
-                    showTip(R.string.download_torrent_started, LENGTH_SHORT)
-                } catch (e: Throwable) {
-                    Log.e(TAG, "Error", e)
-                    ExceptionUtils.throwIfFatal(e)
-                    showTip(R.string.download_torrent_failure, LENGTH_SHORT)
+                viewLifecycleOwner.lifecycleScope.launchUI {
+                    val r = DownloadManager.Request(torrent.url.replace("exhentai.org/torrent", "ehtracker.org/get").toUri()).apply {
+                        setDestinationInExternalPublicDir(
+                            Environment.DIRECTORY_DOWNLOADS,
+                            FileUtils.sanitizeFilename("${torrent.name}.torrent"),
+                        )
+                        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        addRequestHeader("Cookie", EhCookieStore.getCookieHeader(torrent.url.toHttpUrl()))
+                    }
+                    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    try {
+                        dm.enqueue(r)
+                        showTip(R.string.download_torrent_started, LENGTH_SHORT)
+                    } catch (e: Throwable) {
+                        Log.e(TAG, "Error", e)
+                        ExceptionUtils.throwIfFatal(e)
+                        showTip(R.string.download_torrent_failure, LENGTH_SHORT)
+                    }
                 }
             }
             mDialog?.dismiss()

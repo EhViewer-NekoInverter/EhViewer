@@ -33,6 +33,7 @@ import com.hippo.ehviewer.ui.scene.BaseScene
 import com.hippo.preference.DialogPreference
 import com.hippo.util.ReadableTime
 import com.hippo.util.launchIO
+import com.hippo.util.launchUI
 import com.hippo.util.withUIContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -50,8 +51,8 @@ class ImageLimitsPreference(
     private lateinit var funds: HomeParser.Funds
 
     init {
-        if (EhCookieStore.hasSignedIn()) {
-            coroutineScope.launchIO {
+        coroutineScope.launchIO {
+            if (EhCookieStore.hasSignedIn()) {
                 getImageLimits { updateSummary() }
             }
         }
@@ -69,7 +70,7 @@ class ImageLimitsPreference(
         resetButton.setOnClickListener(this)
         resetButton.isEnabled = false
         if (this::limits.isInitialized) {
-            bind()
+            coroutineScope.launchUI { bind() }
         } else {
             coroutineScope.launchIO {
                 getImageLimits(true) { bind() }
@@ -92,7 +93,7 @@ class ImageLimitsPreference(
         summary = formatCurrent()
     }
 
-    private suspend fun getImageLimits(showError: Boolean = false, onSuccess: () -> Unit) {
+    private suspend fun getImageLimits(showError: Boolean = false, onSuccess: suspend () -> Unit) {
         runCatching {
             EhEngine.getImageLimits()
         }.onFailure {
@@ -103,15 +104,15 @@ class ImageLimitsPreference(
                 }
             }
         }.onSuccess {
-            limits = it.limits
-            funds = it.funds
             withUIContext {
+                limits = it.limits
+                funds = it.funds
                 onSuccess()
             }
         }
     }
 
-    private fun bind() {
+    private suspend fun bind() {
         val (_, maximum, resetCost) = limits
         val (fundsGP, fundsC) = funds
         val quotaExpire = EhCookieStore.getCookies(EhUrl.HOST_E.toHttpUrl())

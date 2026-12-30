@@ -25,13 +25,13 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhCookieStore
@@ -39,10 +39,11 @@ import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.ui.scene.BaseScene
 import com.hippo.ehviewer.util.setDefaultSettings
 import com.hippo.ehviewer.widget.DialogWebChromeClient
-import com.hippo.util.launchIO
-import kotlinx.coroutines.DelicateCoroutinesApi
-import okhttp3.Cookie
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import com.hippo.util.launchUI
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rikka.core.res.resolveColor
 
 class UConfigFragment : BaseFragment() {
@@ -50,6 +51,7 @@ class UConfigFragment : BaseFragment() {
     private var webView: WebView? = null
     private var progress: CircularProgressIndicator? = null
     private var loaded = false
+    private var session: EhCookieStore.WebViewSession? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -70,7 +72,10 @@ class UConfigFragment : BaseFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         progress?.isVisible = true
-        webView?.loadUrl(url)
+        viewLifecycleOwner.lifecycleScope.launchUI {
+            session = EhCookieStore.loadForWebView(url)
+            webView?.loadUrl(url)
+        }
         showTip(R.string.apply_tip, BaseScene.LENGTH_LONG)
         requireActivity().addMenuProvider(
             object : MenuProvider {
@@ -91,54 +96,21 @@ class UConfigFragment : BaseFragment() {
         )
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        // http://stackoverflow.com/questions/32284642/how-to-handle-an-uncatched-exception
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.flush()
-        cookieManager.removeAllCookies(null)
-        cookieManager.removeSessionCookies(null)
-
-        // Copy cookies from okhttp cookie store to CookieManager
-        for (cookie in EhCookieStore.getCookies(url.toHttpUrl())) {
-            cookieManager.setCookie(url, cookie.toString())
-        }
-    }
-
     private fun apply() {
         webView?.loadUrl("javascript: document.getElementById('apply').children[0].click();")
     }
 
-    private fun longLive(cookie: Cookie): Cookie = Cookie.Builder()
-        .name(cookie.name)
-        .value(cookie.value)
-        .domain(cookie.domain)
-        .path(cookie.path)
-        .expiresAt(Long.MAX_VALUE)
-        .build()
-
-    @OptIn(DelicateCoroutinesApi::class)
     override fun onDestroyView() {
+        session?.let { current ->
+            lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) { current.saveSettings() }
+            }
+        }
+        session = null
         super.onDestroyView()
         webView?.destroy()
         webView = null
         progress = null
-
-        val cookiesString = CookieManager.getInstance().getCookie(url)
-        if (!cookiesString.isNullOrEmpty()) {
-            val hostUrl = EhUrl.host.toHttpUrl()
-            launchIO {
-                EhCookieStore.deleteCookie(hostUrl, EhCookieStore.KEY_SETTINGS_PROFILE)
-                for (header in cookiesString.split(';').dropLastWhile { it.isEmpty() }) {
-                    Cookie.parse(hostUrl, header)?.let {
-                        if (it.name == EhCookieStore.KEY_CLOUDFLARE || it.name == EhCookieStore.KEY_SETTINGS_PROFILE) {
-                            EhCookieStore.addCookie(longLive(it))
-                        }
-                    }
-                }
-            }
-        }
     }
 
     override val fragmentTitle: Int

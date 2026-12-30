@@ -5,8 +5,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import com.hippo.ehviewer.util.setDefaultSettings
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -49,8 +47,6 @@ abstract class WebViewInterceptor(private val context: Context) : Interceptor {
         }
         .groupBy(keySelector = { (name, _) -> name }) { (_, value) -> value }
         .mapValues { it.value.firstOrNull().orEmpty() }
-
-    fun CountDownLatch.awaitFor30Seconds(): Boolean = await(30, TimeUnit.SECONDS)
 
     fun createWebView(): WebView = WebView(context).apply {
         setDefaultSettings()

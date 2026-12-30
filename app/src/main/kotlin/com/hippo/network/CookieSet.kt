@@ -15,49 +15,70 @@
  */
 package com.hippo.network
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.Cookie
-import okhttp3.HttpUrl
 
-internal class CookieSet {
-    private val map = mutableMapOf<Key, Cookie>()
+internal data class CookieKey(val name: String, val domain: String, val path: String = "/") {
+    constructor(cookie: Cookie) : this(cookie.name, cookie.domain, cookie.path)
+}
 
-    /**
-     * Adds a cookie to this `CookieSet`.
-     * Returns a previous cookie with
-     * the same name, domain and path or `null`.
-     */
-    fun add(cookie: Cookie): Cookie? = map.put(Key(cookie), cookie)
+internal class CookieSet(private val dao: CookiesDao, private val clock: () -> Long = System::currentTimeMillis) {
+    private val mutex = Mutex()
+    private var cache: Map<CookieKey, Cookie>? = null
 
-    /**
-     * Removes a cookie with the same name,
-     * domain and path as the cookie.
-     * Returns the removed cookie or `null`.
-     */
-    fun remove(cookie: Cookie): Cookie? = map.remove(Key(cookie))
+    @Volatile
+    var generation = 0L
+        private set
 
-    /**
-     * Get cookies for the url. Fill `accepted` and `expired`.
-     */
-    operator fun get(url: HttpUrl, accepted: MutableList<Cookie>, expired: MutableList<Cookie>) {
-        val now = System.currentTimeMillis()
-        val iterator = map.entries.iterator()
-        iterator.forEach { (_, cookie) ->
-            if (cookie.expiresAt <= now) {
-                iterator.remove()
-                expired.add(cookie)
-            } else if (cookie.matches(url)) {
-                accepted.add(cookie)
-            }
+    suspend fun snapshot(): Collection<Cookie> = mutex.withLock {
+        val cookies = cache ?: load()
+        val now = clock()
+        if (cookies.values.none { it.expiresAt <= now }) return@withLock cookies.values
+        val active = cookies.filterValues { it.expiresAt > now }
+        commit(cookies, active, reset = false)
+        active.values
+    }
+
+    suspend fun update(
+        reset: Boolean = false,
+        expectedGeneration: Long? = null,
+        edit: MutableMap<CookieKey, Cookie>.() -> Unit,
+    ) = mutex.withLock {
+        if (expectedGeneration != null && expectedGeneration != generation) return@withLock
+        val previous = if (reset) emptyMap() else cache ?: load()
+        val now = clock()
+        val next = previous.toMutableMap()
+        next.values.removeAll { it.expiresAt <= now }
+        next.edit()
+        next.values.removeAll { it.expiresAt <= now }
+        commit(previous, next, reset)
+    }
+
+    private suspend fun commit(previous: Map<CookieKey, Cookie>, next: Map<CookieKey, Cookie>, reset: Boolean) {
+        val removed = previous.filter { (key, cookie) -> cookie.persistent && cookie != next[key] }.keys.toList()
+        val added = next.filter { (key, cookie) -> cookie.persistent && cookie != previous[key] }.values.map { it.toCookie() }
+        // Cancellation must not interrupt publication after Room has committed the transaction.
+        withContext(NonCancellable) {
+            if (reset || removed.isNotEmpty() || added.isNotEmpty()) dao.applyChanges(reset, removed, added)
+            cache = next
+            if (reset) generation++
         }
     }
 
-    fun get(name: String, domain: String, path: String) = map[Key(name, domain, path)]
-
-    internal data class Key(
-        val name: String,
-        val domain: String,
-        val path: String,
-    ) {
-        constructor(cookie: Cookie) : this(cookie.name, cookie.domain, cookie.path)
+    private suspend fun load(): Map<CookieKey, Cookie> {
+        val rows = dao.list()
+        val now = clock()
+        val cookies = rows.associateBy { CookieKey(it.name, it.domain, it.path) }
+            .filterValues { it.persistent && it.expiresAt > now }
+            .mapValues { it.value.toOkHttp3Cookie() }
+        // Legacy databases may contain duplicate identities, expired rows or session cookies.
+        if (cookies.size != rows.size) {
+            dao.applyChanges(true, emptyList(), cookies.values.map { it.toCookie() })
+        }
+        cache = cookies
+        return cookies
     }
 }

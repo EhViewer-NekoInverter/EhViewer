@@ -36,6 +36,7 @@ import com.hippo.preference.DialogPreference
 import com.hippo.util.ReadableTime
 import com.hippo.util.addTextToClipboard
 import com.hippo.util.launchIO
+import com.hippo.util.launchUI
 import com.hippo.util.withUIContext
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -51,14 +52,18 @@ class AccountPreference(
     private lateinit var accountDialog: AlertDialog
     private lateinit var refreshButton: Button
 
-    private fun updateMessage() {
-        if (EhCookieStore.hasSignedIn()) {
+    private suspend fun updateMessage(dialog: AlertDialog) {
+        val cookies = EhCookieStore.accountCookies()
+        if (dialog !== accountDialog || !dialog.isShowing) return
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).visibility = if (cookies == null) View.GONE else View.VISIBLE
+        refreshButton.visibility = if (cookies == null) View.GONE else View.VISIBLE
+        if (cookies != null) {
             var ipbMemberId: String? = null
             var ipbPassHash: String? = null
             var igneous: String? = null
             var igneousExpire = 0L
 
-            EhCookieStore.getCookies(EhUrl.HOST_EX.toHttpUrl()).forEach {
+            cookies.forEach {
                 when (it.name) {
                     EhCookieStore.KEY_IPB_MEMBER_ID -> ipbMemberId = it.value
                     EhCookieStore.KEY_IPB_PASS_HASH -> ipbPassHash = it.value
@@ -78,19 +83,20 @@ class AccountPreference(
                 accountMessage += "\n\n" + context.getString(R.string.settings_eh_account_igneous_expire) +
                     ReadableTime.getShortTime(igneousExpire)
             }
-            accountDialog.setMessage(accountMessage)
+        } else {
+            cookieText = null
+            accountMessage = context.getString(R.string.settings_eh_account_name_tourist)
         }
+        dialog.setMessage(accountMessage)
     }
 
     override fun onPrepareDialogBuilder(builder: AlertDialog.Builder) {
         super.onPrepareDialogBuilder(builder)
-        if (EhCookieStore.hasSignedIn()) {
-            builder.setNeutralButton(R.string.settings_eh_account_identity_cookies_copy) { dialog: DialogInterface, which: Int ->
-                activity.addTextToClipboard(cookieText, true)
-                this@AccountPreference.onClick(dialog, which)
-            }
-            builder.setNegativeButton(R.string.settings_eh_account_refresh_igneous, null)
+        builder.setNeutralButton(R.string.settings_eh_account_identity_cookies_copy) { dialog: DialogInterface, which: Int ->
+            activity.addTextToClipboard(cookieText, true)
+            this@AccountPreference.onClick(dialog, which)
         }
+        builder.setNegativeButton(R.string.settings_eh_account_refresh_igneous, null)
         builder.setPositiveButton(R.string.settings_eh_account_sign_out) { _: DialogInterface, _: Int ->
             activity.lifecycleScope.launchIO {
                 EhUtils.signOut()
@@ -108,7 +114,7 @@ class AccountPreference(
                 }
             }
         }
-        builder.setMessage(accountMessage)
+        builder.setMessage(R.string.please_wait)
     }
 
     override fun onDialogCreated(dialog: AlertDialog) {
@@ -117,10 +123,13 @@ class AccountPreference(
         refreshButton = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
         refreshButton.setOnClickListener(this)
         accountDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        updateMessage()
+        refreshButton.visibility = View.GONE
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).visibility = View.GONE
+        activity.lifecycleScope.launchUI { updateMessage(dialog) }
     }
 
     override fun onClick(v: View) {
+        val dialog = accountDialog
         refreshButton.isEnabled = false
         activity.lifecycleScope.launchIO {
             EhCookieStore.deleteCookie(
@@ -129,8 +138,8 @@ class AccountPreference(
             )
             runCatching { EhEngine.getUConfig(EhUrl.URL_UCONFIG_EX) }
             withUIContext {
-                updateMessage()
-                refreshButton.isEnabled = true
+                updateMessage(dialog)
+                if (dialog === accountDialog) refreshButton.isEnabled = true
             }
         }
     }

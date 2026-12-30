@@ -241,6 +241,7 @@ class EhApplication :
         val nonCacheOkHttpClient by lazy {
             OkHttpClient.Builder().apply {
                 cookieJar(EhCookieStore)
+                addInterceptor(EhCookieStore)
                 proxySelector(ehProxySelector)
                 addInterceptor(CloudflareInterceptor(application))
             }.build()

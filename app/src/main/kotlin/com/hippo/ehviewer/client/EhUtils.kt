@@ -79,11 +79,10 @@ object EhUtils {
     val isExHentai: Boolean
         get() = Settings.gallerySite == EhUrl.SITE_EX
 
-    val isMPVAvailable: Boolean
-        get() = EhCookieStore.getCookieValue(
-            host.toHttpUrl(),
-            EhCookieStore.KEY_HATH_PERKS,
-        )?.substringBefore("-")?.contains("q") == true
+    suspend fun isMPVAvailable(): Boolean = EhCookieStore.getCookieValue(
+        host.toHttpUrl(),
+        EhCookieStore.KEY_HATH_PERKS,
+    )?.substringBefore("-")?.contains("q") == true
 
     fun getCategory(type: String?): Int {
         for (entry in CATEGORY_STRINGS) {
@@ -114,6 +113,10 @@ object EhUtils {
 
     suspend fun signOut() {
         EhCookieStore.clear()
+        resetAccountSettings()
+    }
+
+    fun resetAccountSettings() {
         Settings.putAvatar(null)
         Settings.putDisplayName(null)
         Settings.putGallerySite(EhUrl.SITE_E)

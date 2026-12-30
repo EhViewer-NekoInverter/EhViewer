@@ -30,6 +30,7 @@ import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.util.launchNonCancellable
+import kotlinx.coroutines.launch
 
 class EhFragment : BasePreferenceFragment() {
     private lateinit var detailSize: Preference
@@ -38,7 +39,16 @@ class EhFragment : BasePreferenceFragment() {
     private lateinit var thumbShowTitle: Preference
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        lifecycleScope.launch {
+            createPreferences(EhCookieStore.hasSignedIn())
+        }
+    }
+
+    private fun createPreferences(signedIn: Boolean) {
         addPreferencesFromResource(R.xml.eh_settings)
+        if (!signedIn) {
+            Settings.SIGN_IN_REQUIRED.forEach { key -> findPreference<Preference>(key)?.isVisible = false }
+        }
         val account = findPreference<Preference>(Settings.KEY_ACCOUNT)
         val gallerySite = findPreference<Preference>(Settings.KEY_GALLERY_SITE)
         val theme = findPreference<Preference>(Settings.KEY_THEME)
@@ -66,11 +76,6 @@ class EhFragment : BasePreferenceFragment() {
                 preferenceScreen.removePreference(showTagTranslations)
             }
             tagTranslationsSource?.let(preferenceScreen::removePreference)
-        }
-        if (!EhCookieStore.hasSignedIn()) {
-            Settings.SIGN_IN_REQUIRED.forEach { key ->
-                findPreference<Preference>(key)?.let(preferenceScreen::removePreference)
-            }
         }
         updateListPreference(Settings.listMode)
     }

@@ -19,7 +19,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.lifecycle.lifecycleScope
@@ -28,10 +27,7 @@ import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.util.setDefaultSettings
 import com.hippo.ehviewer.widget.DialogWebChromeClient
-import com.hippo.util.launchIO
-import com.hippo.util.withUIContext
-import okhttp3.Cookie
-import okhttp3.HttpUrl
+import com.hippo.util.launchUI
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import rikka.core.res.resolveColor
 
@@ -44,20 +40,19 @@ class WebViewSignInScene : SolidScene() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View {
-        // http://stackoverflow.com/questions/32284642/how-to-handle-an-uncatched-exception
-        CookieManager.getInstance().apply {
-            flush()
-            removeAllCookies(null)
-            removeSessionCookies(null)
-        }
-        return WebView(requireContext()).apply {
-            setBackgroundColor(theme.resolveColor(android.R.attr.colorBackground))
-            setDefaultSettings()
-            webViewClient = LoginWebViewClient()
-            webChromeClient = DialogWebChromeClient(context)
-            loadUrl(EhUrl.URL_SIGN_IN)
-            webView = this
+    ): View = WebView(requireContext()).apply {
+        setBackgroundColor(theme.resolveColor(android.R.attr.colorBackground))
+        setDefaultSettings()
+        webChromeClient = DialogWebChromeClient(context)
+        webView = this
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        viewLifecycleOwner.lifecycleScope.launchUI {
+            val session = EhCookieStore.loadForWebView(EhUrl.URL_SIGN_IN) { false }
+            webView?.webViewClient = LoginWebViewClient(session)
+            webView?.loadUrl(EhUrl.URL_SIGN_IN)
         }
     }
 
@@ -67,43 +62,15 @@ class WebViewSignInScene : SolidScene() {
         webView = null
     }
 
-    private inner class LoginWebViewClient : WebViewClient() {
-        private fun parseCookies(url: HttpUrl, cookieStrings: String?): List<Cookie> {
-            cookieStrings ?: return emptyList()
-            return cookieStrings.split(';')
-                .filter { it.isNotEmpty() }
-                .mapNotNull { Cookie.parse(url, it) }
-        }
-
-        private suspend fun addCookie(domain: String, cookie: Cookie) {
-            EhCookieStore.addCookie(
-                EhCookieStore.newCookie(
-                    cookie,
-                    domain,
-                    forcePersistent = true,
-                    forceLongLive = true,
-                    forceNotHostOnly = true,
-                ),
-            )
-        }
-
+    private inner class LoginWebViewClient(private val session: EhCookieStore.WebViewSession) : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) {
             val httpUrl = url.toHttpUrlOrNull() ?: return
-            val cookieString = CookieManager.getInstance().getCookie(EhUrl.HOST_E)
-            val cookies = parseCookies(httpUrl, cookieString)
-            val hasId = cookies.any { it.name == EhCookieStore.KEY_IPB_MEMBER_ID }
-            val hasHash = cookies.any { it.name == EhCookieStore.KEY_IPB_PASS_HASH }
-            if (hasId && hasHash) {
-                viewLifecycleOwner.lifecycleScope.launchIO {
-                    EhUtils.signOut()
-                    cookies.forEach {
-                        addCookie(EhUrl.DOMAIN_EX, it)
-                        addCookie(EhUrl.DOMAIN_E, it)
-                    }
-                    withUIContext {
-                        setResult(RESULT_OK, null)
-                        finish()
-                    }
+            if (view !== webView) return
+            viewLifecycleOwner.lifecycleScope.launchUI {
+                if (session.signIn(httpUrl)) {
+                    EhUtils.resetAccountSettings()
+                    setResult(RESULT_OK, null)
+                    finish()
                 }
             }
         }

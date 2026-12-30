@@ -22,18 +22,18 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.util.setDefaultSettings
 import com.hippo.ehviewer.widget.DialogWebChromeClient
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import com.hippo.util.launchUI
 import rikka.core.res.resolveColor
 
 class MyTagsFragment : BaseFragment() {
@@ -60,21 +60,9 @@ class MyTagsFragment : BaseFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         progress?.isVisible = true
-        webView?.loadUrl(url)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        // http://stackoverflow.com/questions/32284642/how-to-handle-an-uncatched-exception
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.flush()
-        cookieManager.removeAllCookies(null)
-        cookieManager.removeSessionCookies(null)
-
-        // Copy cookies from okhttp cookie store to CookieManager
-        for (cookie in EhCookieStore.getCookies(url.toHttpUrl())) {
-            cookieManager.setCookie(url, cookie.toString())
+        viewLifecycleOwner.lifecycleScope.launchUI {
+            EhCookieStore.loadForWebView(url)
+            webView?.loadUrl(url)
         }
     }
 

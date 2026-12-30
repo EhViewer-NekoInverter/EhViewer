@@ -5,8 +5,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.lifecycle.lifecycleScope
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.util.setDefaultSettings
+import com.hippo.util.launchUI
 
 class WebViewActivity : EhActivity() {
     private var webView: WebView? = null
@@ -14,24 +16,20 @@ class WebViewActivity : EhActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = intent.extras?.getString(KEY_URL) ?: return
-        webView = WebView(applicationContext).apply {
-            setDefaultSettings()
-            webViewClient = object : WebViewClient() {
+        val browser = WebView(applicationContext).apply { setDefaultSettings() }
+        webView = browser
+        setContentView(browser)
+        lifecycleScope.launchUI {
+            val session = EhCookieStore.loadForWebView(url) { it.name != EhCookieStore.KEY_CLOUDFLARE }
+            browser.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    val cloudflareBypassed = EhCookieStore.saveFromWebView(url) {
-                        it.name == EhCookieStore.KEY_CLOUDFLARE
-                    }
-                    if (cloudflareBypassed) {
-                        finish()
+                    lifecycleScope.launchUI {
+                        if (session.saveFromWebView(url) { it.name == EhCookieStore.KEY_CLOUDFLARE }) finish()
                     }
                 }
             }
+            browser.loadUrl(url)
         }
-        setContentView(webView)
-        EhCookieStore.loadForWebView(url) {
-            it.name != EhCookieStore.KEY_CLOUDFLARE
-        }
-        webView?.loadUrl(url)
     }
 
     override fun onDestroy() {

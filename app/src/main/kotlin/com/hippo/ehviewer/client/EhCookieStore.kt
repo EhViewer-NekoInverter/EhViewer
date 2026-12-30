@@ -17,23 +17,31 @@ package com.hippo.ehviewer.client
 
 import android.webkit.CookieManager
 import com.hippo.ehviewer.EhApplication
-import com.hippo.network.CookieDatabase
+import com.hippo.network.CookieKey
 import com.hippo.network.CookieSet
-import com.hippo.util.launchIO
-import kotlinx.coroutines.DelicateCoroutinesApi
+import com.hippo.network.CookiesDatabase
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.Response
 
-@OptIn(DelicateCoroutinesApi::class)
-object EhCookieStore : CookieJar {
-    private val cookieManager = CookieManager.getInstance()
-    private val db: CookieDatabase = CookieDatabase(EhApplication.application, "okhttp3-cookie.db")
-    private val map: MutableMap<String, CookieSet> = db.allCookies
-    private val updateLock = Mutex()
+object EhCookieStore : CookieJar, Interceptor {
+    private val requestGeneration = ThreadLocal<Long>()
+    private val store by lazy { CookieSet(CookiesDatabase.open(EhApplication.application)) }
+    private val webViewLock = Mutex()
+    private var currentSession: WebViewSession? = null
+
     const val KEY_CLOUDFLARE = "cf_clearance"
     const val KEY_HATH_PERKS = "hath_perks"
     const val KEY_IPB_MEMBER_ID = "ipb_member_id"
@@ -53,221 +61,133 @@ object EhCookieStore : CookieJar {
         .expiresAt(Long.MAX_VALUE)
         .build()
 
-    fun hasSignedIn(): Boolean {
+    suspend fun hasSignedIn(): Boolean = signedIn(store.snapshot())
+
+    private fun signedIn(cookies: Collection<Cookie>): Boolean {
         val url = EhUrl.HOST_E.toHttpUrl()
-        return contains(url, KEY_IPB_MEMBER_ID) && contains(url, KEY_IPB_PASS_HASH)
+        return cookies.any { it.name == KEY_IPB_MEMBER_ID && it.matches(url) } &&
+            cookies.any { it.name == KEY_IPB_PASS_HASH && it.matches(url) }
+    }
+
+    suspend fun accountCookies(): List<Cookie>? {
+        val cookies = store.snapshot()
+        return if (signedIn(cookies)) cookies.forUrl(EhUrl.HOST_EX.toHttpUrl()) else null
     }
 
     suspend fun copyCookie(domain: String, newDomain: String, name: String, path: String = "/") {
-        val cookie = map[domain]?.get(name, domain, path)
-        cookie?.let { addCookie(newCookie(it, newDomain)) }
+        store.update {
+            get(CookieKey(name, domain, path))?.let { cookie ->
+                val copy = cookie.copyTo(newDomain)
+                put(CookieKey(copy), copy)
+            }
+        }
     }
 
     suspend fun deleteCookie(url: HttpUrl, name: String) {
-        val deletedCookie = Cookie.Builder()
-            .name(name)
-            .value("deleted")
-            .domain(url.host)
-            .expiresAt(0)
-            .build()
-        addCookie(deletedCookie)
+        store.update { remove(CookieKey(name, url.host)) }
     }
 
-    suspend fun addCookie(cookie: Cookie) {
-        updateLock.withLock {
-            // For cookie database
-            var toAdd: Cookie? = null
-            var toUpdate: Cookie? = null
-            var toRemove: Cookie? = null
-            val set = map.getOrPut(cookie.domain, ::CookieSet)
-            if (cookie.expiresAt <= System.currentTimeMillis()) {
-                toRemove = set.remove(cookie)
-                // If the cookie is not persistent, it's not in database
-                if (toRemove != null && !toRemove.persistent) {
-                    toRemove = null
-                }
-            } else {
-                toAdd = cookie
-                toUpdate = set.add(cookie)
-                // If the cookie is not persistent, it's not in database
-                if (!toAdd.persistent) toAdd = null
-                if (toUpdate != null && !toUpdate.persistent) toUpdate = null
-                // Remove the cookie if it updates to null
-                if (toAdd == null && toUpdate != null) {
-                    toRemove = toUpdate
-                    toUpdate = null
-                }
-            }
-            if (toRemove != null) {
-                db.remove(toRemove)
-            }
-            if (toAdd != null) {
-                if (toUpdate != null) {
-                    db.update(toUpdate, toAdd)
-                } else {
-                    db.add(toAdd)
-                }
-            }
+    suspend fun replaceAll(cookies: List<Cookie>) {
+        webViewLock.withLock {
+            store.update(reset = true) { cookies.associateByTo(this, ::CookieKey) }
+            currentSession = null
         }
     }
 
-    fun getCookieHeader(url: HttpUrl): String = getCookies(url).joinToString("; ") { "${it.name}=${it.value}" }
+    suspend fun clear() = replaceAll(emptyList())
 
-    fun getCookieValue(url: HttpUrl, name: String): String? = getCookies(url).firstOrNull { it.name == name }?.value
+    suspend fun getCookieHeader(url: HttpUrl): String = getCookies(url).joinToString("; ") { "${it.name}=${it.value}" }
 
-    @Synchronized
-    fun getCookies(url: HttpUrl): List<Cookie> {
-        val accepted = mutableListOf<Cookie>()
-        val expired = mutableListOf<Cookie>()
-        for ((domain, cookieSet) in map) {
-            if (domainMatch(url, domain)) {
-                cookieSet[url, accepted, expired]
+    suspend fun getCookieValue(url: HttpUrl, name: String): String? = getCookies(url).firstOrNull { it.name == name }?.value
+
+    suspend fun getCookies(url: HttpUrl): List<Cookie> = store.snapshot().forUrl(url)
+
+    // RFC 6265 section 5.4: more specific paths first.
+    private fun Collection<Cookie>.forUrl(url: HttpUrl) = filter { it.matches(url) }.sortedByDescending { it.path.length }
+
+    private fun Cookie.copyTo(domain: String, expiry: Long? = null, hostOnly: Boolean = this.hostOnly): Cookie = newBuilder().apply {
+        if (hostOnly) hostOnlyDomain(domain) else domain(domain)
+        if (expiry != null) expiresAt(expiry)
+    }.build()
+
+    // CookieManager is process-wide. A later load or sign-out invalidates older WebView callbacks.
+    suspend fun loadForWebView(url: String, filter: (Cookie) -> Boolean = { true }): WebViewSession = withContext(Dispatchers.Main.immediate) {
+        webViewLock.withLock {
+            val cookies = getCookies(url.toHttpUrl()).filter(filter)
+            val manager = CookieManager.getInstance()
+            currentSession = null
+            suspendCoroutine { continuation -> manager.removeAllCookies { continuation.resume(Unit) } }
+            for (cookie in cookies) {
+                suspendCoroutine { continuation -> manager.setCookie(url, cookie.toString()) { continuation.resume(Unit) } }
             }
+            ensureActive()
+            WebViewSession(url).also { currentSession = it }
         }
-        for (cookie in expired) {
-            if (cookie.persistent) {
-                launchIO {
-                    db.remove(cookie)
-                }
+    }
+
+    class WebViewSession internal constructor(private val url: String) {
+        private fun read(source: String, target: HttpUrl): List<Cookie> = CookieManager.getInstance().getCookie(source)
+            ?.split(';')?.mapNotNull { Cookie.parse(target, it.trim()) }.orEmpty()
+
+        suspend fun saveFromWebView(source: String = url, filter: (Cookie) -> Boolean): Boolean = webViewLock.withLock {
+            if (currentSession !== this) return false
+            val expiry = System.currentTimeMillis() + 365L * 24 * 60 * 60 * 1000
+            val cookies = read(source, source.toHttpUrl()).filter(filter).map { it.copyTo(it.domain, expiry) }
+            if (cookies.isEmpty()) return false
+            store.update { cookies.associateByTo(this, ::CookieKey) }
+            true
+        }
+
+        suspend fun saveSettings() = webViewLock.withLock {
+            if (currentSession !== this) return@withLock
+            val host = url.toHttpUrl().newBuilder().encodedPath("/").build()
+            val cookies = read(url, host)
+            if (cookies.isEmpty()) return@withLock
+            store.update {
+                remove(CookieKey(KEY_SETTINGS_PROFILE, host.host))
+                cookies.filter { it.name == KEY_CLOUDFLARE || it.name == KEY_SETTINGS_PROFILE }
+                    .map { it.copyTo(host.host, Long.MAX_VALUE, hostOnly = false) }.associateByTo(this, ::CookieKey)
             }
         }
 
-        // RFC 6265 Section-5.4 step 2, sort the cookie-list
-        // Cookies with longer paths are listed before cookies with shorter paths.
-        // Ignore creation-time, we don't store them.
-        accepted.sortByDescending { it.path.length }
-        return accepted
-    }
-
-    /**
-     * Remove all cookies in this `CookieRepository`.
-     */
-    suspend fun clear() {
-        updateLock.withLock {
-            map.clear()
-            db.clear()
-        }
-    }
-
-    fun newCookie(
-        cookie: Cookie,
-        newDomain: String,
-        forcePersistent: Boolean = false,
-        forceLongLive: Boolean = false,
-        forceNotHostOnly: Boolean = false,
-    ): Cookie {
-        val builder = Cookie.Builder()
-        builder.name(cookie.name)
-        builder.value(cookie.value)
-        if (forceLongLive) {
-            builder.expiresAt(Long.MAX_VALUE)
-        } else if (cookie.persistent) {
-            builder.expiresAt(cookie.expiresAt)
-        } else if (forcePersistent) {
-            builder.expiresAt(Long.MAX_VALUE)
-        }
-        if (cookie.hostOnly && !forceNotHostOnly) {
-            builder.hostOnlyDomain(newDomain)
-        } else {
-            builder.domain(newDomain)
-        }
-        builder.path(cookie.path)
-        if (cookie.secure) {
-            builder.secure()
-        }
-        if (cookie.httpOnly) {
-            builder.httpOnly()
-        }
-        return builder.build()
-    }
-
-    /**
-     * Quick and dirty pattern to differentiate IP addresses from hostnames. This is an approximation
-     * of Android's private InetAddress#isNumeric API.
-     *
-     *
-     * This matches IPv6 addresses as a hex string containing at least one colon, and possibly
-     * including dots after the first colon. It matches IPv4 addresses as strings containing only
-     * decimal digits and dots. This pattern matches strings like "a:.23" and "54" that are neither IP
-     * addresses nor hostnames; they will be verified as IP addresses (which is a more strict
-     * verification).
-     */
-    private val VERIFY_AS_IP_ADDRESS =
-        Regex("""([0-9a-fA-F]*:[0-9a-fA-F:.]*)|([\d.]+)""")
-
-    /**
-     * Returns true if `host` is not a host name and might be an IP address.
-     */
-    private fun verifyAsIpAddress(host: String): Boolean = VERIFY_AS_IP_ADDRESS.matches(host)
-
-    // okhttp3.Cookie.domainMatch(HttpUrl, String)
-    private fun domainMatch(url: HttpUrl, domain: String): Boolean {
-        val urlHost = url.host
-        return urlHost == domain ||
-            (
-                urlHost.endsWith(domain) &&
-                    urlHost.length > domain.length &&
-                    urlHost[urlHost.length - domain.length - 1] == '.' &&
-                    !verifyAsIpAddress(urlHost)
-                )
-        // As in 'example.com' matching 'www.example.com'.
-    }
-
-    private fun contains(url: HttpUrl, name: String): Boolean = getCookies(url).any { it.name == name }
-
-    fun loadForWebView(url: String, filter: (Cookie) -> Boolean) {
-        cookieManager.removeAllCookies(null)
-        getCookies(url.toHttpUrl()).forEach {
-            if (filter(it)) {
-                cookieManager.setCookie(url, it.toString())
-            }
-        }
-    }
-
-    fun saveFromWebView(url: String, filter: (Cookie) -> Boolean): Boolean {
-        val cookies = cookieManager.getCookie(url) ?: return false
-        var saved = false
-        cookies.split(';').forEach { header ->
-            Cookie.parse(url.toHttpUrl(), header.trim())?.let {
-                if (filter(it)) {
-                    val persistentCookie = Cookie.Builder()
-                        .name(it.name)
-                        .value(it.value)
-                        .domain(it.domain)
-                        .path(it.path)
-                        .expiresAt(System.currentTimeMillis() + 365L * 24 * 60 * 60 * 1000)
-                        .apply {
-                            if (it.secure) secure()
-                            if (it.httpOnly) httpOnly()
-                            if (it.hostOnly) hostOnlyDomain(it.domain)
-                        }
-                        .build()
-                    launchIO { addCookie(persistentCookie) }
-                    saved = true
+        suspend fun signIn(target: HttpUrl): Boolean = webViewLock.withLock {
+            if (currentSession !== this) return false
+            val cookies = read(EhUrl.HOST_E, target)
+            if (cookies.none { it.name == KEY_IPB_MEMBER_ID } || cookies.none { it.name == KEY_IPB_PASS_HASH }) return false
+            store.update(reset = true) {
+                for (domain in listOf(EhUrl.DOMAIN_EX, EhUrl.DOMAIN_E)) {
+                    cookies.map { it.copyTo(domain, Long.MAX_VALUE, hostOnly = false) }.associateByTo(this, ::CookieKey)
                 }
             }
+            currentSession = null
+            true
         }
-        return saved
     }
 
-    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+    // OkHttp calls CookieJar on the interceptor thread, including redirects. Discard late responses after sign-out.
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val previous = requestGeneration.get()
+        requestGeneration.set(store.generation)
+        return try {
+            chain.proceed(chain.request())
+        } finally {
+            if (previous == null) requestGeneration.remove() else requestGeneration.set(previous)
+        }
+    }
+
+    // OkHttp's synchronous CookieJar must finish a response batch before a redirect can read it.
+    override fun loadForRequest(url: HttpUrl): List<Cookie> = runBlocking {
+        val generation = requestGeneration.get()
         val cookies = getCookies(url)
-        return if (domainMatch(url, EhUrl.DOMAIN_E)) {
-            buildList(cookies.size + 1) {
-                cookies.filterTo(this) { it.name != KEY_CONTENT_WARNING }
-                add(tipsCookie)
-            }
-        } else {
-            cookies
-        }
+        if (generation != null && generation != store.generation) throw IOException("Account changed during request")
+        if (tipsCookie.matches(url)) cookies.filterNot { it.name == KEY_CONTENT_WARNING } + tipsCookie else cookies
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        for (cookie in cookies) {
-            // See https://github.com/Ehviewer-Overhauled/Ehviewer/issues/873
-            if (cookie.name != KEY_UTMP) {
-                launchIO { addCookie(cookie) }
-            }
-        }
+        // See https://github.com/Ehviewer-Overhauled/Ehviewer/issues/873
+        val accepted = cookies.filterNot { it.name == KEY_UTMP }
+        if (accepted.isEmpty()) return
+        val generation = requestGeneration.get()
+        runBlocking { store.update(expectedGeneration = generation) { accepted.associateByTo(this, ::CookieKey) } }
     }
 }

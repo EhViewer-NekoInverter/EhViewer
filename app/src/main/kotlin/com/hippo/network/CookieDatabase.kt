@@ -20,128 +20,72 @@ import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
-import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.Update
+import androidx.room.Transaction
 import okhttp3.Cookie as OkHttpCookie
 
 @Entity(tableName = "OK_HTTP_3_COOKIE")
-class Cookie(
+internal class Cookie(
     @ColumnInfo(name = "NAME")
-    var name: String,
+    val name: String,
     @ColumnInfo(name = "VALUE")
-    var value: String,
+    val value: String,
     @ColumnInfo(name = "EXPIRES_AT")
-    var expiresAt: Long,
+    val expiresAt: Long,
     @ColumnInfo(name = "DOMAIN")
-    var domain: String,
+    val domain: String,
     @ColumnInfo(name = "PATH")
-    var path: String,
+    val path: String,
     @ColumnInfo(name = "SECURE")
-    var secure: Boolean,
+    val secure: Boolean,
     @ColumnInfo(name = "HTTP_ONLY")
-    var httpOnly: Boolean,
+    val httpOnly: Boolean,
     @ColumnInfo(name = "PERSISTENT")
-    var persistent: Boolean,
+    val persistent: Boolean,
     @ColumnInfo(name = "HOST_ONLY")
-    var hostOnly: Boolean,
+    val hostOnly: Boolean,
     @PrimaryKey
     @ColumnInfo(name = "_id")
-    var id: Long?,
+    val id: Long?,
 )
 
 @Dao
-interface CookiesDao {
-    @Query("SELECT * FROM OK_HTTP_3_COOKIE")
-    fun list(): List<Cookie>
+internal interface CookiesDao {
+    @Query("SELECT * FROM OK_HTTP_3_COOKIE ORDER BY _id")
+    suspend fun list(): List<Cookie>
 
-    @Delete
-    fun delete(cookie: Cookie)
+    @Query("DELETE FROM OK_HTTP_3_COOKIE WHERE NAME = :name AND DOMAIN = :domain AND PATH = :path")
+    suspend fun delete(name: String, domain: String, path: String)
+
+    @Query("DELETE FROM OK_HTTP_3_COOKIE")
+    suspend fun clear()
 
     @Insert
-    fun insert(cookie: Cookie): Long
+    suspend fun insert(cookies: List<Cookie>)
 
-    @Update
-    fun update(cookie: Cookie)
+    @Transaction
+    suspend fun applyChanges(reset: Boolean, removed: List<CookieKey>, added: List<Cookie>) {
+        if (reset) clear() else removed.forEach { delete(it.name, it.domain, it.path) }
+        if (added.isNotEmpty()) insert(added)
+    }
 }
 
-/* 1 -> 2 some nullability changes */
-@Database(
-    entities = [Cookie::class],
-    version = 2,
-    autoMigrations = [
-        AutoMigration(
-            from = 1,
-            to = 2,
-        ),
-    ],
-)
-abstract class CookiesDatabase : RoomDatabase() {
+@Database(entities = [Cookie::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
+internal abstract class CookiesDatabase : RoomDatabase() {
     abstract fun cookiesDao(): CookiesDao
-}
 
-internal class CookieDatabase(context: Context, name: String) {
-    private val db = Room.databaseBuilder(context, CookiesDatabase::class.java, name).build()
-    private val cookiesDao = db.cookiesDao()
-
-    private val cookiesList by lazy {
-        val now = System.currentTimeMillis()
-        cookiesDao.list().mapNotNull { cookie ->
-            if (cookie.persistent && cookie.expiresAt > now) {
-                cookie
-            } else {
-                cookiesDao.delete(cookie)
-                null
-            }
-        }.toMutableList()
-    }
-
-    val allCookies by lazy {
-        mutableMapOf<String, CookieSet>().also { map ->
-            cookiesList.map(Cookie::toOkHttp3Cookie).forEach { cookie ->
-                map.getOrPut(cookie.domain, ::CookieSet).add(cookie)
-            }
-        }
-    }
-
-    private fun findCookie(cookie: OkHttpCookie): Cookie? = cookiesList.find {
-        it.name == cookie.name &&
-            it.domain == cookie.domain &&
-            it.value == cookie.value
-    }
-
-    fun add(cookie: OkHttpCookie) {
-        val entity = cookie.toCookie()
-        entity.id = cookiesDao.insert(entity)
-        cookiesList.add(entity)
-    }
-
-    fun update(from: OkHttpCookie, to: OkHttpCookie) {
-        val origin = findCookie(from) ?: return
-        val entity = to.toCookie(origin.id)
-        cookiesList.remove(origin)
-        cookiesList.add(entity)
-        cookiesDao.update(entity)
-    }
-
-    fun remove(cookie: OkHttpCookie) {
-        val origin = findCookie(cookie) ?: return
-        cookiesDao.delete(origin)
-        cookiesList.remove(origin)
-    }
-
-    fun clear() {
-        db.clearAllTables()
-        cookiesList.clear()
+    companion object {
+        fun open(context: Context): CookiesDao = Room.databaseBuilder(context, CookiesDatabase::class.java, "okhttp3-cookie.db")
+            .build().cookiesDao()
     }
 }
 
-fun Cookie.toOkHttp3Cookie(): OkHttpCookie = OkHttpCookie.Builder().apply {
+internal fun Cookie.toOkHttp3Cookie(): OkHttpCookie = OkHttpCookie.Builder().apply {
     name(name)
     value(value)
     expiresAt(expiresAt)
@@ -151,7 +95,7 @@ fun Cookie.toOkHttp3Cookie(): OkHttpCookie = OkHttpCookie.Builder().apply {
     if (httpOnly) httpOnly()
 }.build()
 
-private fun OkHttpCookie.toCookie(id: Long? = null): Cookie = Cookie(
+internal fun OkHttpCookie.toCookie(): Cookie = Cookie(
     name = name,
     value = value,
     expiresAt = expiresAt,
@@ -161,5 +105,5 @@ private fun OkHttpCookie.toCookie(id: Long? = null): Cookie = Cookie(
     httpOnly = httpOnly,
     persistent = persistent,
     hostOnly = hostOnly,
-    id = id,
+    id = null,
 )

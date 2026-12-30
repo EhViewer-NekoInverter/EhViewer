@@ -128,9 +128,9 @@ class CookieSignInScene : SolidScene() {
         showProgress()
 
         signInJob = viewLifecycleOwner.lifecycleScope.launchIO {
-            EhUtils.signOut()
             val result = runCatching {
                 storeCookie(memberId, passHash)
+                EhUtils.resetAccountSettings()
                 EhEngine.getProfile().also {
                     Settings.putDisplayName(it.displayName)
                     Settings.putAvatar(it.avatar)
@@ -179,10 +179,14 @@ class CookieSignInScene : SolidScene() {
     private suspend fun storeCookie(id: String, hash: String) {
         fun newCookie(name: String, value: String, domain: String): Cookie = Cookie.Builder().name(name).value(value)
             .domain(domain).expiresAt(Long.MAX_VALUE).build()
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_MEMBER_ID, id, EhUrl.DOMAIN_E))
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_MEMBER_ID, id, EhUrl.DOMAIN_EX))
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_PASS_HASH, hash, EhUrl.DOMAIN_E))
-        EhCookieStore.addCookie(newCookie(EhCookieStore.KEY_IPB_PASS_HASH, hash, EhUrl.DOMAIN_EX))
+        EhCookieStore.replaceAll(
+            listOf(EhUrl.DOMAIN_E, EhUrl.DOMAIN_EX).flatMap { domain ->
+                listOf(
+                    newCookie(EhCookieStore.KEY_IPB_MEMBER_ID, id, domain),
+                    newCookie(EhCookieStore.KEY_IPB_PASS_HASH, hash, domain),
+                )
+            },
+        )
     }
 
     private fun fillCookiesFromClipboard() {

@@ -401,7 +401,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
 
     /** Returns false if the tokens couldn't be loaded. */
     private suspend fun getPTokenFromMultiPageViewer(gid: Long, token: String, spiderInfo: SpiderInfo): Boolean {
-        if (!isMPVAvailable) return false
+        if (!isMPVAvailable()) return false
         return runSuspendCatching {
             EhEngine.getPTokenFromMultiPageViewer(
                 gid,
@@ -423,7 +423,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         if (mpvFailed) return null
         val token = galleryInfo.token ?: return null
         val loaded = getPTokenFromMultiPageViewer(galleryInfo.gid, token, spiderInfo)
-        return spiderInfo.pTokenAt(index).also { if (!loaded && isMPVAvailable || it == null) mpvFailed = true }
+        return spiderInfo.pTokenAt(index).also { if (!loaded && isMPVAvailable() || it == null) mpvFailed = true }
     }
 
     private suspend fun getPTokenFromInternet(index: Int): String? {
