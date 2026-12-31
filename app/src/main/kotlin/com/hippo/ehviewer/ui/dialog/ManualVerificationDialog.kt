@@ -17,13 +17,13 @@
  */
 package com.hippo.ehviewer.ui.dialog
 
+import android.content.MutableContextWrapper
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.hippo.ehviewer.EhApplication
-import com.hippo.ehviewer.util.setDefaultSettings
 import com.hippo.yorozuya.LayoutUtils
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -32,16 +32,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Request
 
-internal suspend fun showManualVerification(request: Request, call: Call, verify: suspend (WebView) -> Boolean): Boolean {
+internal suspend fun showManualVerification(request: Request, call: Call, browser: WebView, awaitVerification: suspend () -> Boolean): Boolean {
     val url = request.url
     if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) return false
     val activity = EhApplication.application.topActivity ?: return false
     if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || activity.isFinishing || call.isCanceled()) return false
 
     val result = CompletableDeferred<Boolean>()
-    val browser = WebView(activity).apply {
-        setDefaultSettings()
-    }
+    val browserContext = browser.context as MutableContextWrapper
+    val backgroundContext = browserContext.baseContext
     val container = FrameLayout(activity)
     val dialog = AlertDialog.Builder(activity)
         .setTitle(url.host)
@@ -53,13 +52,14 @@ internal suspend fun showManualVerification(request: Request, call: Call, verify
         if (event == Lifecycle.Event.ON_STOP) result.complete(false)
     }
     try {
+        browserContext.baseContext = activity
         val height = minOf(360f, activity.resources.configuration.screenHeightDp * 0.55f)
         container.addView(browser, FrameLayout.LayoutParams.MATCH_PARENT, LayoutUtils.dpToPx(activity, height))
         activity.lifecycle.addObserver(observer)
         dialog.setCanceledOnTouchOutside(false)
         dialog.show()
         return withTimeoutOrNull(120_000L) {
-            val verification = launch { result.complete(verify(browser)) }
+            val verification = launch { result.complete(awaitVerification()) }
             val cancellation = launch {
                 while (!call.isCanceled()) delay(500L)
                 result.complete(false)
@@ -75,7 +75,6 @@ internal suspend fun showManualVerification(request: Request, call: Call, verify
         activity.lifecycle.removeObserver(observer)
         dialog.dismiss()
         container.removeView(browser)
-        browser.stopLoading()
-        browser.destroy()
+        browserContext.baseContext = backgroundContext
     }
 }

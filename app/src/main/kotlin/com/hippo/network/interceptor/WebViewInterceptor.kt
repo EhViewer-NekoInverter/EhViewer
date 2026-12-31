@@ -67,7 +67,7 @@ abstract class WebViewInterceptor(private val context: Context) : Interceptor {
         .groupBy(keySelector = { (name, _) -> name }) { (_, value) -> value }
         .mapValues { it.value.firstOrNull().orEmpty() }
 
-    fun createWebView(): WebView = WebView(context).apply {
+    fun createWebView(viewContext: Context = context): WebView = WebView(viewContext).apply {
         setDefaultSettings()
     }
 }
