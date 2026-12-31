@@ -65,7 +65,6 @@ import androidx.transition.TransitionInflater
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.hippo.app.CheckBoxDialogBuilder
-import com.hippo.app.EditTextDialogBuilder
 import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.EhApplication.Companion.galleryDetailCache
 import com.hippo.ehviewer.EhApplication.Companion.imageCache
@@ -113,6 +112,7 @@ import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.saveToUniFile
 import com.hippo.ehviewer.ui.CommonOperations
 import com.hippo.ehviewer.ui.GalleryActivity
+import com.hippo.ehviewer.ui.dialog.showAddTagDialog
 import com.hippo.ehviewer.widget.GalleryRatingBar
 import com.hippo.ehviewer.widget.GalleryRatingBar.OnUserRateListener
 import com.hippo.scene.Announcer
@@ -375,19 +375,7 @@ class GalleryDetailScene :
                         showTip(R.string.error_please_login_first, LENGTH_LONG)
                         return@setOnMenuItemClickListener false
                     }
-                    val builder = EditTextDialogBuilder(
-                        requireContext(),
-                        "",
-                        getString(R.string.action_add_tag_tip),
-                    ).apply {
-                        setTitle(R.string.action_add_tag)
-                        setPositiveButton(android.R.string.ok, null)
-                    }
-                    val dialog = builder.show()
-                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        voteTag(builder.text.trim(), 1)
-                        dialog.dismiss()
-                    }
+                    showAddTagDialog(requireActivity(), viewLifecycleOwner) { voteTag(it, 1) }
                     true
                 }
                 R.id.action_clear_image_cache -> {

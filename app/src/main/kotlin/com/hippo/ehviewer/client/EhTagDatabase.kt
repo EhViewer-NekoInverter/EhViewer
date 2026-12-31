@@ -180,6 +180,8 @@ object EhTagDatabase {
 
     fun namespaceToPrefix(namespace: String): String? = NAMESPACE_TO_PREFIX[namespace]
 
+    fun prefixToNamespace(prefix: String): String? = NAMESPACE_TO_PREFIX.entries.firstOrNull { it.value == prefix }?.key
+
     private fun getMetadata(context: Context): TranslationMetadata? = context.resources.getStringArray(R.array.tag_translation_metadata)
         .takeIf { it.size == 4 }
         ?.let { TranslationMetadata(it[0], it[1], it[2], it[3]) }
