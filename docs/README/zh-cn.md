@@ -52,7 +52,7 @@
 
 # 描述
 
-沿用 Material Design 2 经典风格的 EhViewer 分支
+沿用 Material Design 2 经典风格的 EhViewer 分支，[点此](/docs/CHANGELOG/zh-cn.md) 查看更新日志
 
 本分支为自用性质，不接受功能请求，软件常见使用问题请参阅 [Q&A](https://github.com/EhViewer-NekoInverter/EhViewer/issues/18)
 
@@ -101,7 +101,7 @@
 
     Copyright 2014-2019 Hippo Seven
     Copyright 2020-2022 NekoInverter
-    Copyright 2022-2026 Moedog
+    Copyright 2022-2027 Moedog
 
     EhViewer is free software:
     you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation,

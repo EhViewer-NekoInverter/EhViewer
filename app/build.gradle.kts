@@ -63,8 +63,8 @@ android {
 
     defaultConfig {
         applicationId = "org.moedog.ehviewer"
-        versionCode = 190000
-        versionName = "1.9.0"
+        versionCode = 190001
+        versionName = "1.9.1"
         buildConfigField("String", "VERSION_CODE", "\"${defaultConfig.versionCode}\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
         ndk {

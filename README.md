@@ -52,7 +52,7 @@
 
 # Description
 
-An EhViewer fork with classic Material Design 2 style
+An EhViewer fork with classic Material Design 2 style, click [here](/docs/CHANGELOG/zh-cn.md) to view the changelog
 
 This fork is for personal use and does not accept feature requests; for common usage issues, please refer to the [Q&A](https://github.com/EhViewer-NekoInverter/EhViewer/issues/18)
 
@@ -101,7 +101,7 @@ Translators
 
     Copyright 2014-2019 Hippo Seven
     Copyright 2020-2022 NekoInverter
-    Copyright 2022-2026 Moedog
+    Copyright 2022-2027 Moedog
 
     EhViewer is free software:
     you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation,
