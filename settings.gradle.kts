@@ -16,15 +16,23 @@ dependencyResolutionManagement {
 }
 
 plugins {
-    id("com.android.settings") version "8.13.2"
+    id("com.android.settings") version "9.5.3"
 }
 
 android {
-    compileSdk = 36
-    minSdk = 24
-    targetSdk = 36
-    ndkVersion = "29.0.14206865"
-    buildToolsVersion = "36.0.0"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    minSdk {
+        version = release(24)
+    }
+    targetSdk {
+        version = release(37)
+    }
+    ndkVersion = "30.0.16248370"
+    buildToolsVersion = "37.0.0"
 }
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
