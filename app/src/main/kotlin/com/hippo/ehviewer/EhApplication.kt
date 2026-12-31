@@ -284,7 +284,7 @@ class EhApplication :
 
         val ehDatabase by lazy { buildMainDB(application) }
 
-        val searchDatabase by lazy { SearchDatabase.getInstance(application) }
+        val searchDatabase by lazy { SearchDatabase.open(application) }
 
         val thumbCache by lazy {
             DiskCache.Builder()

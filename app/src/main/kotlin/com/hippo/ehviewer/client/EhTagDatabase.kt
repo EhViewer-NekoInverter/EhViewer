@@ -29,141 +29,139 @@ import com.hippo.yorozuya.copyToFile
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.coroutines.executeAsync
-import okio.BufferedSource
 import okio.buffer
 import okio.source
 import org.json.JSONException
 import org.json.JSONObject
 
-private typealias TagGroup = Map<String, String>
+// Match Kotlin's ignoreCase comparison without folding characters on every lookup.
+private fun String.toMatchKey(): String = buildString(length) {
+    for (char in this@toMatchKey) {
+        if (char != ' ') append(char.uppercaseChar().lowercaseChar())
+    }
+}.let { if (it == this) this else it }
+
+private class TagEntry(val name: String, val translation: String) {
+    val nameKey = name.toMatchKey()
+    val translationKey = translation.toMatchKey()
+}
+
+private class TagGroup(json: JSONObject) {
+    val byName = json.keys().asSequence().associateWith { TagEntry(it, json.getString(it)) }
+    private val entries = byName.values.toTypedArray()
+
+    // One bit per tag, grouped by the low byte of each character. Collisions only add candidates;
+    // matchRank still checks the complete name and translation in their original order.
+    private val blocks = (entries.size + 63) / 64
+    private val index = LongArray(256 * blocks)
+
+    init {
+        entries.forEachIndexed { i, entry ->
+            indexKey(i, entry.nameKey)
+            indexKey(i, entry.translationKey)
+        }
+    }
+
+    private fun indexKey(i: Int, key: String) {
+        for (char in key) {
+            val offset = (char.code and 255) * blocks + i / 64
+            index[offset] = index[offset] or (1L shl (i % 64))
+        }
+    }
+
+    inline fun forEachCandidate(scope: CoroutineScope, key: String, action: (TagEntry) -> Unit) {
+        val keyLength = minOf(key.length, 8) // Bound filtering work for long pasted text.
+        for (block in 0 until blocks) {
+            scope.ensureActive()
+            var bits = -1L
+            for (j in 0 until keyLength) {
+                bits = bits and index[(key[j].code and 255) * blocks + block]
+                if (bits == 0L) break
+            }
+            while (bits != 0L) {
+                val i = block * 64 + bits.countTrailingZeroBits()
+                if (i >= entries.size) break
+                action(entries[i])
+                bits = bits and (bits - 1)
+            }
+        }
+    }
+}
+
 private typealias TagGroups = Map<String, TagGroup>
 
 object EhTagDatabase {
     private val TAG = EhTagDatabase::class.java.simpleName
     private const val NAMESPACE_PREFIX = "n"
     private const val UPDATE_INTERVAL = 3 * 24 * 3600 * 1000
-    const val TYPE_EQUAL = 0
-    const val TYPE_START = 1
-    const val TYPE_CONTAIN = 2
-    private lateinit var tagGroups: TagGroups
+    private const val TYPE_EQUAL = 0
+    private const val TYPE_START = 1
+    private const val TYPE_CONTAIN = 2
+    private const val TYPE_NO_MATCH = 3
+
+    @Volatile
+    private var tagGroups: TagGroups? = null
     private val dir = AppConfig.filesDirectory("tag-translations")
     private val translationMetadata = getMetadata(EhApplication.application)
     private val updateLock = Mutex()
 
-    fun isInitialized(): Boolean = this::tagGroups.isInitialized
+    fun isInitialized(): Boolean = tagGroups != null
 
-    private fun JSONObject.toTagGroups(): TagGroups = keys().asSequence().associateWith { getJSONObject(it).toTagGroup() }
+    private fun JSONObject.toTagGroups(): TagGroups = keys().asSequence().associateWith { TagGroup(getJSONObject(it)) }
 
-    private fun JSONObject.toTagGroup(): TagGroup = keys().asSequence().associateWith { getString(it) }
+    fun getTranslation(prefix: String? = NAMESPACE_PREFIX, tag: String?): String? = tagGroups?.get(prefix)?.byName?.get(tag)
+        ?.translation?.trim()?.takeIf { it.isNotEmpty() }
 
-    private fun updateData(source: BufferedSource) {
-        try {
-            tagGroups = JSONObject(source.readString(StandardCharsets.UTF_8)).toTagGroups()
-        } catch (e: JSONException) {
-            Log.e(TAG, "Error", e)
+    data class Suggestion(val hint: String?, val keyword: String)
+
+    suspend fun suggest(keyword: String, translate: Boolean): List<Suggestion> = withContext(Dispatchers.Default) {
+        val snapshot = tagGroups ?: return@withContext emptyList()
+        val namespace = keyword.substringBefore(':')
+        val tag = keyword.substringAfter(':', "")
+        val prefix = namespaceToPrefix(namespace) ?: namespace
+        val group = snapshot[prefix]?.takeIf { tag.isNotEmpty() && prefix != NAMESPACE_PREFIX }
+        val groups = if (group != null) mapOf(prefix to group) else snapshot
+        val input = if (group != null) tag else keyword
+        val inputKey = input.toMatchKey()
+        val matches = List(3) { mutableListOf<Suggestion>() }
+        for ((groupPrefix, tags) in groups) {
+            tags.forEachCandidate(this, inputKey) { entry ->
+                val name = entry.name
+                val nameRank = matchRank(entry.nameKey, inputKey, exact = translate || name == input)
+                val rank = if (translate && nameRank != TYPE_EQUAL) {
+                    minOf(nameRank, matchRank(entry.translationKey, inputKey, exact = true))
+                } else {
+                    nameRank
+                }
+                if (rank == TYPE_NO_MATCH) return@forEachCandidate
+                val formatted = if (groupPrefix == NAMESPACE_PREFIX) "$name:" else "$groupPrefix:$name"
+                matches[rank].add(Suggestion(entry.translation.takeIf { translate }, formatted))
+            }
+        }
+        matches[TYPE_EQUAL].apply {
+            addAll(matches[TYPE_START])
+            addAll(matches[TYPE_CONTAIN])
         }
     }
 
-    fun getTranslation(prefix: String? = NAMESPACE_PREFIX, tag: String?): String? = tagGroups[prefix]?.get(tag)?.trim()?.takeIf { it.isNotEmpty() }
-
-    private fun internalSuggestFlow(
-        tags: Map<String, String>,
-        keyword: String,
-        translate: Boolean,
-        type: Int,
-    ): Flow<Pair<String?, String>> = flow {
-        when (type) {
-            TYPE_EQUAL -> {
-                if (translate) {
-                    tags.forEach { (tag, hint) ->
-                        if (tag.equalsIgnoreSpace(keyword) || hint.equalsIgnoreSpace(keyword)) {
-                            emit(Pair(hint, tag))
-                        }
-                    }
-                } else {
-                    tags[keyword]?.let {
-                        emit(Pair(null, keyword))
-                    }
-                }
-            }
-            TYPE_START -> {
-                if (translate) {
-                    tags.forEach { (tag, hint) ->
-                        if (!tag.equalsIgnoreSpace(keyword) &&
-                            !hint.equalsIgnoreSpace(keyword) &&
-                            (tag.startsWithIgnoreSpace(keyword) || hint.startsWithIgnoreSpace(keyword))
-                        ) {
-                            emit(Pair(hint, tag))
-                        }
-                    }
-                } else {
-                    tags.keys.forEach { tag ->
-                        if (!tag.equalsIgnoreSpace(keyword) && tag.startsWithIgnoreSpace(keyword)) {
-                            emit(Pair(null, tag))
-                        }
-                    }
-                }
-            }
-            TYPE_CONTAIN -> {
-                if (translate) {
-                    tags.forEach { (tag, hint) ->
-                        if (!tag.equalsIgnoreSpace(keyword) &&
-                            !hint.equalsIgnoreSpace(keyword) &&
-                            !tag.startsWithIgnoreSpace(keyword) &&
-                            !hint.startsWithIgnoreSpace(keyword) &&
-                            (tag.containsIgnoreSpace(keyword) || hint.containsIgnoreSpace(keyword))
-                        ) {
-                            emit(Pair(hint, tag))
-                        }
-                    }
-                } else {
-                    tags.keys.forEach { tag ->
-                        if (!tag.equalsIgnoreSpace(keyword) &&
-                            !tag.startsWithIgnoreSpace(keyword) &&
-                            tag.containsIgnoreSpace(keyword)
-                        ) {
-                            emit(Pair(null, tag))
-                        }
-                    }
-                }
-            }
+    private fun matchRank(value: String, input: String, exact: Boolean): Int = when (value.indexOf(input)) {
+        -1 -> TYPE_NO_MATCH
+        0 -> when {
+            value.length != input.length -> TYPE_START
+            exact -> TYPE_EQUAL
+            else -> TYPE_NO_MATCH
         }
+        else -> TYPE_CONTAIN
     }
-
-    /* Construct a cold flow for tag database suggestions */
-    fun suggestFlow(
-        keyword: String,
-        translate: Boolean,
-        type: Int,
-    ): Flow<Pair<String?, String>> = flow {
-        val keywordPrefix = keyword.substringBefore(':')
-        val keywordTag = keyword.drop(keywordPrefix.length + 1)
-        val prefix = namespaceToPrefix(keywordPrefix) ?: keywordPrefix
-        val tags = tagGroups[prefix.takeIf { keywordTag.isNotEmpty() && it != NAMESPACE_PREFIX }]
-        tags?.let {
-            internalSuggestFlow(it, keywordTag, translate, type).collect { (hint, tag) ->
-                emit(Pair(hint, "$prefix:$tag"))
-            }
-        } ?: tagGroups.forEach { (prefix, tags) ->
-            internalSuggestFlow(tags, keyword, translate, type).collect { (hint, tag) ->
-                emit(Pair(hint, if (prefix == NAMESPACE_PREFIX) "$tag:" else "$prefix:$tag"))
-            }
-        }
-    }
-
-    private fun String.removeSpace(): String = replace(" ", "")
-
-    private fun String.containsIgnoreSpace(other: String, ignoreCase: Boolean = true): Boolean = removeSpace().contains(other.removeSpace(), ignoreCase)
-
-    private fun String.equalsIgnoreSpace(other: String, ignoreCase: Boolean = true): Boolean = removeSpace().equals(other.removeSpace(), ignoreCase)
-
-    private fun String.startsWithIgnoreSpace(other: String, ignoreCase: Boolean = true): Boolean = removeSpace().startsWith(other.removeSpace(), ignoreCase)
 
     private val NAMESPACE_TO_PREFIX = mapOf(
         "artist" to "a",
@@ -192,7 +190,12 @@ object EhTagDatabase {
         file.source().buffer().use { it.readString(StandardCharsets.UTF_8) }
     }.getOrNull()
 
-    private fun checkData(sha1: String?, data: File): Boolean = sha1 != null && sha1 == UniFile.fromFile(data).sha1()
+    private fun checkData(sha1: String?, data: File): Boolean = try {
+        sha1 != null && data.isFile && sha1 == UniFile.fromFile(data).sha1()
+    } catch (e: IOException) {
+        Log.e(TAG, "Unable to verify tag translations", e)
+        false
+    }
 
     private suspend fun save(url: String, file: File): Boolean {
         val request: Request = Request.Builder().url(url).build()
@@ -209,94 +212,68 @@ object EhTagDatabase {
             }
         }.onFailure {
             file.delete()
+            if (it is CancellationException) throw it
             Log.e(TAG, "Error", it)
         }
         return false
     }
 
-    suspend fun read() {
-        val metadata = translationMetadata ?: return
-        val directory = dir ?: return
-        if (!isInitialized()) {
-            runCatching {
-                val sha1File = File(directory, metadata.sha1Name)
-                val dataFile = File(directory, metadata.dataName)
-
-                // Check current sha1 and current data
-                val sha1 = getFileContent(sha1File)
-                if (!checkData(sha1, dataFile)) {
-                    FileUtils.delete(sha1File)
-                    FileUtils.delete(dataFile)
-                    Settings.putTranslationsLastUpdate(-1)
-                }
-
-                // Read current EhTagDatabase
-                if (dataFile.exists()) {
-                    try {
-                        dataFile.source().buffer().use { updateData(it) }
-                    } catch (_: IOException) {
-                        FileUtils.delete(sha1File)
-                        FileUtils.delete(dataFile)
-                        Settings.putTranslationsLastUpdate(-1)
-                    }
-                }
-            }.onFailure {
-                Log.e(TAG, "Error", it)
+    suspend fun read() = withContext(Dispatchers.IO) {
+        val metadata = translationMetadata ?: return@withContext
+        val directory = dir ?: return@withContext
+        updateLock.withLock {
+            if (isInitialized()) return@withLock
+            val sha1File = File(directory, metadata.sha1Name)
+            val dataFile = File(directory, metadata.dataName)
+            val groups = if (checkData(getFileContent(sha1File), dataFile)) readGroups(dataFile) else null
+            if (groups != null) {
+                tagGroups = groups
+            } else {
+                FileUtils.delete(sha1File)
+                FileUtils.delete(dataFile)
+                Settings.putTranslationsLastUpdate(-1)
             }
-            update()
+            updateLocked(directory, metadata, force = groups == null)
         }
     }
 
-    suspend fun update(force: Boolean = false) {
-        val metadata = translationMetadata ?: return
-        val directory = dir ?: return
+    suspend fun update(force: Boolean = false) = withContext(Dispatchers.IO) {
+        val metadata = translationMetadata ?: return@withContext
+        val directory = dir ?: return@withContext
+        updateLock.withLock { updateLocked(directory, metadata, force) }
+    }
+
+    private suspend fun updateLocked(directory: File, metadata: TranslationMetadata, force: Boolean) {
         val time = System.currentTimeMillis()
-        if (force || time - Settings.translationsLastUpdate > UPDATE_INTERVAL) {
-            updateLock.withLock {
-                runCatching {
-                    val sha1File = File(directory, metadata.sha1Name)
-                    val dataFile = File(directory, metadata.dataName)
+        if (!force && time - Settings.translationsLastUpdate <= UPDATE_INTERVAL) return
 
-                    // Save new sha1
-                    val tempSha1File = File(directory, "${metadata.sha1Name}.tmp")
-                    check(save(metadata.sha1Url, tempSha1File))
-                    val tempSha1 = getFileContent(tempSha1File)
-
-                    // Check new sha1 and current sha1
-                    if (tempSha1 == getFileContent(sha1File)) {
-                        // The data is the same
-                        FileUtils.delete(tempSha1File)
-                        return@runCatching
-                    }
-
-                    // Save new data
-                    val tempDataFile = File(directory, "${metadata.dataName}.tmp")
-                    check(save(metadata.dataUrl, tempDataFile))
-
-                    // Check new sha1 and new data
-                    if (!checkData(tempSha1, tempDataFile)) {
-                        FileUtils.delete(tempSha1File)
-                        FileUtils.delete(tempDataFile)
-                        return@runCatching
-                    }
-
-                    // Replace current sha1 and current data with new sha1 and new data
-                    FileUtils.delete(sha1File)
-                    FileUtils.delete(dataFile)
-                    tempSha1File.renameTo(sha1File)
-                    tempDataFile.renameTo(dataFile)
-
-                    // Read new EhTagDatabase
-                    try {
-                        dataFile.source().buffer().use { updateData(it) }
-                        Settings.putTranslationsLastUpdate(time)
-                    } catch (_: IOException) {
-                    }
-                }.onFailure {
-                    Log.e(TAG, "Error", it)
-                }
+        val sha1File = File(directory, metadata.sha1Name)
+        val dataFile = File(directory, metadata.dataName)
+        val tempSha1 = File(directory, "${metadata.sha1Name}.tmp")
+        val tempData = File(directory, "${metadata.dataName}.tmp")
+        try {
+            if (!save(metadata.sha1Url, tempSha1)) return
+            val checksum = getFileContent(tempSha1) ?: return
+            if (checksum != getFileContent(sha1File) || !isInitialized()) {
+                if (!save(metadata.dataUrl, tempData) || !checkData(checksum, tempData)) return
+                val groups = readGroups(tempData) ?: return
+                if (!tempData.renameTo(dataFile) || !tempSha1.renameTo(sha1File)) return
+                tagGroups = groups
             }
+            Settings.putTranslationsLastUpdate(time)
+        } catch (e: IOException) {
+            Log.e(TAG, "Unable to update tag translations", e)
+        } finally {
+            FileUtils.delete(tempSha1)
+            FileUtils.delete(tempData)
         }
+    }
+
+    private fun readGroups(file: File): TagGroups? = try {
+        getFileContent(file)?.let { JSONObject(it).toTagGroups() }
+    } catch (e: JSONException) {
+        Log.e(TAG, "Unable to parse tag translations", e)
+        null
     }
 
     private data class TranslationMetadata(

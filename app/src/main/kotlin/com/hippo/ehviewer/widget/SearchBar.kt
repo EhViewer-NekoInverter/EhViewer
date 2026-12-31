@@ -50,20 +50,17 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.util.getParcelableCompat
-import com.hippo.util.launchIO
-import com.hippo.util.withUIContext
 import com.hippo.view.ViewTransition
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.ViewUtils
-import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
 import rikka.core.res.resolveColor
 
 class SearchBar(
@@ -89,7 +86,7 @@ class SearchBar(
     private var viewTransition: ViewTransition
     private var suggestionAdapter: SuggestionAdapter
     private val suggestionList = mutableListOf<Suggestion>()
-    private val suggestionLock = Mutex()
+    private val suggestionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var allowEmptySearch = true
     private var inAnimation = false
     private var helper: Helper? = null
@@ -135,54 +132,32 @@ class SearchBar(
         listView.layoutManager = LinearLayoutManager(context)
     }
 
-    private fun addListHeader() {
-        listHeader.visibility = VISIBLE
-    }
-
-    private fun removeListHeader() {
-        listHeader.visibility = GONE
-    }
-
     @SuppressLint("NotifyDataSetChanged")
-    @OptIn(DelicateCoroutinesApi::class)
     private fun updateSuggestions(scrollToTop: Boolean = true) {
         updateSuggestionJob?.cancel()
-        updateSuggestionJob = launchIO {
-            suggestionLock.withLock {
-                val newList = mergedSuggestionFlow().toList()
-                withUIContext {
-                    suggestionList.clear()
-                    suggestionList.addAll(newList)
-                    if (suggestionList.isEmpty()) {
-                        removeListHeader()
-                    } else {
-                        addListHeader()
-                    }
-                    suggestionAdapter.notifyDataSetChanged()
-                }
+        val text = editText.text.toString()
+        val provided = suggestionProvider?.providerSuggestions(text).orEmpty()
+        val translate = Settings.showTagTranslations && EhTagDatabase.isTranslatable(context)
+        updateSuggestionJob = suggestionScope.launch {
+            val history = searchDatabase.getSuggestions(text, 128)
+            val tags = if (text.isEmpty() || text.endsWith(' ')) {
+                emptyList()
+            } else {
+                EhTagDatabase.suggest(text.substringAfterLast(' '), translate)
             }
+            suggestionList.clear()
+            suggestionList.addAll(provided)
+            history.mapTo(suggestionList, ::KeywordSuggestion)
+            tags.mapTo(suggestionList) { TagSuggestion(it.hint, it.keyword) }
+            listHeader.isVisible = suggestionList.isNotEmpty()
+            suggestionAdapter.notifyDataSetChanged()
         }
-        if (scrollToTop) {
-            listView.scrollToPosition(0)
-        }
+        if (scrollToTop) listView.scrollToPosition(0)
     }
 
-    private fun mergedSuggestionFlow(): Flow<Suggestion> = flow {
-        val text = editText.text.toString()
-        suggestionProvider?.run { providerSuggestions(text)?.forEach { emit(it) } }
-        searchDatabase.getSuggestions(text, 128).filterNotNull().forEach { emit(KeywordSuggestion(it)) }
-        EhTagDatabase.takeIf { it.isInitialized() }?.run {
-            if (text.isNotEmpty() && !text.endsWith(" ")) {
-                val keyword = text.substringAfterLast(" ")
-                val translate =
-                    Settings.showTagTranslations && isTranslatable(context)
-                arrayOf(TYPE_EQUAL, TYPE_START, TYPE_CONTAIN).forEach { type ->
-                    suggestFlow(keyword, translate, type).collect {
-                        emit(TagSuggestion(it.first, it.second))
-                    }
-                }
-            }
-        }
+    override fun onDetachedFromWindow() {
+        suggestionScope.coroutineContext.cancelChildren()
+        super.onDetachedFromWindow()
     }
 
     fun setAllowEmptySearch(allowEmptySearch: Boolean) {
@@ -230,9 +205,7 @@ class SearchBar(
         if (!allowEmptySearch && query.isEmpty()) {
             return
         }
-        // Put it into db
-        searchDatabase.addQuery(query)
-        // Callback
+        searchDatabase.recordInBackground(query)
         helper?.onApplySearch(query)
     }
 
@@ -484,8 +457,8 @@ class SearchBar(
     }
 
     inner class TagSuggestion(
-        private var hint: String?,
-        private var keyword: String,
+        private val hint: String?,
+        private val keyword: String,
     ) : Suggestion() {
         override fun getText(textView: TextView): CharSequence? = if (textView.id == android.R.id.text1) {
             keyword
@@ -518,8 +491,11 @@ class SearchBar(
         }
 
         override fun onLongClick(): Boolean {
-            searchDatabase.deleteQuery(keyword)
-            updateSuggestions(false)
+            val deletion = searchDatabase.deleteInBackground(keyword)
+            suggestionScope.launch {
+                deletion.join()
+                updateSuggestions(false)
+            }
             return true
         }
     }

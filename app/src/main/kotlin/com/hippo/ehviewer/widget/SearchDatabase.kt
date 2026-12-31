@@ -16,97 +16,106 @@
 
 package com.hippo.ehviewer.widget
 
-import android.content.ContentValues
 import android.content.Context
 import android.database.SQLException
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
-import com.hippo.util.SqlUtils
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RenameColumn
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.migration.AutoMigrationSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-class SearchDatabase private constructor(context: Context) {
-    private val database = DatabaseHelper(context).writableDatabase
+@Entity(tableName = "suggestions")
+internal data class SearchHistoryEntry(
+    @ColumnInfo(name = "query") val query: String?,
+    @ColumnInfo(name = "searched_at") val date: Long?,
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "_id") val id: Long = 0,
+)
 
-    fun getSuggestions(prefix: String?, limit: Int): Array<String?> {
-        val sql = buildString {
-            append("SELECT * FROM ").append(TABLE_SUGGESTIONS)
-            if (!prefix.isNullOrEmpty()) {
-                append(" WHERE ").append(COLUMN_QUERY).append(" LIKE '")
-                    .append(SqlUtils.sqlEscapeString(prefix)).append("%'")
-            }
-            append(" ORDER BY ").append(COLUMN_DATE).append(" DESC LIMIT ").append(limit.coerceAtLeast(0))
-        }
-        return try {
-            val queries = mutableListOf<String?>()
-            database.rawQuery(sql, null).use { cursor ->
-                val queryIndex = cursor.getColumnIndex(COLUMN_QUERY)
-                if (cursor.moveToFirst()) {
-                    while (!cursor.isAfterLast) {
-                        val suggestion = cursor.getString(queryIndex)
-                        if (prefix != suggestion) queries.add(suggestion)
-                        cursor.moveToNext()
-                    }
-                }
-            }
-            queries.toTypedArray()
-        } catch (e: SQLException) {
-            Log.e(TAG, "Unable to load search suggestions", e)
-            emptyArray()
-        }
+internal data class HistoryQuery(val query: String?)
+
+@Dao
+internal abstract class SearchHistoryDao {
+    @Query("SELECT `query` FROM suggestions WHERE :prefix = '' OR `query` LIKE :prefix || '%' ORDER BY searched_at DESC LIMIT :limit")
+    abstract suspend fun find(prefix: String, limit: Int): List<HistoryQuery>
+
+    @Insert
+    protected abstract suspend fun insert(entry: SearchHistoryEntry)
+
+    @Query("DELETE FROM suggestions WHERE `query` = :query")
+    abstract suspend fun delete(query: String)
+
+    @Query("DELETE FROM suggestions WHERE _id IN (SELECT _id FROM suggestions ORDER BY searched_at DESC LIMIT -1 OFFSET 100)")
+    protected abstract suspend fun trim()
+
+    @Query("DELETE FROM suggestions")
+    abstract suspend fun clear()
+
+    @Transaction
+    open suspend fun record(query: String) {
+        delete(query)
+        insert(SearchHistoryEntry(query, System.currentTimeMillis()))
+        trim()
     }
+}
 
-    fun addQuery(query: String?) {
-        if (query.isNullOrEmpty()) return
-        deleteQuery(query)
-        val values = ContentValues().apply {
-            put(COLUMN_QUERY, query)
-            put(COLUMN_DATE, System.currentTimeMillis())
-        }
-        database.insert(TABLE_SUGGESTIONS, null, values)
-        truncateHistory(MAX_HISTORY)
-    }
+@Database(
+    entities = [SearchHistoryEntry::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = SearchDatabase.LegacyHistory::class)],
+)
+abstract class SearchDatabase : RoomDatabase() {
+    internal abstract fun history(): SearchHistoryDao
 
-    fun deleteQuery(query: String?) {
-        database.delete(TABLE_SUGGESTIONS, "$COLUMN_QUERY=?", arrayOf(query))
-    }
+    private val writes = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val historyLock = Mutex()
 
-    fun clearQuery() = truncateHistory(0)
-
-    private fun truncateHistory(maxEntries: Int) {
-        require(maxEntries >= 0)
+    suspend fun getSuggestions(prefix: String, limit: Int): List<String> = historyLock.withLock {
         try {
-            val selection = if (maxEntries > 0) {
-                "_id IN (SELECT _id FROM $TABLE_SUGGESTIONS ORDER BY $COLUMN_DATE DESC LIMIT -1 OFFSET $maxEntries)"
-            } else {
-                null
+            history().find(prefix, limit.coerceAtLeast(0)).mapNotNull { it.query?.takeUnless { query -> query == prefix } }
+        } catch (e: SQLException) {
+            Log.e("SearchDatabase", "Unable to load search suggestions", e)
+            emptyList()
+        }
+    }
+
+    fun recordInBackground(query: String) = enqueueWrite {
+        if (query.isNotEmpty()) record(query)
+    }
+
+    fun deleteInBackground(query: String) = enqueueWrite { delete(query) }
+
+    private fun enqueueWrite(write: suspend SearchHistoryDao.() -> Unit) = writes.launch {
+        historyLock.withLock {
+            try {
+                history().write()
+            } catch (e: SQLException) {
+                Log.e("SearchDatabase", "Unable to update search history", e)
             }
-            database.delete(TABLE_SUGGESTIONS, selection, null)
-        } catch (e: RuntimeException) {
-            Log.e(TAG, "truncateHistory", e)
         }
     }
 
-    private class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, 1) {
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE $TABLE_SUGGESTIONS (_id INTEGER PRIMARY KEY, `$COLUMN_QUERY` TEXT,$COLUMN_DATE LONG);")
-        }
+    suspend fun clearQuery() = historyLock.withLock { history().clear() }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            db.execSQL("DROP TABLE IF EXISTS $TABLE_SUGGESTIONS")
-            onCreate(db)
-        }
-    }
+    // Renaming the legacy LONG column makes Room rebuild the table with its expected affinities.
+    @RenameColumn(tableName = "suggestions", fromColumnName = "date", toColumnName = "searched_at")
+    class LegacyHistory : AutoMigrationSpec
 
     companion object {
-        const val COLUMN_QUERY = "query"
-        const val COLUMN_DATE = "date"
-        private const val TAG = "SearchDatabase"
-        private const val DATABASE_NAME = "search_database.db"
-        private const val TABLE_SUGGESTIONS = "suggestions"
-        private const val MAX_HISTORY = 100
-        private var instance: SearchDatabase? = null
-
-        fun getInstance(context: Context): SearchDatabase = instance ?: SearchDatabase(context.applicationContext)
-            .also { instance = it }
+        fun open(context: Context): SearchDatabase = Room.databaseBuilder(context, SearchDatabase::class.java, "search_database.db").build()
     }
 }
