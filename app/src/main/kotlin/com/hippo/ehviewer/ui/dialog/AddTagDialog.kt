@@ -24,7 +24,9 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
@@ -32,6 +34,7 @@ import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.PopupWindow
 import android.widget.TextView
+import androidx.appcompat.view.WindowCallbackWrapper
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -54,11 +57,18 @@ import com.hippo.yorozuya.LayoutUtils
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal fun showAddTagDialog(activity: Activity, lifecycleOwner: LifecycleOwner, onSubmit: (String) -> Unit) {
-    val builder = EditTextDialogBuilder(activity, "", activity.getString(R.string.action_add_tag_tip)).apply {
+internal fun showAddTagDialog(
+    activity: Activity,
+    lifecycleOwner: LifecycleOwner,
+    draft: String,
+    onMinimize: (String) -> Unit,
+    onDiscard: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    val builder = EditTextDialogBuilder(activity, draft, activity.getString(R.string.action_add_tag_tip)).apply {
         setTitle(R.string.action_add_tag)
         setPositiveButton(android.R.string.ok, null)
-        setNegativeButton(android.R.string.cancel, null)
+        setNegativeButton(android.R.string.cancel) { _, _ -> onDiscard() }
     }
     val input = builder.editText
     input.doOnLayout { view ->
@@ -118,6 +128,7 @@ internal fun showAddTagDialog(activity: Activity, lifecycleOwner: LifecycleOwner
     }
     val dialog = builder.create().apply {
         setCanceledOnTouchOutside(false)
+        setOnCancelListener { onDiscard() }
         show()
     }
     val window = requireNotNull(dialog.window)
@@ -133,6 +144,28 @@ internal fun showAddTagDialog(activity: Activity, lifecycleOwner: LifecycleOwner
     val bottomGap = input.resources.getDimensionPixelSize(R.dimen.gallery_search_bar_margin_v)
     val imeType = WindowInsetsCompat.Type.ime()
     val navigationBarsType = WindowInsetsCompat.Type.navigationBars()
+    val originalCallback = window.callback
+    val touchSlop = ViewConfiguration.get(input.context).scaledWindowTouchSlop
+    val outsideFrame = Rect()
+    window.callback = object : WindowCallbackWrapper(originalCallback) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            val decor = window.decorView
+            val isOutsideTap = event.actionMasked == MotionEvent.ACTION_UP &&
+                (event.x < -touchSlop || event.y < -touchSlop || event.x > decor.width + touchSlop || event.y > decor.height + touchSlop)
+            if (isOutsideTap) {
+                decor.getWindowVisibleDisplayFrame(visibleFrame)
+                activityDecor.getWindowVisibleDisplayFrame(outsideFrame)
+                // Do not minimize on an IME touch misrouted to the dialog.
+                if (event.rawY < minOf(visibleFrame.bottom, outsideFrame.bottom)) {
+                    val text = builder.text
+                    if (text.isBlank()) onDiscard() else onMinimize(text)
+                    dialog.dismiss()
+                    return true
+                }
+            }
+            return super.dispatchTouchEvent(event)
+        }
+    }
     var measuredWidth = -1
     var contentHeight = 0
     var wantsSuggestions = false
@@ -270,6 +303,7 @@ internal fun showAddTagDialog(activity: Activity, lifecycleOwner: LifecycleOwner
     }
     lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
     dialog.setOnDismissListener {
+        window.callback = originalCallback
         lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
         input.viewTreeObserver.removeOnPreDrawListener(positionListener)
         ViewCompat.setOnApplyWindowInsetsListener(input, null)

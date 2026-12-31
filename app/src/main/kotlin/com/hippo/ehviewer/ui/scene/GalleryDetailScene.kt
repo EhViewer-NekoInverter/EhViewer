@@ -112,7 +112,7 @@ import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.saveToUniFile
 import com.hippo.ehviewer.ui.CommonOperations
 import com.hippo.ehviewer.ui.GalleryActivity
-import com.hippo.ehviewer.ui.dialog.showAddTagDialog
+import com.hippo.ehviewer.ui.dialog.AddTagDraft
 import com.hippo.ehviewer.widget.GalleryRatingBar
 import com.hippo.ehviewer.widget.GalleryRatingBar.OnUserRateListener
 import com.hippo.scene.Announcer
@@ -216,6 +216,7 @@ class GalleryDetailScene :
     private var mToken: String? = null
     private var mPage = 0
     private var mGalleryDetail: GalleryDetail? = null
+    private var addTagDraft: AddTagDraft? = null
     private var mRequestId = IntIdGenerator.INVALID_ID
     private var mTorrentList: List<TorrentParser.Result>? = null
     private var requestStoragePermissionLauncher = registerForActivityResult(
@@ -375,7 +376,10 @@ class GalleryDetailScene :
                         showTip(R.string.error_please_login_first, LENGTH_LONG)
                         return@setOnMenuItemClickListener false
                     }
-                    showAddTagDialog(requireActivity(), viewLifecycleOwner) { voteTag(it, 1) }
+                    val activity = mainActivity ?: return@setOnMenuItemClickListener false
+                    val draft = addTagDraft ?: AddTagDraft(activity, this, detail.gid) { voteTag(it, 1, allowDetachedView = true) }
+                        .also { addTagDraft = it }
+                    draft.open()
                     true
                 }
                 R.id.action_clear_image_cache -> {
@@ -1363,17 +1367,17 @@ class GalleryDetailScene :
             }.show()
     }
 
-    private fun voteTag(tag: String, vote: Int) {
-        val context = context ?: return
-        mainActivity ?: return
+    private fun voteTag(tag: String, vote: Int, allowDetachedView: Boolean = false) {
+        val activity = mainActivity ?: return
+        val scope = if (allowDetachedView) lifecycleScope else viewLifecycleOwner.lifecycleScope
         val detail = mGalleryDetail ?: return
         val apiKey = detail.apiKey ?: return
         val token = detail.token ?: return
         EhRequest().apply {
             setMethod(EhClient.METHOD_VOTE_TAG)
             setArgs(detail.apiUid, apiKey, detail.gid, token, tag, vote)
-            setCallback(VoteTagListener(context))
-        }.enqueue(this)
+            setCallback(VoteTagListener(activity))
+        }.enqueue(scope)
     }
 
     override fun onLongClick(v: View): Boolean {

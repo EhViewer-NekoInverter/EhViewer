@@ -522,12 +522,11 @@ abstract class StageActivity : EhActivity() {
 
     fun findSceneByTag(tag: String?): SceneFragment? = supportFragmentManager.findFragmentByTag(tag) as? SceneFragment
 
+    val topScene: SceneFragment?
+        get() = sceneTags.lastOrNull()?.let(::findSceneByTag)
+
     val topSceneClass: Class<*>?
-        get() {
-            val tag = sceneTags.lastOrNull() ?: return null
-            val fragment = supportFragmentManager.findFragmentByTag(tag) ?: return null
-            return fragment.javaClass
-        }
+        get() = topScene?.javaClass
 
     private inner class SceneViewComparator : Comparator<View> {
         private fun getIndex(view: View): Int {

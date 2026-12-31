@@ -49,6 +49,8 @@ import com.hippo.yorozuya.LayoutUtils
 
 class GalleryPreviewsScene : ToolbarScene() {
     private var galleryInfo: GalleryInfo? = null
+    internal val galleryId: Long?
+        get() = galleryInfo?.gid
     private var recyclerView: EasyRecyclerView? = null
     private var adapter: GalleryPreviewAdapter? = null
     private var helper: GalleryPreviewHelper? = null
