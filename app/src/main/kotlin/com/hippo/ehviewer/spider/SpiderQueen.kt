@@ -564,7 +564,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         fun updateRAList(list: List<Int>, cancelBounds: Pair<Int, Int> = 0 to Int.MAX_VALUE) {
             if (isDownloadMode) return
             synchronized(fetcherJobs) {
-                fetcherJobs.forEach { [i, job] ->
+                fetcherJobs.forEach { (i, job) ->
                     if ((i < cancelBounds.first || i > cancelBounds.second) && i !in foregroundPages) {
                         job.cancel()
                     }
@@ -579,7 +579,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
 
         fun clearRAList() {
             synchronized(fetcherJobs) {
-                fetcherJobs.forEach { [_, job] ->
+                fetcherJobs.forEach { (_, job) ->
                     job.cancel(CancellationException(FORCE_RETRY))
                 }
                 foregroundPages.clear()

@@ -193,7 +193,7 @@ object CommonOperations {
         galleryInfos: List<GalleryInfo>,
         forceDefault: Boolean,
     ) {
-        val [existing, toAdd] = galleryInfos.partition { DownloadManager.containDownloadInfo(it.gid) }
+        val (existing, toAdd) = galleryInfos.partition { DownloadManager.containDownloadInfo(it.gid) }
         if (existing.isNotEmpty()) {
             val toStart = LongList(existing.mapTo(mutableListOf()) { it.gid })
             val intent = Intent(activity, DownloadService::class.java).apply {

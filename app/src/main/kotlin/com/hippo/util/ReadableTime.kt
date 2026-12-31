@@ -144,8 +144,8 @@ object ReadableTime {
     }
 
     fun getShortTimeInterval(time: Long): String = buildString {
-        for ([index, intervalUnit] in INTERVAL_UNITS.withIndex()) {
-            val [multiple, unit] = intervalUnit
+        for ((index, intervalUnit) in INTERVAL_UNITS.withIndex()) {
+            val (multiple, unit) = intervalUnit
             val quotient = time / multiple
             if (time > multiple * 1.5 || index == INTERVAL_UNITS.lastIndex) {
                 append(quotient)

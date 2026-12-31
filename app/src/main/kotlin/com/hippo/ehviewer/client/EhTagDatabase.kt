@@ -133,7 +133,7 @@ object EhTagDatabase {
         val input = if (group != null) tag else keyword
         val inputKey = input.toMatchKey()
         val matches = List(3) { mutableListOf<Suggestion>() }
-        for ([groupPrefix, tags] in groups) {
+        for ((groupPrefix, tags) in groups) {
             tags.forEachCandidate(this, inputKey) { entry ->
                 val name = entry.name
                 val nameRank = matchRank(entry.nameKey, inputKey, exact = translate || name == input)

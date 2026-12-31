@@ -362,7 +362,7 @@ class GalleryCommentsScene : ToolbarScene() {
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): InfoHolder = InfoHolder(inflater.inflate(R.layout.item_drawer_favorites, parent, false))
 
                 override fun onBindViewHolder(holder: InfoHolder, position: Int) {
-                    val [user, vote] = entries[position]
+                    val (user, vote) = entries[position]
                     holder.key.text = user
                     holder.value.text = vote
                 }

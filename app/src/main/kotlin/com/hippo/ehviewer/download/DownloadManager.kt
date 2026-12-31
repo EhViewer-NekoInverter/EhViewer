@@ -75,7 +75,7 @@ object DownloadManager : OnSpiderListener {
     }
 
     init {
-        val [allDownloadDirname, loadedLabels, allInfoList] = runBlocking(Dispatchers.IO) {
+        val (allDownloadDirname, loadedLabels, allInfoList) = runBlocking(Dispatchers.IO) {
             Triple(
                 EhDB.getAllDownloadDirname(),
                 EhDB.getAllDownloadLabelList(),

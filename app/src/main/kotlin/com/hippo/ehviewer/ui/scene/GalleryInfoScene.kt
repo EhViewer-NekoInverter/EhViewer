@@ -166,7 +166,7 @@ class GalleryInfoScene : ToolbarScene() {
         )
 
         override fun onBindViewHolder(holder: InfoHolder, position: Int) {
-            val [key, value] = entries[position]
+            val (key, value) = entries[position]
             holder.key.text = key
             holder.value.text = value
             holder.itemView.isEnabled = position != 0

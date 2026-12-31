@@ -505,7 +505,7 @@ class GalleryActivity :
             currentIndex < 0 -> null
             // Two pages are on screen, and the one that comes first is on the right when reading right to left
             currentEndIndex in currentIndex + 1 until size -> {
-                val [first, last] = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentEndIndex to currentIndex else currentIndex to currentEndIndex
+                val (first, last) = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentEndIndex to currentIndex else currentIndex to currentEndIndex
                 "${first + 1}-${last + 1}/$size"
             }
             else -> "${currentIndex + 1}/$size"

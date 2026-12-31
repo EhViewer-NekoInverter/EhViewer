@@ -58,8 +58,8 @@ internal class CookieSet(private val dao: CookiesDao, private val clock: () -> L
     }
 
     private suspend fun commit(previous: Map<CookieKey, Cookie>, next: Map<CookieKey, Cookie>, reset: Boolean) {
-        val removed = previous.filter { [key, cookie] -> cookie.persistent && cookie != next[key] }.keys.toList()
-        val added = next.filter { [key, cookie] -> cookie.persistent && cookie != previous[key] }.values.map { it.toCookie() }
+        val removed = previous.filter { (key, cookie) -> cookie.persistent && cookie != next[key] }.keys.toList()
+        val added = next.filter { (key, cookie) -> cookie.persistent && cookie != previous[key] }.values.map { it.toCookie() }
         // Cancellation must not interrupt publication after Room has committed the transaction.
         withContext(NonCancellable) {
             if (reset || removed.isNotEmpty() || added.isNotEmpty()) dao.applyChanges(reset, removed, added)

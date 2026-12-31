@@ -61,10 +61,10 @@ abstract class WebViewInterceptor(private val context: Context) : Interceptor {
 
     fun parseHeaders(headers: Headers): Map<String, String> = headers
         // Keeping unsafe header makes webview throw [net::ERR_INVALID_ARGUMENT]
-        .filter { [name, value] ->
+        .filter { (name, value) ->
             isRequestHeaderSafe(name, value)
         }
-        .groupBy(keySelector = { [name, _] -> name }) { [_, value] -> value }
+        .groupBy(keySelector = { (name, _) -> name }) { (_, value) -> value }
         .mapValues { it.value.firstOrNull().orEmpty() }
 
     fun createWebView(viewContext: Context = context): WebView = WebView(viewContext).apply {

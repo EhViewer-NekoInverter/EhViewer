@@ -74,7 +74,7 @@ object EhUtils {
         PRIVATE to arrayOf("private"),
         UNKNOWN to arrayOf("unknown"),
     )
-    private val CATEGORY_STRINGS = CATEGORY_VALUES.entries.map { [k, v] -> v to k }
+    private val CATEGORY_STRINGS = CATEGORY_VALUES.entries.map { (k, v) -> v to k }
 
     val isExHentai: Boolean
         get() = Settings.gallerySite == EhUrl.SITE_EX
