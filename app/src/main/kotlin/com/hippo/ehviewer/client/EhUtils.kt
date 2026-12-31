@@ -74,7 +74,7 @@ object EhUtils {
         PRIVATE to arrayOf("private"),
         UNKNOWN to arrayOf("unknown"),
     )
-    private val CATEGORY_STRINGS = CATEGORY_VALUES.entries.map { (k, v) -> v to k }
+    private val CATEGORY_STRINGS = CATEGORY_VALUES.entries.map { [k, v] -> v to k }
 
     val isExHentai: Boolean
         get() = Settings.gallerySite == EhUrl.SITE_EX
@@ -85,10 +85,10 @@ object EhUtils {
     )?.substringBefore("-")?.contains("q") == true
 
     fun getCategory(type: String?): Int {
-        for (entry in CATEGORY_STRINGS) {
-            for (str in entry.first) {
+        for ((first, second) in CATEGORY_STRINGS) {
+            for (str in first) {
                 if (str.equals(type, ignoreCase = true)) {
-                    return entry.second
+                    return second
                 }
             }
         }

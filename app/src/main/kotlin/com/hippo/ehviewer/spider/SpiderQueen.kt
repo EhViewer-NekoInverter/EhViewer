@@ -44,7 +44,6 @@ import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -342,11 +341,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
 
     fun save(index: Int, file: UniFile): Boolean {
         val state = getPageState(index)
-        return if (STATE_FINISHED != state) {
-            false
-        } else {
-            spiderDen.saveToUniFile(index, file)
-        }
+        return STATE_FINISHED == state && spiderDen.saveToUniFile(index, file)
     }
 
     fun save(index: Int, dir: UniFile, filename: String): UniFile? {
@@ -400,20 +395,17 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
     }
 
     /** Returns false if the tokens couldn't be loaded. */
-    private suspend fun getPTokenFromMultiPageViewer(gid: Long, token: String, spiderInfo: SpiderInfo): Boolean {
-        if (!isMPVAvailable()) return false
-        return runSuspendCatching {
-            EhEngine.getPTokenFromMultiPageViewer(
-                gid,
-                token,
-                GET_FULL_HASH,
-            ).forEachIndexed { index, pToken ->
-                spiderInfo.putPToken(index, pToken)
-            }
-        }.onFailure {
-            Log.e(TAG, "Error", it)
-        }.isSuccess
-    }
+    private suspend fun getPTokenFromMultiPageViewer(gid: Long, token: String, spiderInfo: SpiderInfo): Boolean = isMPVAvailable() && runSuspendCatching {
+        EhEngine.getPTokenFromMultiPageViewer(
+            gid,
+            token,
+            GET_FULL_HASH,
+        ).forEachIndexed { index, pToken ->
+            spiderInfo.putPToken(index, pToken)
+        }
+    }.onFailure {
+        Log.e(TAG, "Error", it)
+    }.isSuccess
 
     // Once the multipage viewer has failed or lacked a token, asking it again for every page would only multiply the requests
     @Volatile
@@ -572,7 +564,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
         fun updateRAList(list: List<Int>, cancelBounds: Pair<Int, Int> = 0 to Int.MAX_VALUE) {
             if (isDownloadMode) return
             synchronized(fetcherJobs) {
-                fetcherJobs.forEach { (i, job) ->
+                fetcherJobs.forEach { [i, job] ->
                     if ((i < cancelBounds.first || i > cancelBounds.second) && i !in foregroundPages) {
                         job.cancel()
                     }
@@ -587,7 +579,7 @@ class SpiderQueen private constructor(private val galleryInfo: GalleryInfo) : Co
 
         fun clearRAList() {
             synchronized(fetcherJobs) {
-                fetcherJobs.forEach { (_, job) ->
+                fetcherJobs.forEach { [_, job] ->
                     job.cancel(CancellationException(FORCE_RETRY))
                 }
                 foregroundPages.clear()

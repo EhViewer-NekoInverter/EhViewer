@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -110,7 +111,7 @@ open class ImageTexture(private val image: ImageWrapper) : Texture, Animatable {
                 val delayMs = image.prepareFrame()
                 frameDirty.value = true
                 invalidateSelf()
-                delay(delayMs)
+                delay(delayMs.milliseconds)
             }
         }
     }

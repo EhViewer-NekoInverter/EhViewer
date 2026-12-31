@@ -681,7 +681,6 @@
     <string name="kokomade_tip">Settings-&gt;Eh-&gt;Gallery Site-&gt;E-Hentai</string>
     <string name="no_browser_installed">Just install a browser please.</string>
     <string name="cloudflare_bypass_failed">Failed to bypass Cloudflare challenge</string>
-    <string name="open_in_webview">Open URL in WebView to finish the challenge?</string>
     <string name="information_webview_outdated">Please update the WebView app for better compatibility</string>
 
     <!-- Readable Time -->

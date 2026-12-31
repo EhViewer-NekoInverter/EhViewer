@@ -40,6 +40,7 @@ open class CheckTextView @JvmOverloads constructor(
     private var foregroundGravity = Gravity.FILL
 
     init {
+        @Suppress("UsePropertyAccessSyntax")
         context.withStyledAttributes(
             attrs,
             R.styleable.CheckTextView,

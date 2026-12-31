@@ -362,7 +362,7 @@ class GalleryCommentsScene : ToolbarScene() {
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): InfoHolder = InfoHolder(inflater.inflate(R.layout.item_drawer_favorites, parent, false))
 
                 override fun onBindViewHolder(holder: InfoHolder, position: Int) {
-                    val (user, vote) = entries[position]
+                    val [user, vote] = entries[position]
                     holder.key.text = user
                     holder.value.text = vote
                 }
@@ -414,7 +414,7 @@ class GalleryCommentsScene : ToolbarScene() {
         }
         AlertDialog.Builder(context)
             .setItems(menu.toTypedArray()) { _, which ->
-                if (which !in 0 until menuId.size) return@setItems
+                if (which !in menuId.indices) return@setItems
                 when (menuId[which]) {
                     R.id.copy -> requireActivity().addTextToClipboard(text, false)
                     R.id.block_commenter -> showFilterCommenterDialog(comment.user, position)

@@ -21,9 +21,6 @@ import android.os.Build
 import android.os.ext.SdkExtensions
 import androidx.annotation.ChecksSdkIntAtLeast
 
-@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.N)
-val isAtLeastN = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-
 @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
 val isAtLeastO = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 

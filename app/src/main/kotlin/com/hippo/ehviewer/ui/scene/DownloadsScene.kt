@@ -19,6 +19,7 @@ import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
@@ -327,8 +328,7 @@ class DownloadsScene :
     override fun onMenuItemClick(item: MenuItem): Boolean {
         val activity = mainActivity ?: return false
         val rv = recyclerView ?: return false
-        if (rv.isInCustomChoice) return false
-        return when (item.itemId) {
+        return !rv.isInCustomChoice && when (item.itemId) {
             R.id.action_filter -> {
                 AlertDialog.Builder(requireActivity())
                     .setSingleChoiceItems(R.array.download_state, type + 1) { dialog, which ->
@@ -584,7 +584,9 @@ class DownloadsScene :
                         }
                     }
                     lifecycleScope.launchIO {
-                        runCatching { files.forEach { it?.delete() } }
+                        files.forEach { file ->
+                            runCatching { file?.delete() }.onFailure { Log.w("DownloadsScene", "Unable to delete download files", it) }
+                        }
                     }
                 }
             }

@@ -85,7 +85,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
             imageCache.read(key) {
                 // Get extension
                 val extension = fixExtension("." + metadata.toFile().readText())
-                // Don't copy from cache if `download original image` enabled, ignore gif
+                // Don't copy from cache if `download original image` enabled, ignore GIF
                 if (skip && extension != GIF_IMAGE_EXTENSION) {
                     return false
                 }
@@ -227,8 +227,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
         // TODO: Use HttpEngine[https://developer.android.com/reference/android/net/http/HttpEngine] directly here if available
         // Since we don't want unnecessary copy between jvm heap & native heap
         nonCacheOkHttpClient.newCall(EhRequestBuilder(url, referer).build()).executeAsync().use {
-            if (it.code >= 400) return false
-            return saveFromHttpResponse(index, it, notifyProgress)
+            return it.code < 400 && saveFromHttpResponse(index, it, notifyProgress)
         }
     }
 
@@ -250,7 +249,7 @@ class SpiderDen(private val galleryInfo: GalleryInfo) {
                     }
                     // The file has to be on the storage before anything decodes it, which an SD card may do late
                     sink.flush()
-                    runCatching { output.fd.sync() }
+                    runCatching { output.fd.sync() }.onFailure { Log.w(TAG, "Unable to sync downloaded image", it) }
                 }
                 fileHashRegex.find(url)?.let {
                     val expected = it.groupValues[1]

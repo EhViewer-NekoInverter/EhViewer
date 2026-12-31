@@ -33,10 +33,7 @@ object FileUtils {
         return String.format(Locale.US, "%.1f %sB", bytes / unit.toDouble().pow(exp), prefix)
     }
     fun delete(file: File?): Boolean = file?.deleteRecursively() == true
-    fun deleteContent(file: File?): Boolean {
-        if (file == null) return false
-        return file.listFiles()?.all(File::deleteRecursively) != false
-    }
+    fun deleteContent(file: File?): Boolean = file != null && file.listFiles()?.all(File::deleteRecursively) != false
     fun sanitizeFilename(filename: String): String {
         var sanitized = filename.filterNot(forbiddenFilenameCharacters::contains)
         var byteCount = 0

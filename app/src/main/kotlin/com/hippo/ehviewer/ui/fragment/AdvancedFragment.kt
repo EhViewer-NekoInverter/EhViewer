@@ -52,6 +52,7 @@ import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -277,7 +278,7 @@ class AdvancedFragment : BasePreferenceFragment() {
                             favListUrlBuilder.setIndex(result.next, true)
                             setArgs(favListUrlBuilder.build())
                             viewLifecycleOwner.lifecycleScope.launch {
-                                delay(AppSettings.downloadDelay.toLong() + 100L)
+                                delay((AppSettings.downloadDelay.toLong() + 100L).milliseconds)
                                 enqueue(this@AdvancedFragment)
                             }
                         } else {

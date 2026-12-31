@@ -259,7 +259,7 @@ class GalleryListScene :
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val shouldRefreshAgain = helper?.shownViewIndex == 1
-        outState.putBoolean(KEY_HAS_FIRST_REFRESH, if (shouldRefreshAgain) false else hasFirstRefresh)
+        outState.putBoolean(KEY_HAS_FIRST_REFRESH, !shouldRefreshAgain && hasFirstRefresh)
         outState.putParcelable(KEY_LIST_URL_BUILDER, urlBuilder)
         outState.putInt(KEY_STATE, state)
     }

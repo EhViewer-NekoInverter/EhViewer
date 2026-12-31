@@ -80,7 +80,7 @@ class GalleryPreviewsScene : ToolbarScene() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val shouldRefreshAgain = helper?.shownViewIndex == 1
-        outState.putBoolean(KEY_HAS_FIRST_REFRESH, if (shouldRefreshAgain) false else hasFirstRefresh)
+        outState.putBoolean(KEY_HAS_FIRST_REFRESH, !shouldRefreshAgain && hasFirstRefresh)
         outState.putParcelable(KEY_GALLERY_INFO, galleryInfo)
     }
 

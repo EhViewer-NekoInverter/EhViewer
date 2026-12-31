@@ -168,7 +168,10 @@ class AnimatedWebPDrawable private constructor(
         paint.colorFilter = colorFilter
     }
 
-    @Deprecated("Deprecated in Java")
+    @Deprecated(
+        "Deprecated in Java",
+        ReplaceWith("PixelFormat.TRANSLUCENT", "android.graphics.PixelFormat"),
+    )
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     companion object {

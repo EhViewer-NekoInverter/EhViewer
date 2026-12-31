@@ -54,6 +54,9 @@ open class MaxSizeContainer @JvmOverloads constructor(
                 size = max
                 mode = MeasureSpec.AT_MOST
             }
+            MeasureSpec.EXACTLY -> {
+                // Nothing
+            }
         }
         return MeasureSpec.makeMeasureSpec(size, mode)
     }

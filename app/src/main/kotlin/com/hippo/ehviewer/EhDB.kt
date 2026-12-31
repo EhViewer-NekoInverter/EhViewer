@@ -294,6 +294,10 @@ object EhDB {
         }.getOrDefault(false)
     }
 
+    private inline fun importSection(name: String, block: () -> Unit) {
+        runCatching(block).onFailure { Log.w(TAG, "Unable to import $name", it) }
+    }
+
     /**
      * @return error string, null for no error
      */
@@ -306,28 +310,28 @@ object EhDB {
             try {
                 // Download label
                 val manager = DownloadManager
-                runCatching {
+                importSection("download labels") {
                     val downloadLabelList = oldDB.downloadLabelDao().list()
                     manager.addDownloadLabel(downloadLabelList)
                 }
                 // Downloads
-                runCatching {
+                importSection("downloads") {
                     val downloadInfoList = oldDB.downloadsDao().list()
                     manager.addDownload(downloadInfoList, false)
                 }
                 // Download dirname
-                runCatching {
+                importSection("download directories") {
                     oldDB.downloadDirnameDao().list().forEach {
                         putDownloadDirname(it.gid, it.dirname)
                     }
                 }
                 // History
-                runCatching {
+                importSection("history") {
                     val historyInfoList = oldDB.historyDao().list()
                     putHistoryInfo(historyInfoList)
                 }
                 // QuickSearch
-                runCatching {
+                importSection("quick searches") {
                     val quickSearchList = oldDB.quickSearchDao().list()
                     val currentQuickSearchList = db.quickSearchDao().list()
                     val importList = quickSearchList.mapNotNull { newQS ->
@@ -336,17 +340,17 @@ object EhDB {
                     importQuickSearch(importList)
                 }
                 // LocalFavorites
-                runCatching {
+                importSection("local favorites") {
                     oldDB.localFavoritesDao().list().forEach {
                         putLocalFavorites(it)
                     }
                 }
                 // Progress
-                runCatching {
+                importSection("reading progress") {
                     db.progressDao().insertOrIgnore(oldDB.progressDao().list())
                 }
                 // Filter
-                runCatching {
+                importSection("filters") {
                     val filterList = oldDB.filterDao().list()
                     val currentFilterList = db.filterDao().list()
                     filterList.forEach {

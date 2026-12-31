@@ -34,7 +34,7 @@ object AppLocale {
     private fun localeOf(language: String?): Locale? = language?.takeIf { it != SYSTEM }?.let(Locale::forLanguageTag)
 
     /** Applies [language], the saved one if it is null, to the resources of the application. */
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION", "UsePropertyAccessSyntax")
     fun apply(app: Context, language: String? = Settings.appLanguage) {
         // The system does it from Android 13 on
         if (isAtLeastT) return
@@ -45,6 +45,7 @@ object AppLocale {
     }
 
     /** A context that uses the chosen language, for components that get their own context from the system. */
+    @Suppress("UsePropertyAccessSyntax")
     fun wrap(base: Context): Context {
         if (isAtLeastT) return base
         val locale = localeOf(Settings.appLanguage) ?: return base

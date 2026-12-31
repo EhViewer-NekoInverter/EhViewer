@@ -129,11 +129,7 @@ open class EasyRecyclerView @JvmOverloads constructor(
      * is invalid
      * @see .setChoiceMode
      */
-    private fun isItemChecked(position: Int): Boolean = if (choiceMode != CHOICE_MODE_NONE) {
-        checkStates[position]
-    } else {
-        false
-    }
+    private fun isItemChecked(position: Int): Boolean = choiceMode != CHOICE_MODE_NONE && checkStates[position]
 
     /**
      * Returns the set of checked items in the list. The result is only valid if

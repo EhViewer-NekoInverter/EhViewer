@@ -107,9 +107,11 @@ class GalleryImageActions(
         originalPage = -1
         originalFilename = null
         if (uri == null || page < 0 || filename == null || info == null) return@registerForActivityResult
-        // The download may outlive this activity, so the grant must not end with it
-        runCatching {
+        // Try to retain write access if the download outlives this activity.
+        try {
             activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Unable to persist write access for the original image download", e)
         }
         // The progress and the result are told by notifications, so ask for the permission to show them
         if (isAtLeastT) (activity as? EhActivity)?.checkAndRequestNotificationPermission()
@@ -155,6 +157,7 @@ class GalleryImageActions(
         }
     }
 
+    @Suppress("UsePropertyAccessSyntax")
     fun copy(page: Int) {
         val provider = provider() ?: return
         val dir = AppConfig.externalCopyTempDir

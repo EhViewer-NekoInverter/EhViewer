@@ -21,15 +21,12 @@ import java.io.IOException
 import java.io.OutputStream
 
 object LogCat {
-    fun save(outputStream: OutputStream?): Boolean {
-        if (outputStream == null) return false
-        return try {
-            val process = ProcessBuilder("logcat", "-d").start()
-            process.inputStream.copyTo(outputStream)
-            true
-        } catch (e: IOException) {
-            Log.e("LogCat", "Error saving logcat output", e)
-            false
-        }
+    fun save(outputStream: OutputStream?): Boolean = outputStream != null && try {
+        val process = ProcessBuilder("logcat", "-d").start()
+        process.inputStream.copyTo(outputStream)
+        true
+    } catch (e: IOException) {
+        Log.e("LogCat", "Error saving logcat output", e)
+        false
     }
 }

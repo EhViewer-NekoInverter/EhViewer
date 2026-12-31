@@ -77,6 +77,7 @@ import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.ResourcesUtils
 import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.ViewUtils
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -405,7 +406,7 @@ class GalleryActivity :
         autoTransferJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    delay(Settings.turnPageInterval.coerceAtLeast(1) * 1000L)
+                    delay((Settings.turnPageInterval.coerceAtLeast(1) * 1000L).milliseconds)
                     pageTurn(false)
                 }
             }
@@ -504,7 +505,7 @@ class GalleryActivity :
             currentIndex < 0 -> null
             // Two pages are on screen, and the one that comes first is on the right when reading right to left
             currentEndIndex in currentIndex + 1 until size -> {
-                val (first, last) = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentEndIndex to currentIndex else currentIndex to currentEndIndex
+                val [first, last] = if (layoutMode == LayoutMode.RIGHT_TO_LEFT) currentEndIndex to currentIndex else currentIndex to currentEndIndex
                 "${first + 1}-${last + 1}/$size"
             }
             else -> "${currentIndex + 1}/$size"

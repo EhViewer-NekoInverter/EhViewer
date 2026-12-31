@@ -29,12 +29,12 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.Window
 import android.view.WindowManager
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.PopupWindow
 import android.widget.TextView
-import androidx.appcompat.view.WindowCallbackWrapper
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -147,7 +147,7 @@ internal fun showAddTagDialog(
     val originalCallback = window.callback
     val touchSlop = ViewConfiguration.get(input.context).scaledWindowTouchSlop
     val outsideFrame = Rect()
-    window.callback = object : WindowCallbackWrapper(originalCallback) {
+    window.callback = object : Window.Callback by originalCallback {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             val decor = window.decorView
             val isOutsideTap = event.actionMasked == MotionEvent.ACTION_UP &&
@@ -163,7 +163,7 @@ internal fun showAddTagDialog(
                     return true
                 }
             }
-            return super.dispatchTouchEvent(event)
+            return originalCallback.dispatchTouchEvent(event)
         }
     }
     var measuredWidth = -1

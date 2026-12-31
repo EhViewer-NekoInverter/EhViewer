@@ -26,7 +26,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -40,9 +39,6 @@ import com.hippo.easyrecyclerview.LayoutManagerUtils
 import com.hippo.easyrecyclerview.LayoutManagerUtils.OnScrollToPositionListener
 import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.R
-import com.hippo.ehviewer.client.EhUrl
-import com.hippo.ehviewer.client.exception.CloudflareBypassException
-import com.hippo.ehviewer.ui.WebViewActivity
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.getParcelableCompat
 import com.hippo.view.ViewTransition
@@ -347,13 +343,10 @@ class ContentLayout(
         fun isCurrentTask(taskId: Int): Boolean = currentTaskId == taskId
 
         protected abstract fun isDuplicate(d1: E, d2: E): Boolean
-        private fun removeDuplicateData(data: List<E>, start: Int, end: Int) {
-            val slicedData = items.slice(start.coerceAtLeast(0) until end.coerceAtMost(items.size))
-            items.dropWhile { d1 ->
-                slicedData.any { d2 ->
-                    isDuplicate(d1, d2)
-                }
-            }
+        private fun removeDuplicateData(data: List<E>, start: Int, end: Int): List<E> {
+            val existing = items.subList(start.coerceIn(0, items.size), end.coerceIn(0, items.size))
+            if (existing.isEmpty()) return data
+            return data.filterNot { incoming -> existing.any { isDuplicate(incoming, it) } }
         }
 
         protected open fun onAddData(data: List<E>) {}
@@ -414,8 +407,8 @@ class ContentLayout(
                         }
                     }
                     TYPE_PRE_PAGE, TYPE_PRE_PAGE_KEEP_POS -> {
-                        removeDuplicateData(data, 0, CHECK_DUPLICATE_RANGE)
-                        dataSize = data.size
+                        val uniqueData = removeDuplicateData(data, 0, CHECK_DUPLICATE_RANGE)
+                        dataSize = uniqueData.size
                         var i = 0
                         val n = pageDivider.size
                         while (i < n) {
@@ -429,7 +422,7 @@ class ContentLayout(
                         // assert startPage >= 0
                         if (items.isEmpty()) {
                             // OK, that's all
-                            if (data.isEmpty()) {
+                            if (uniqueData.isEmpty()) {
                                 // Ui change, show empty string
                                 refreshLayout.isRefreshing = false
                                 bottomProgress.hide()
@@ -451,15 +444,15 @@ class ContentLayout(
                                 }
                             }
                         } else {
-                            items.addAll(0, data)
-                            onAddData(data)
-                            notifyItemRangeInserted(0, data.size)
+                            items.addAll(0, uniqueData)
+                            onAddData(uniqueData)
+                            notifyItemRangeInserted(0, dataSize)
 
                             // Ui change, show content
                             refreshLayout.isRefreshing = false
                             bottomProgress.hide()
                             showContent()
-                            if (recyclerView.isAttachedToWindow) {
+                            if (dataSize > 0 && recyclerView.isAttachedToWindow) {
                                 // RecyclerView scroll
                                 if (currentTaskType == TYPE_PRE_PAGE_KEEP_POS) {
                                     recyclerView.stopScroll()
@@ -482,8 +475,8 @@ class ContentLayout(
                         }
                     }
                     TYPE_NEXT_PAGE, TYPE_NEXT_PAGE_KEEP_POS -> {
-                        removeDuplicateData(data, items.size - CHECK_DUPLICATE_RANGE, items.size)
-                        dataSize = data.size
+                        val uniqueData = removeDuplicateData(data, items.size - CHECK_DUPLICATE_RANGE, items.size)
+                        dataSize = uniqueData.size
                         val oldDataSize = items.size
                         pageDivider.add(oldDataSize + dataSize)
                         endPage++
@@ -492,7 +485,7 @@ class ContentLayout(
                         this.next = next
                         if (items.isEmpty()) {
                             // OK, that's all
-                            if (data.isEmpty()) {
+                            if (uniqueData.isEmpty()) {
                                 // Ui change, show empty string
                                 refreshLayout.isRefreshing = false
                                 bottomProgress.hide()
@@ -514,15 +507,15 @@ class ContentLayout(
                                 }
                             }
                         } else {
-                            items.addAll(data)
-                            onAddData(data)
+                            items.addAll(uniqueData)
+                            onAddData(uniqueData)
                             notifyItemRangeInserted(oldDataSize, dataSize)
 
                             // Ui change, show content
                             refreshLayout.isRefreshing = false
                             bottomProgress.hide()
                             showContent()
-                            if (recyclerView.isAttachedToWindow) {
+                            if (dataSize > 0 && recyclerView.isAttachedToWindow) {
                                 if (currentTaskType == TYPE_NEXT_PAGE_KEEP_POS) {
                                     recyclerView.stopScroll()
                                     recyclerView.smoothScrollBy(0, nextPageScrollSize)
@@ -581,7 +574,7 @@ class ContentLayout(
                         }
                     }
                     TYPE_REFRESH_PAGE -> {
-                        if (currentTaskPage < startPage || currentTaskPage >= endPage) {
+                        if (currentTaskPage !in startPage..<endPage) {
                             Log.e(
                                 TAG,
                                 "TYPE_REFRESH_PAGE, but currentTaskPage = " + currentTaskPage +
@@ -599,14 +592,14 @@ class ContentLayout(
                         val toRemove = items.subList(oldIndexStart, oldIndexEnd)
                         onRemoveData(toRemove)
                         toRemove.clear()
-                        removeDuplicateData(
+                        val uniqueData = removeDuplicateData(
                             data,
                             oldIndexStart - CHECK_DUPLICATE_RANGE,
                             oldIndexStart + CHECK_DUPLICATE_RANGE,
                         )
-                        val newIndexEnd = oldIndexStart + data.size
-                        items.addAll(oldIndexStart, data)
-                        onAddData(data)
+                        val newIndexEnd = oldIndexStart + uniqueData.size
+                        items.addAll(oldIndexStart, uniqueData)
+                        onAddData(uniqueData)
                         notifyDataSetChanged()
                         var i = currentTaskPage - startPage
                         val n = pageDivider.size
@@ -651,16 +644,6 @@ class ContentLayout(
                 } else {
                     showText(readableError)
                 }
-                if (e?.cause is CloudflareBypassException) {
-                    val dialog = AlertDialog.Builder(context)
-                        .setTitle(R.string.cloudflare_bypass_failed)
-                        .setMessage(R.string.open_in_webview)
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            context.startActivity(WebViewActivity.newIntent(context, EhUrl.host))
-                        }
-                    dialog.show()
-                }
             }
         }
 
@@ -700,7 +683,7 @@ class ContentLayout(
         }
 
         /**
-         * Show progress bar first, than do refresh
+         * Show progress bar first, then do refresh
          */
         fun refresh() {
             showProgressBar()

@@ -16,7 +16,7 @@
 package com.hippo.okhttp
 
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.util.webViewVersion
+import com.hippo.util.webViewVersion
 import okhttp3.Request
 
 val CHROME_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$webViewVersion.0.0.0 Mobile Safari/537.36"

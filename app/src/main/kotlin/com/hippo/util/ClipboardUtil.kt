@@ -31,6 +31,7 @@ import com.hippo.ehviewer.ui.scene.BaseScene
 
 fun Context.getClipboardManager(): ClipboardManager = requireNotNull(ContextCompat.getSystemService(this, ClipboardManager::class.java))
 
+@Suppress("UsePropertyAccessSyntax")
 fun Context.addTextToClipboard(text: CharSequence?, isSensitive: Boolean) {
     getClipboardManager().apply {
         setPrimaryClip(

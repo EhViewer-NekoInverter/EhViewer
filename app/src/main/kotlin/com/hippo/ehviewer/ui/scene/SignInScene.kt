@@ -17,6 +17,7 @@ package com.hippo.ehviewer.ui.scene
 
 import android.graphics.Paint
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -37,6 +38,7 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.scene.Announcer
 import com.hippo.util.ExceptionUtils
 import com.hippo.util.launchIO
+import com.hippo.util.runSuspendCatching
 import com.hippo.util.withUIContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -213,7 +215,11 @@ class SignInScene : SolidScene() {
                     EhCookieStore.copyCookie(EhUrl.DOMAIN_E, EhUrl.DOMAIN_EX, EhCookieStore.KEY_STAR)
 
                     // Get cookies for image limits
-                    launch { runCatching { EhEngine.getUConfig(EhUrl.URL_UCONFIG_E) } }
+                    launch {
+                        runSuspendCatching { EhEngine.getUConfig(EhUrl.URL_UCONFIG_E) }.onFailure {
+                            Log.w("SignInScene", "Unable to load image limit cookies", it)
+                        }
+                    }
 
                     // Sad panda check
                     EhEngine.getUConfig(EhUrl.URL_UCONFIG_EX)

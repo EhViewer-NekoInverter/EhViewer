@@ -19,15 +19,19 @@ package com.hippo.ehviewer.ui.fragment
 
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
 import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -37,9 +41,9 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.ui.scene.BaseScene
-import com.hippo.ehviewer.util.setDefaultSettings
 import com.hippo.ehviewer.widget.DialogWebChromeClient
 import com.hippo.util.launchUI
+import com.hippo.util.setDefaultSettings
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -59,23 +63,14 @@ class UConfigFragment : BaseFragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.activity_webview, container, false)
-        webView = view.findViewById<WebView>(R.id.webview).apply {
-            setBackgroundColor(requireActivity().theme.resolveColor(android.R.attr.colorBackground))
-            setDefaultSettings()
-            webViewClient = UConfigWebViewClient()
-            webChromeClient = DialogWebChromeClient(requireContext())
-        }
+        configureWebView(view.findViewById(R.id.webview))
         progress = view.findViewById(R.id.progress)
         return view
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        progress?.isVisible = true
-        viewLifecycleOwner.lifecycleScope.launchUI {
-            session = EhCookieStore.loadForWebView(url)
-            webView?.loadUrl(url)
-        }
+        webView?.let(::loadPage)
         showTip(R.string.apply_tip, BaseScene.LENGTH_LONG)
         requireActivity().addMenuProvider(
             object : MenuProvider {
@@ -96,6 +91,34 @@ class UConfigFragment : BaseFragment() {
         )
     }
 
+    private fun configureWebView(browser: WebView) {
+        webView = browser.apply {
+            setBackgroundColor(context.theme.resolveColor(android.R.attr.colorBackground))
+            setDefaultSettings()
+            webViewClient = UConfigWebViewClient()
+            webChromeClient = DialogWebChromeClient(context)
+        }
+    }
+
+    private fun loadPage(browser: WebView) {
+        loaded = false
+        progress?.isVisible = true
+        viewLifecycleOwner.lifecycleScope.launchUI {
+            session?.saveSettings()
+            val current = EhCookieStore.loadForWebView(url)
+            if (webView === browser) {
+                session = current
+                browser.loadUrl(url)
+            }
+        }
+    }
+
+    private fun destroyWebView(browser: WebView) {
+        if (webView === browser) webView = null
+        (browser.parent as? ViewGroup)?.removeView(browser)
+        browser.destroy()
+    }
+
     private fun apply() {
         webView?.loadUrl("javascript: document.getElementById('apply').children[0].click();")
     }
@@ -107,10 +130,10 @@ class UConfigFragment : BaseFragment() {
             }
         }
         session = null
-        super.onDestroyView()
-        webView?.destroy()
-        webView = null
+        loaded = false
+        webView?.let(::destroyWebView)
         progress = null
+        super.onDestroyView()
     }
 
     override val fragmentTitle: Int
@@ -121,13 +144,39 @@ class UConfigFragment : BaseFragment() {
             true
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (webView !== view) return
             progress?.isVisible = true
             loaded = false
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (webView !== view) return
             progress?.isVisible = false
             loaded = true
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            val parent = view.parent as? FrameLayout
+            val wasCurrent = webView === view
+            destroyWebView(view)
+            if (wasCurrent) {
+                loaded = false
+                progress?.isVisible = false
+                if (parent != null) {
+                    val retry = Button(parent.context).apply {
+                        setText(R.string.refresh)
+                        setOnClickListener { button ->
+                            parent.removeView(button)
+                            val browser = WebView(parent.context).apply { id = R.id.webview }
+                            configureWebView(browser)
+                            parent.addView(browser, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                            loadPage(browser)
+                        }
+                    }
+                    parent.addView(retry, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+                }
+            }
+            return true
         }
     }
 }

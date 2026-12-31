@@ -406,7 +406,7 @@ class MainActivity :
 
     private fun checkClipboardUrlInternal() {
         val text = this.getClipboardManager().getUrlFromClipboard(this)
-        val hashCode = text?.hashCode() ?: 0
+        val hashCode = text.hashCode()
         if (text != null && hashCode != 0 && Settings.clipboardTextHashCode != hashCode) {
             val announcer = createAnnouncerFromClipboardUrl(text)
             val view = snackBar

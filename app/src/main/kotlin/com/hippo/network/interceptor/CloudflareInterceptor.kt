@@ -20,6 +20,8 @@ package com.hippo.network.interceptor
 import android.content.Context
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -31,8 +33,9 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.exception.CloudflareBypassException
 import com.hippo.ehviewer.ui.dialog.showManualVerification
-import com.hippo.ehviewer.util.isWebViewOutdated
+import com.hippo.util.isWebViewOutdated
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -85,24 +88,26 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
     }
 
     private suspend fun resolveWithWebView(request: Request, call: Call) {
-        val webView = createWebView(MutableContextWrapper(context))
+        val browser = VerificationBrowser()
+        val webView = browser.view
         val success = try {
             coroutineScope {
                 var manual = false
-                val verification = async { verifyInWebView(request, webView) { manual } }
+                val verification = async { verifyInWebView(request, browser) { manual } }
                 try {
                     // Time out the wait, not the verification running in the parent scope.
-                    val silentResult = withTimeoutOrNull(20_000L) { verification.await() }
+                    val silentResult = withTimeoutOrNull(20_000L.milliseconds) { verification.await() }
                         ?: if (verification.isCompleted) verification.await() else null
                     when (silentResult) {
                         true -> true
                         false -> null
                         null -> withManualVerification(call) {
+                            if (browser.rendererGone) return@withManualVerification false
                             val currentUrl = webView.url
                             if (currentUrl != null && !isVerificationOrigin(request.url, currentUrl)) return@withManualVerification false
                             manual = true
                             showManualVerification(request, call, webView) {
-                                if (webView.url?.let { isVerificationOrigin(request.url, it) } == true) {
+                                if (!browser.rendererGone && webView.url?.let { isVerificationOrigin(request.url, it) } == true) {
                                     webView.evaluateJavascript(APPLY_VERIFICATION_PAGE_STYLES, null)
                                 }
                                 verification.await()
@@ -114,8 +119,7 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
                 }
             }
         } finally {
-            webView.stopLoading()
-            webView.destroy()
+            browser.close()
         }
         if (success == true) return
 
@@ -128,12 +132,11 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
     }
 
     private suspend fun retryManualVerification(request: Request, call: Call): Boolean = withManualVerification(call) {
-        val webView = createWebView(MutableContextWrapper(context))
+        val browser = VerificationBrowser()
         try {
-            showManualVerification(request, call, webView) { verifyInWebView(request, webView) { true } }
+            showManualVerification(request, call, browser.view) { verifyInWebView(request, browser) { true } }
         } finally {
-            webView.stopLoading()
-            webView.destroy()
+            browser.close()
         }
     }
 
@@ -152,14 +155,34 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
         return target.isHttps && target.host == origin.host && target.port == origin.port
     }
 
+    private inner class VerificationBrowser {
+        val view = createWebView(MutableContextWrapper(context))
+        var rendererGone = false
+            private set
+
+        fun onRendererGone() {
+            if (rendererGone) return
+            rendererGone = true
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
+
+        fun close() {
+            if (rendererGone) return
+            view.stopLoading()
+            view.destroy()
+        }
+    }
+
     private suspend fun verifyInWebView(
         request: Request,
-        webView: WebView,
+        browser: VerificationBrowser,
         isManual: () -> Boolean,
     ): Boolean = coroutineScope {
+        val webView = browser.view
         val origin = request.url
         val originalUrl = origin.toString()
-        val session = EhCookieStore.loadForWebView(originalUrl) { it.name != EhCookieStore.KEY_CLOUDFLARE }
+        var session: EhCookieStore.WebViewSession? = null
         val result = CompletableDeferred<Boolean>()
         var challengeFound = false
         webView.webViewClient = object : WebViewClient() {
@@ -175,7 +198,8 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
             override fun onPageFinished(view: WebView, url: String) {
                 if (result.isCompleted || (isManual() && url != view.url)) return
                 launch {
-                    if (session.saveFromWebView { it.name == EhCookieStore.KEY_CLOUDFLARE }) {
+                    val current = session ?: return@launch
+                    if (current.saveFromWebView { it.name == EhCookieStore.KEY_CLOUDFLARE }) {
                         result.complete(true)
                     } else if (isManual()) {
                         if (!result.isCompleted && url == view.url && isVerificationOrigin(origin, url)) {
@@ -187,7 +211,6 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
                 }
             }
 
-            @Suppress("AssignedValueIsNeverRead")
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (!request.isForMainFrame) return
                 if (response.statusCode in ERROR_CODES) {
@@ -200,7 +223,15 @@ class CloudflareInterceptor(val context: Context) : WebViewInterceptor(context) 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) result.complete(false)
             }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                browser.onRendererGone()
+                result.complete(false)
+                return true
+            }
         }
+        session = EhCookieStore.loadForWebView(originalUrl) { it.name != EhCookieStore.KEY_CLOUDFLARE }
+        if (browser.rendererGone) return@coroutineScope false
         val headers = if (isManual()) emptyMap() else parseHeaders(request.headers.newBuilder().removeAll("Cookie").build())
         webView.loadUrl(originalUrl, headers)
         result.await()

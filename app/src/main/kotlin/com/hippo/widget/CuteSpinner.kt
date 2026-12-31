@@ -24,34 +24,23 @@ import android.widget.ArrayAdapter
 import androidx.appcompat.widget.AppCompatSpinner
 import com.hippo.ehviewer.R
 
-open class CuteSpinner : AppCompatSpinner {
-    constructor(context: Context) : super(context) {
-        init(context, null, androidx.appcompat.R.attr.spinnerStyle)
-    }
+// AppCompatSpinner uses this sentinel to read the mode from the theme or XML.
+private const val MODE_THEME = -1
 
-    constructor(context: Context, mode: Int) : super(context, mode) {
-        init(context, null, androidx.appcompat.R.attr.spinnerStyle)
-    }
+open class CuteSpinner @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = androidx.appcompat.R.attr.spinnerStyle,
+    mode: Int = MODE_THEME,
+    popupTheme: Resources.Theme? = null,
+) : AppCompatSpinner(context, attrs, defStyleAttr, mode, popupTheme) {
 
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
-        init(context, attrs, androidx.appcompat.R.attr.spinnerStyle)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(context, attrs, defStyleAttr) {
-        init(context, attrs, defStyleAttr)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int, mode: Int) : super(context, attrs, defStyleAttr, mode) {
-        init(context, attrs, defStyleAttr)
-    }
-
-    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int, mode: Int, popupTheme: Resources.Theme?) :
-        super(context, attrs, defStyleAttr, mode, popupTheme) {
-        init(context, attrs, defStyleAttr)
+    init {
+        applyEntries(context, attrs, defStyleAttr)
     }
 
     @SuppressLint("CustomViewStyleable")
-    private fun init(context: Context, attrs: AttributeSet?, defStyleAttr: Int) {
+    private fun applyEntries(context: Context, attrs: AttributeSet?, defStyleAttr: Int) {
         val attributes = context.obtainStyledAttributes(attrs, androidx.appcompat.R.styleable.Spinner, defStyleAttr, 0)
         try {
             val entries = attributes.getTextArray(androidx.appcompat.R.styleable.Spinner_android_entries)

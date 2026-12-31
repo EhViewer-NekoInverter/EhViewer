@@ -33,6 +33,7 @@ import android.widget.PopupWindow
 import android.widget.RelativeLayout
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.graphics.withTranslation
 import com.hippo.ehviewer.R
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
@@ -100,7 +101,7 @@ class Slider @JvmOverloads constructor(
                 }
                 invalidate()
             }
-            listener?.onSetProgress(this, newProgress, oldProgress, false, true)
+            listener?.onSetProgress(this, newProgress, oldProgress, byUser = false, confirm = true)
         }
 
     init {
@@ -270,25 +271,33 @@ class Slider @JvmOverloads constructor(
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         } else {
             val halfThickness = thickness / 2
-            val saved = canvas.save()
-            canvas.translate(0f, paddingTop + (height - paddingTop - paddingBottom).toFloat() / 2)
-            val currentX = paddingLeft + radius + (width - radius - radius - paddingLeft - paddingRight) *
-                (if (reverse) 1f - drawPercent else drawPercent)
-            leftRect.set(paddingLeft + radius, -halfThickness, currentX, halfThickness)
-            rightRect.set(currentX, -halfThickness, width - paddingRight - radius, halfThickness)
-            if (reverse) {
-                canvas.drawRect(rightRect, paint)
-                canvas.drawRect(leftRect, bgPaint)
-            } else {
-                canvas.drawRect(leftRect, paint)
-                canvas.drawRect(rightRect, bgPaint)
+            canvas.withTranslation(
+                0f,
+                paddingTop + (height - paddingTop - paddingBottom).toFloat() / 2,
+            ) {
+                val currentX =
+                    paddingLeft + radius + (width - radius - radius - paddingLeft - paddingRight) *
+                        (if (reverse) 1f - drawPercent else drawPercent)
+                leftRect.set(paddingLeft + radius, -halfThickness, currentX, halfThickness)
+                rightRect.set(
+                    currentX,
+                    -halfThickness,
+                    width - paddingRight - radius,
+                    halfThickness,
+                )
+                if (reverse) {
+                    canvas.drawRect(rightRect, paint)
+                    canvas.drawRect(leftRect, bgPaint)
+                } else {
+                    canvas.drawRect(leftRect, paint)
+                    canvas.drawRect(rightRect, bgPaint)
+                }
+                val scale = 1f - drawBubbleScale
+                if (scale != 0f) {
+                    canvas.scale(scale, scale, currentX, 0f)
+                    canvas.drawCircle(currentX, 0f, radius, paint)
+                }
             }
-            val scale = 1f - drawBubbleScale
-            if (scale != 0f) {
-                canvas.scale(scale, scale, currentX, 0f)
-                canvas.drawCircle(currentX, 0f, radius, paint)
-            }
-            canvas.restoreToCount(saved)
         }
     }
 
@@ -319,7 +328,7 @@ class Slider @JvmOverloads constructor(
             if (targetProgress != value) {
                 targetProgress = value
                 startProgressAnimation(newPercent)
-                listener?.onSetProgress(this, progress, value, true, false)
+                listener?.onSetProgress(this, progress, value, byUser = true, confirm = false)
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 checkForShowBubble?.let { SimpleHandler.instance.removeCallbacks(it) }
@@ -334,7 +343,7 @@ class Slider @JvmOverloads constructor(
                     currentProgress = value
                     percent = drawPercent
                 }
-                listener?.onSetProgress(this, value, oldProgress, true, true)
+                listener?.onSetProgress(this, value, oldProgress, byUser = true, confirm = true)
             }
         }
         return true

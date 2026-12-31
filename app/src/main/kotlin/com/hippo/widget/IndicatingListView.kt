@@ -24,6 +24,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.widget.ListView
+import androidx.core.graphics.withTranslation
 import com.hippo.ehviewer.R
 
 class IndicatingListView @JvmOverloads constructor(
@@ -53,16 +54,15 @@ class IndicatingListView @JvmOverloads constructor(
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
-        val restoreCount = canvas.save()
-        canvas.translate(scrollX.toFloat(), scrollY.toFloat())
-        if (canScrollVertically(-1)) {
-            temp.set(0, 0, width, indicatorHeight)
-            canvas.drawRect(temp, paint)
+        canvas.withTranslation(scrollX.toFloat(), scrollY.toFloat()) {
+            if (canScrollVertically(-1)) {
+                temp.set(0, 0, width, indicatorHeight)
+                canvas.drawRect(temp, paint)
+            }
+            if (canScrollVertically(1)) {
+                temp.set(0, height - indicatorHeight, width, height)
+                canvas.drawRect(temp, paint)
+            }
         }
-        if (canScrollVertically(1)) {
-            temp.set(0, height - indicatorHeight, width, height)
-            canvas.drawRect(temp, paint)
-        }
-        canvas.restoreToCount(restoreCount)
     }
 }

@@ -48,7 +48,7 @@ object ArchiveParser {
             }
         }
         PATTERN_HATH_ARCHIVE.findAll(body).forEach { matchResult ->
-            val (res, name, size, cost) = matchResult.groupValues.slice(1..4)
+            val [res, name, size, cost] = matchResult.groupValues.slice(1..4)
                 .map { ParserUtils.trim(it) }
             val item = Archive(res, name, size, cost, true)
             archiveList.add(item)

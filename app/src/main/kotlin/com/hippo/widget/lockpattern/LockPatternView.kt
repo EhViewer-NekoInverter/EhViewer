@@ -166,7 +166,7 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
             if (divisor > 0) {
                 var fillRow = last.row
                 var fillColumn = last.column
-                for (i in 1 until divisor) {
+                repeat(divisor - 1) {
                     fillRow += dRow / divisor
                     fillColumn += dColumn / divisor
                     if (!drawLookup[fillRow][fillColumn]) addCellToPattern(cells[fillRow][fillColumn])

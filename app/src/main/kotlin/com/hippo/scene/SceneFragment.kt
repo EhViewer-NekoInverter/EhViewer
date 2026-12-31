@@ -83,8 +83,8 @@ open class SceneFragment : Fragment() {
     }
 
     fun returnResult(stage: StageActivity) {
-        requests.forEach { (tag, code) ->
-            stage.findSceneByTag(tag)?.onSceneResult(code, resultCode, result)
+        requests.forEach { (sceneTag, requestCode) ->
+            stage.findSceneByTag(sceneTag)?.onSceneResult(requestCode, resultCode, result)
         }
         requests.clear()
     }

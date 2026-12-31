@@ -57,13 +57,7 @@ class SearchBarMover(private val helper: Helper, private val searchBar: View, va
             true
         } else {
             val recyclerView = helper.getValidRecyclerView() ?: return
-            if (!recyclerView.isShown) {
-                true
-            } else if (recyclerView.computeVerticalScrollOffset() < searchBar.bottom) {
-                true
-            } else {
-                ViewUtils.bottomWithTranslation(searchBar).toInt() > searchBar.height / 2
-            }
+            !recyclerView.isShown || recyclerView.computeVerticalScrollOffset() < searchBar.bottom || ViewUtils.bottomWithTranslation(searchBar).toInt() > searchBar.height / 2
         }
         val offset = if (show) -searchBar.translationY.toInt() else -ViewUtils.bottomWithTranslation(searchBar).toInt()
         move(show, offset, animation)

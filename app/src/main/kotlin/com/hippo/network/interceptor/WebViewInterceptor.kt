@@ -20,7 +20,7 @@ package com.hippo.network.interceptor
 import android.content.Context
 import android.webkit.WebSettings
 import android.webkit.WebView
-import com.hippo.ehviewer.util.setDefaultSettings
+import com.hippo.util.setDefaultSettings
 import java.util.Locale
 import okhttp3.Headers
 import okhttp3.Interceptor
@@ -61,10 +61,10 @@ abstract class WebViewInterceptor(private val context: Context) : Interceptor {
 
     fun parseHeaders(headers: Headers): Map<String, String> = headers
         // Keeping unsafe header makes webview throw [net::ERR_INVALID_ARGUMENT]
-        .filter { (name, value) ->
+        .filter { [name, value] ->
             isRequestHeaderSafe(name, value)
         }
-        .groupBy(keySelector = { (name, _) -> name }) { (_, value) -> value }
+        .groupBy(keySelector = { [name, _] -> name }) { [_, value] -> value }
         .mapValues { it.value.firstOrNull().orEmpty() }
 
     fun createWebView(viewContext: Context = context): WebView = WebView(viewContext).apply {
@@ -76,8 +76,7 @@ abstract class WebViewInterceptor(private val context: Context) : Interceptor {
 private fun isRequestHeaderSafe(name: String, value: String): Boolean {
     val name = name.lowercase(Locale.ENGLISH)
     val value = value.lowercase(Locale.ENGLISH)
-    if (name in unsafeHeaderNames || name.startsWith("proxy-")) return false
-    return !(name == "connection" && value == "upgrade")
+    return !(name in unsafeHeaderNames || name.startsWith("proxy-")) && !(name == "connection" && value == "upgrade")
 }
 
 private val unsafeHeaderNames = setOf(

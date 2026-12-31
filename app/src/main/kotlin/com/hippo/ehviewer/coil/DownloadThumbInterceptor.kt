@@ -31,7 +31,7 @@ object DownloadThumbInterceptor : Interceptor {
     const val THUMB_FILE = ".thumb"
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val magicOrUrl = chain.request.data as? String ?: return chain.proceed()
-        val (url, location) = decodeMagicRequestOrUrl(magicOrUrl)
+        val [url, location] = decodeMagicRequestOrUrl(magicOrUrl)
         location ?: return chain.proceed()
         return withIOContext {
             val thumb = downloadLocation?.subFile(location)?.subFile(THUMB_FILE)

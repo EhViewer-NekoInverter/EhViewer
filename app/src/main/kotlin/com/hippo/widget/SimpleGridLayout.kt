@@ -18,6 +18,7 @@ package com.hippo.widget
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isGone
 import com.hippo.ehviewer.R
@@ -60,13 +61,24 @@ open class SimpleGridLayout(
         check(columnCount > 0) { "Column count can't be $columnCount" }
         if (this.columnCount != columnCount) {
             this.columnCount = columnCount
+            ensureRowCapacity()
             requestLayout()
         }
     }
 
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        ensureRowCapacity()
+    }
+
+    private fun ensureRowCapacity() {
+        val required = MathUtils.ceilDivide(childCount, columnCount)
+        if (required > rowHeights.size) {
+            rowHeights = IntArray(max(required, rowHeights.size * 2))
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val maxRowCount = MathUtils.ceilDivide(childCount, columnCount)
-        if (rowHeights.size != maxRowCount) rowHeights = IntArray(maxRowCount)
         val heights = rowHeights
         val widthMode = MeasureSpec.getMode(widthMeasureSpec)
         val heightMode = MeasureSpec.getMode(heightMeasureSpec)

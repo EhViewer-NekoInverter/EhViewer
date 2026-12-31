@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 package com.hippo.ehviewer.preference
 
 import android.content.Context
@@ -78,6 +79,7 @@ class ImageLimitsPreference(
         }
     }
 
+    @Suppress("DestructingShortFormNameMismatch")
     private fun formatCurrent(): String {
         val (current, maximum, _) = limits
         return when (maximum) {
@@ -112,6 +114,7 @@ class ImageLimitsPreference(
         }
     }
 
+    @Suppress("DestructingShortFormNameMismatch")
     private suspend fun bind() {
         val (_, maximum, resetCost) = limits
         val (fundsGP, fundsC) = funds

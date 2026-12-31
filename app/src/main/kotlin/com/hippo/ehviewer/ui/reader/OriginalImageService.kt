@@ -165,7 +165,7 @@ class OriginalImageService : Service() {
                     }
                 }
                 // The file may be opened right after the notification, an SD card could still be missing its tail
-                (it as? FileOutputStream)?.let { stream -> runCatching { stream.fd.sync() } }
+                (it as? FileOutputStream)?.let { stream -> runCatching { stream.fd.sync() }.onFailure { Log.w(TAG, "Unable to sync original image", it) } }
             }
             succeeded = true
         } catch (e: CancellationException) {
@@ -178,9 +178,9 @@ class OriginalImageService : Service() {
         } finally {
             withContext(NonCancellable) {
                 releaseSpiderQueen(queen, SpiderQueen.MODE_READ)
-                runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.onFailure { Log.w(TAG, "Unable to release write permission", it) }
                 // Don't leave a partial file behind
-                if (!succeeded) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                if (!succeeded) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }.onFailure { Log.w(TAG, "Unable to delete incomplete image", it) }
             }
         }
         finish(id, filename, error)

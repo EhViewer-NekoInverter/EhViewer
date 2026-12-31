@@ -318,7 +318,7 @@ internal class ScrollLayoutManager(context: Context, galleryView: GalleryView, p
 
     private fun getBottomState() {
         var bottom = offsetY
-        for ((i, page) in pages.withIndex()) {
+        for ([i, page] in pages.withIndex()) {
             if (i != 0) bottom += interval
             bottom += page.height
         }

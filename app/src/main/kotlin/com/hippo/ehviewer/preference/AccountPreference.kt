@@ -19,6 +19,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.util.AttributeSet
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -37,7 +38,9 @@ import com.hippo.util.ReadableTime
 import com.hippo.util.addTextToClipboard
 import com.hippo.util.launchIO
 import com.hippo.util.launchUI
+import com.hippo.util.runSuspendCatching
 import com.hippo.util.withUIContext
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -106,7 +109,7 @@ class AccountPreference(
                         BaseScene.LENGTH_SHORT,
                     )
                 }
-                delay(1500)
+                delay(1500.milliseconds)
                 withUIContext {
                     val intent = Intent(activity, MainActivity::class.java)
                         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -136,7 +139,9 @@ class AccountPreference(
                 EhUrl.HOST_EX.toHttpUrl(),
                 EhCookieStore.KEY_IGNEOUS,
             )
-            runCatching { EhEngine.getUConfig(EhUrl.URL_UCONFIG_EX) }
+            runSuspendCatching { EhEngine.getUConfig(EhUrl.URL_UCONFIG_EX) }.onFailure {
+                Log.w("AccountPreference", "Unable to refresh account settings", it)
+            }
             withUIContext {
                 updateMessage(dialog)
                 if (dialog === accountDialog) refreshButton.isEnabled = true

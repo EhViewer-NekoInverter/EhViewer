@@ -69,7 +69,7 @@ class FabLayout @JvmOverloads constructor(
     private val secondaryFabCount: Int
         get() = 0.coerceAtLeast(childCount - 1)
 
-    fun secondaryFabAt(index: Int): FloatingActionButton? = if (index < 0 || index >= secondaryFabCount) {
+    fun secondaryFabAt(index: Int): FloatingActionButton? = if (index !in 0..<secondaryFabCount) {
         null
     } else {
         getChildAt(index) as FloatingActionButton

@@ -16,16 +16,19 @@
 package com.hippo.ehviewer.client
 
 import android.webkit.CookieManager
+import android.webkit.ValueCallback
 import com.hippo.ehviewer.EhApplication
 import com.hippo.network.CookieKey
 import com.hippo.network.CookieSet
 import com.hippo.network.CookiesDatabase
 import java.io.IOException
 import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -116,12 +119,20 @@ object EhCookieStore : CookieJar, Interceptor {
             val cookies = getCookies(url.toHttpUrl()).filter(filter)
             val manager = CookieManager.getInstance()
             currentSession = null
-            suspendCoroutine { continuation -> manager.removeAllCookies { continuation.resume(Unit) } }
+            awaitCookieMutation { callback -> manager.removeAllCookies(callback) }
             for (cookie in cookies) {
-                suspendCoroutine { continuation -> manager.setCookie(url, cookie.toString()) { continuation.resume(Unit) } }
+                awaitCookieMutation { callback -> manager.setCookie(url, cookie.toString(), callback) }
             }
             ensureActive()
             WebViewSession(url).also { currentSession = it }
+        }
+    }
+
+    private suspend fun awaitCookieMutation(start: (ValueCallback<Boolean>) -> Unit) {
+        currentCoroutineContext().ensureActive()
+        // CookieManager cannot cancel an in-flight write. Keep the lock until its callback arrives.
+        withContext(NonCancellable) {
+            suspendCancellableCoroutine { continuation -> start { continuation.resume(Unit) } }
         }
     }
 

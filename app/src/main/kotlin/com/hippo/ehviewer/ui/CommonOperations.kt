@@ -38,14 +38,12 @@ import com.hippo.util.withUIContext
 import com.hippo.yorozuya.collect.LongList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 object CommonOperations {
-    @OptIn(ExperimentalCoroutinesApi::class)
     private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private fun doAddToFavorites(
         activity: Activity,
@@ -195,7 +193,7 @@ object CommonOperations {
         galleryInfos: List<GalleryInfo>,
         forceDefault: Boolean,
     ) {
-        val (existing, toAdd) = galleryInfos.partition { DownloadManager.containDownloadInfo(it.gid) }
+        val [existing, toAdd] = galleryInfos.partition { DownloadManager.containDownloadInfo(it.gid) }
         if (existing.isNotEmpty()) {
             val toStart = LongList(existing.mapTo(mutableListOf()) { it.gid })
             val intent = Intent(activity, DownloadService::class.java).apply {

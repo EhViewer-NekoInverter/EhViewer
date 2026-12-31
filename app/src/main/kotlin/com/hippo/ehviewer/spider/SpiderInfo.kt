@@ -24,6 +24,8 @@ import com.hippo.unifile.openInputStream
 import com.hippo.unifile.openOutputStream
 import com.hippo.util.runSuspendCatching
 import com.hippo.yorozuya.NumberUtils
+import java.io.EOFException
+import java.io.IOException
 import java.io.InputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.Cbor
@@ -128,18 +130,20 @@ private fun readLegacySpiderInfo(inputStream: InputStream): SpiderInfo? {
     val pages = readInt()
     if (gid == -1L || pages <= 0) return null
     val pTokenMap = mutableMapOf<Int, String>()
-    runCatching {
-        while (true) {
-            val line = read()
-            val pos = line.indexOf(" ")
-            if (pos > 0) {
-                val index = line.substring(0, pos).toInt()
-                val pToken = line.substring(pos + 1)
-                if (pToken.isNotEmpty()) {
-                    pTokenMap[index] = pToken
-                }
-            }
+    while (true) {
+        val line = try {
+            read()
+        } catch (_: EOFException) {
+            break
+        } catch (e: IOException) {
+            Log.w(TAG, "Unable to read remaining legacy page tokens", e)
+            break
         }
+        val pos = line.indexOf(' ')
+        if (pos <= 0) continue
+        val index = line.substring(0, pos).toIntOrNull() ?: break
+        val pToken = line.substring(pos + 1)
+        if (pToken.isNotEmpty()) pTokenMap[index] = pToken
     }
     return SpiderInfo(gid, token, pages, pTokenMap, startPage, previewPages, previewPerPage)
 }

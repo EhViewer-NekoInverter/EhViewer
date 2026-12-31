@@ -25,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.hippo.ehviewer.EhApplication
 import com.hippo.yorozuya.LayoutUtils
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,10 +59,10 @@ internal suspend fun showManualVerification(request: Request, call: Call, browse
         activity.lifecycle.addObserver(observer)
         dialog.setCanceledOnTouchOutside(false)
         dialog.show()
-        return withTimeoutOrNull(120_000L) {
+        return withTimeoutOrNull(120_000L.milliseconds) {
             val verification = launch { result.complete(awaitVerification()) }
             val cancellation = launch {
-                while (!call.isCanceled()) delay(500L)
+                while (!call.isCanceled()) delay(500L.milliseconds)
                 result.complete(false)
             }
             try {

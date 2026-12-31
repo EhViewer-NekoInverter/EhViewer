@@ -23,7 +23,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
@@ -128,7 +128,7 @@ object ReadableTime {
             }
             diff < WEEK_MILLIS -> appResources.getString(R.string.some_days_ago, (diff / DAY_MILLIS).toInt())
             else -> {
-                val timeZone = TimeZone.currentSystemDefault()
+                val timeZone = TimeZoneContext.System.currentTimeZone()
                 val nowDate = nowInstant.toLocalDateTime(timeZone).date
                 val timeDate = time.toLocalDateTime(timeZone).date
                 val nowYear = nowDate.year
@@ -144,8 +144,8 @@ object ReadableTime {
     }
 
     fun getShortTimeInterval(time: Long): String = buildString {
-        for ((index, intervalUnit) in INTERVAL_UNITS.withIndex()) {
-            val (multiple, unit) = intervalUnit
+        for ([index, intervalUnit] in INTERVAL_UNITS.withIndex()) {
+            val [multiple, unit] = intervalUnit
             val quotient = time / multiple
             if (time > multiple * 1.5 || index == INTERVAL_UNITS.lastIndex) {
                 append(quotient)
@@ -156,7 +156,7 @@ object ReadableTime {
         }
     }
 
-    fun getFilenamableTime(time: Instant = Clock.System.now()): String = FILENAMABLE_DATE_FORMAT.format(time.toLocalDateTime(TimeZone.currentSystemDefault()))
+    fun getFilenamableTime(time: Instant = Clock.System.now()): String = FILENAMABLE_DATE_FORMAT.format(time.toLocalDateTime(TimeZoneContext.System.currentTimeZone()))
 
-    fun getShortTime(time: Long): String = DATE_FORMAT_SHORT.format(time.toLocalDateTime(TimeZone.currentSystemDefault()))
+    fun getShortTime(time: Long): String = DATE_FORMAT_SHORT.format(time.toLocalDateTime(TimeZoneContext.System.currentTimeZone()))
 }

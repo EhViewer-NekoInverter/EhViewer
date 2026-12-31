@@ -388,7 +388,7 @@ object GalleryDetailParser {
             val c5 = JsoupUtils.getElementByClass(element, "c5")
             if (c5 != null) {
                 val es = c5.children()
-                if (!es.isEmpty()) {
+                if (es.isNotEmpty()) {
                     comment.score = NumberUtils.parseIntOr(
                         es[0].text().trim(),
                         0,

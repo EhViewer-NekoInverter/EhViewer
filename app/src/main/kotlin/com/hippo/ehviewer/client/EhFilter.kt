@@ -21,18 +21,23 @@ import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.dao.Filter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 object EhFilter {
-    private val titleFilters = mutableListOf<Filter>()
-    private val uploaderFilters = mutableListOf<Filter>()
-    private val tagFilters = mutableListOf<Filter>()
-    private val tagNamespaceFilters = mutableListOf<Filter>()
-    private val commenterFilters = mutableListOf<Filter>()
-    private val commentFilters = mutableListOf<Filter>()
+    val titleFilterList: List<Filter>
+        field = mutableListOf<Filter>()
+    val uploaderFilterList: List<Filter>
+        field = mutableListOf<Filter>()
+    val tagFilterList: List<Filter>
+        field = mutableListOf<Filter>()
+    val tagNamespaceFilterList: List<Filter>
+        field = mutableListOf<Filter>()
+    val commenterFilterList: List<Filter>
+        field = mutableListOf<Filter>()
+    val commentFilterList: List<Filter>
+        field = mutableListOf<Filter>()
 
     private const val MODE_TITLE = 0
     const val MODE_UPLOADER = 1
@@ -42,7 +47,6 @@ object EhFilter {
     private const val MODE_COMMENT = 5
     private val TAG = EhFilter::class.java.simpleName
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     init {
@@ -50,36 +54,23 @@ object EhFilter {
             when (filter.mode) {
                 MODE_TITLE -> {
                     filter.text = filter.text?.lowercase()
-                    filter.text?.let { titleFilters.add(filter) }
+                    filter.text?.let { titleFilterList.add(filter) }
                 }
                 MODE_TAG -> {
                     filter.text = filter.text?.lowercase()
-                    filter.text?.let { tagFilters.add(filter) }
+                    filter.text?.let { tagFilterList.add(filter) }
                 }
                 MODE_TAG_NAMESPACE -> {
                     filter.text = filter.text?.lowercase()
-                    filter.text?.let { tagNamespaceFilters.add(filter) }
+                    filter.text?.let { tagNamespaceFilterList.add(filter) }
                 }
-                MODE_UPLOADER -> uploaderFilters.add(filter)
-                MODE_COMMENTER -> commenterFilters.add(filter)
-                MODE_COMMENT -> commentFilters.add(filter)
+                MODE_UPLOADER -> uploaderFilterList.add(filter)
+                MODE_COMMENTER -> commenterFilterList.add(filter)
+                MODE_COMMENT -> commentFilterList.add(filter)
                 else -> Log.d(TAG, "Unknown mode: ${filter.mode}")
             }
         }
     }
-
-    val titleFilterList: List<Filter>
-        get() = titleFilters
-    val uploaderFilterList: List<Filter>
-        get() = uploaderFilters
-    val tagFilterList: List<Filter>
-        get() = tagFilters
-    val tagNamespaceFilterList: List<Filter>
-        get() = tagNamespaceFilters
-    val commenterFilterList: List<Filter>
-        get() = commenterFilters
-    val commentFilterList: List<Filter>
-        get() = commentFilters
 
     fun applyTranslation(filter: Filter): String? {
         var text = filter.text ?: return null
@@ -117,12 +108,12 @@ object EhFilter {
         }
         val text = filter.text ?: return false
         val targetList = when (filter.mode) {
-            MODE_TITLE -> titleFilters
-            MODE_TAG -> tagFilters
-            MODE_TAG_NAMESPACE -> tagNamespaceFilters
-            MODE_UPLOADER -> uploaderFilters
-            MODE_COMMENTER -> commenterFilters
-            MODE_COMMENT -> commentFilters
+            MODE_TITLE -> titleFilterList
+            MODE_TAG -> tagFilterList
+            MODE_TAG_NAMESPACE -> tagNamespaceFilterList
+            MODE_UPLOADER -> uploaderFilterList
+            MODE_COMMENTER -> commenterFilterList
+            MODE_COMMENT -> commentFilterList
             else -> {
                 Log.d(TAG, "Unknown mode: ${filter.mode}")
                 return false
@@ -143,24 +134,24 @@ object EhFilter {
     fun deleteFilter(filter: Filter) {
         dbScope.launch { EhDB.deleteFilter(filter) }
         when (filter.mode) {
-            MODE_TITLE -> titleFilters.remove(filter)
-            MODE_TAG -> tagFilters.remove(filter)
-            MODE_TAG_NAMESPACE -> tagNamespaceFilters.remove(filter)
-            MODE_UPLOADER -> uploaderFilters.remove(filter)
-            MODE_COMMENTER -> commenterFilters.remove(filter)
-            MODE_COMMENT -> commentFilters.remove(filter)
+            MODE_TITLE -> titleFilterList.remove(filter)
+            MODE_TAG -> tagFilterList.remove(filter)
+            MODE_TAG_NAMESPACE -> tagNamespaceFilterList.remove(filter)
+            MODE_UPLOADER -> uploaderFilterList.remove(filter)
+            MODE_COMMENTER -> commenterFilterList.remove(filter)
+            MODE_COMMENT -> commentFilterList.remove(filter)
             else -> Log.d(TAG, "Unknown mode: ${filter.mode}")
         }
     }
 
     @Synchronized
-    fun needTags(): Boolean = tagFilters.isNotEmpty() || tagNamespaceFilters.isNotEmpty()
+    fun needTags(): Boolean = tagFilterList.isNotEmpty() || tagNamespaceFilterList.isNotEmpty()
 
     @Synchronized
     fun filterTitle(info: GalleryInfo?): Boolean {
         val info = info ?: return false
         val title = info.title?.lowercase() ?: return true
-        return titleFilters.none {
+        return titleFilterList.none {
             it.enable == true && it.text?.let(title::contains) == true
         }
     }
@@ -169,7 +160,7 @@ object EhFilter {
     fun filterUploader(info: GalleryInfo?): Boolean {
         val info = info ?: return false
         val uploader = info.uploader ?: return true
-        return uploaderFilters.none { it.enable == true && uploader == it.text }
+        return uploaderFilterList.none { it.enable == true && uploader == it.text }
     }
 
     private fun matchTag(tag: String, filter: String?): Boolean {
@@ -194,14 +185,7 @@ object EhFilter {
             filterNamespace = filter.substring(0, index)
             filterName = filter.substring(index + 1)
         }
-        return if (tagNamespace != null &&
-            filterNamespace != null &&
-            tagNamespace != filterNamespace
-        ) {
-            false
-        } else {
-            tagName == filterName
-        }
+        return (tagNamespace == null || filterNamespace == null || tagNamespace == filterNamespace) && tagName == filterName
     }
 
     @Synchronized
@@ -209,7 +193,7 @@ object EhFilter {
         val info = info ?: return false
         val tags = info.simpleTags ?: return true
         return tags.none { tag ->
-            tagFilters.any { it.enable == true && matchTag(tag, it.text) }
+            tagFilterList.any { it.enable == true && matchTag(tag, it.text) }
         }
     }
 
@@ -224,20 +208,20 @@ object EhFilter {
         val info = info ?: return false
         val tags = info.simpleTags ?: return true
         return tags.none { tag ->
-            tagNamespaceFilters.any { it.enable == true && matchTagNamespace(tag, it.text) }
+            tagNamespaceFilterList.any { it.enable == true && matchTagNamespace(tag, it.text) }
         }
     }
 
     @Synchronized
     fun filterCommenter(commenter: String?): Boolean {
         commenter ?: return false
-        return commenterFilters.none { it.enable == true && commenter == it.text }
+        return commenterFilterList.none { it.enable == true && commenter == it.text }
     }
 
     @Synchronized
     fun filterComment(comment: String?): Boolean {
         comment ?: return false
-        return commentFilters.none { filter ->
+        return commentFilterList.none { filter ->
             filter.enable == true && filter.text?.let { Regex(it).containsMatchIn(comment) } == true
         }
     }

@@ -107,7 +107,6 @@ import com.hippo.ehviewer.spider.SpiderDen
 import com.hippo.ehviewer.spider.SpiderInfo
 import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.GET_FULL_HASH
-import com.hippo.ehviewer.spider.SpiderQueen.Companion.MODE_READ
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.saveToUniFile
 import com.hippo.ehviewer.ui.CommonOperations
@@ -583,12 +582,7 @@ class GalleryDetailScene :
             return true
         }
         val application = requireContext().applicationContext as EhApplication
-        return if (application.containGlobalStuff(mRequestId)) {
-            // request exist
-            true
-        } else {
-            request()
-        }
+        return application.containGlobalStuff(mRequestId) || request()
     }
 
     private fun request(): Boolean {
@@ -1681,9 +1675,7 @@ class GalleryDetailScene :
                 val file = SpiderDen.getGalleryDownloadDir(mGalleryInfo.gid)
                 EhDownloadManager.removeDownloadDirname(mGalleryInfo.gid)
                 lifecycleScope.launchIO {
-                    runCatching {
-                        file?.delete()
-                    }
+                    runCatching { file?.delete() }.onFailure { Log.w(TAG, "Unable to delete download files", it) }
                 }
             }
         }

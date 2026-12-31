@@ -96,7 +96,7 @@ open class FixedAspectImageView @JvmOverloads constructor(
      * Any negative float to disable it,
      * disable Aspect will not disable AdjustViewBounds.
      *
-     * @param aspect width/height
+     * @aspect width/height
      */
     var aspect: Float
         get() = aspectRatio

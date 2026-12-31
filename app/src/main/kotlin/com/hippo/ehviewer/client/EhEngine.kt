@@ -54,6 +54,7 @@ import com.hippo.ehviewer.client.parser.VoteTagParser
 import com.hippo.network.StatusCodeException
 import java.io.File
 import kotlin.math.ceil
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -487,7 +488,7 @@ object EhEngine {
         if (!isHAtH) {
             if (result == null) {
                 // Wait for the server to prepare archives
-                delay(1000)
+                delay(1000.milliseconds)
                 result = request.executeAndParsingWith(ArchiveParser::parseArchiveUrl)
                 if (result == null) {
                     throw EhException("Archive unavailable")
