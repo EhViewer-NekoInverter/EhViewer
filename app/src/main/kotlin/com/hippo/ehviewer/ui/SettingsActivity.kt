@@ -17,12 +17,21 @@ package com.hippo.ehviewer.ui
 
 import android.os.Bundle
 import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
+import androidx.activity.BackEventCompat
 import androidx.annotation.StringRes
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentTransaction
+import androidx.transition.Fade
 import com.google.android.material.snackbar.Snackbar
 import com.hippo.ehviewer.R
+import com.hippo.ehviewer.ui.fragment.BasePreferenceFragment
 import com.hippo.ehviewer.ui.fragment.SettingsFragment
 import com.hippo.ehviewer.ui.scene.BaseScene
+import com.hippo.util.isAtLeastU
 
 class SettingsActivity : EhActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,6 +40,11 @@ class SettingsActivity : EhActivity() {
         setSupportActionBar(findViewById(R.id.toolbar))
         val bar = supportActionBar
         bar?.setDisplayHomeAsUpEnabled(true)
+        if (isAtLeastU) {
+            val preview = SettingsBackPreview()
+            supportFragmentManager.registerFragmentLifecycleCallbacks(preview, false)
+            supportFragmentManager.addOnBackStackChangedListener(preview)
+        }
         if (savedInstanceState == null) {
             supportFragmentManager
                 .beginTransaction()
@@ -38,6 +52,43 @@ class SettingsActivity : EhActivity() {
                 .replace(R.id.fragment, SettingsFragment())
                 .commitAllowingStateLoss()
         }
+    }
+
+    private inner class SettingsBackPreview :
+        FragmentManager.FragmentLifecycleCallbacks(),
+        FragmentManager.OnBackStackChangedListener {
+        private var originalTitle: CharSequence? = null
+
+        override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
+            if (f.id != R.id.fragment) return
+            // Seek the same 150 ms linear fade through release instead of starting a property animator.
+            (v as? ViewGroup)?.isTransitionGroup = true
+            f.returnTransition = Fade(Fade.OUT).setDuration(150).setInterpolator(LinearInterpolator())
+            f.reenterTransition = Fade(Fade.IN).setDuration(150).setInterpolator(LinearInterpolator())
+        }
+
+        override fun onBackStackChangeProgressed(backEvent: BackEventCompat) {
+            if (backEvent.progress < 0.5f) {
+                restoreTitle()
+            } else if (originalTitle == null) {
+                val parent = supportFragmentManager.findFragmentById(R.id.fragment) as? BasePreferenceFragment ?: return
+                originalTitle = title
+                setTitle(parent.fragmentTitle)
+            }
+        }
+
+        private fun restoreTitle() {
+            title = originalTitle ?: return
+            originalTitle = null
+        }
+
+        override fun onBackStackChangeCancelled() = restoreTitle()
+
+        override fun onBackStackChangeCommitted(fragment: Fragment, pop: Boolean) {
+            originalTitle = null
+        }
+
+        override fun onBackStackChanged() = Unit
     }
 
     fun showTip(@StringRes id: Int, length: Int) {

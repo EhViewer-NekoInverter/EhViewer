@@ -23,6 +23,7 @@ import android.view.View
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentTransaction
 import androidx.lifecycle.Lifecycle
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.ui.EhActivity
@@ -183,7 +184,41 @@ abstract class StageActivity : EhActivity() {
         throw IllegalStateException("${clazz.name} can not cast to scene", e)
     }
 
-    fun startScene(announcer: Announcer, horizontal: Boolean = false, matches: ((SceneFragment) -> Boolean)? = null) {
+    private fun FragmentTransaction.addScene(scene: SceneFragment) {
+        val tag = idGenerator.getAndIncrement().toString()
+        sceneTags.add(tag)
+        delayedSceneTags.add(tag)
+        add(containerViewId, scene, tag)
+    }
+
+    protected fun startRootScene(announcer: Announcer) {
+        finishPreview()
+        val clazz = announcer.clazz
+        val existing = when (getSceneLaunchMode(clazz)) {
+            SceneFragment.LAUNCH_MODE_SINGLE_TOP -> topScene?.takeIf(clazz::isInstance)
+            SceneFragment.LAUNCH_MODE_SINGLE_TASK -> sceneTags.firstNotNullOfOrNull { findSceneByTag(it)?.takeIf(clazz::isInstance) }
+            else -> null
+        }
+        val transaction = supportFragmentManager.beginTransaction()
+            .setCustomAnimations(R.anim.scene_open_enter, R.anim.scene_open_exit)
+        for (tag in sceneTags) {
+            val scene = findSceneByTag(tag) ?: continue
+            scene.clearTransitions()
+            if (scene !== existing) transaction.remove(scene)
+        }
+        sceneTags.clear()
+        if (existing == null) {
+            transaction.addScene(newSceneInstance(clazz).apply { arguments = announcer.args })
+        } else {
+            sceneTags.add(requireNotNull(existing.tag))
+            if (existing.isDetached) transaction.attach(existing)
+        }
+        transaction.commitAllowingStateLoss()
+        onTransactScene()
+        if (existing != null) announcer.args?.let(existing::onNewArguments)
+    }
+
+    fun startScene(announcer: Announcer, horizontal: Boolean = false) {
         finishPreview()
         val clazz = announcer.clazz
         val args = announcer.args
@@ -192,7 +227,7 @@ abstract class StageActivity : EhActivity() {
         val launchMode = getSceneLaunchMode(clazz)
 
         // Check LAUNCH_MODE_SINGLE_TASK
-        if (matches != null || launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK) {
+        if (launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK) {
             var i = 0
             val n = sceneTags.size
             while (i < n) {
@@ -203,7 +238,7 @@ abstract class StageActivity : EhActivity() {
                     i++
                     continue
                 }
-                if (fragment is SceneFragment && clazz.isInstance(fragment) && (matches == null || matches(fragment))) {
+                if (fragment is SceneFragment && clazz.isInstance(fragment)) {
                     val transaction = fragmentManager.beginTransaction()
 
                     // Use default animation
@@ -246,7 +281,7 @@ abstract class StageActivity : EhActivity() {
                     onTransactScene()
 
                     // New arguments
-                    if (matches == null && args != null) {
+                    if (args != null) {
                         // TODO Call onNewArguments when view created ?
                         fragment.onNewArguments(args)
                     }
@@ -266,7 +301,7 @@ abstract class StageActivity : EhActivity() {
             currentScene = fragment
         }
 
-        if (matches == null && clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
+        if (clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
             if (args != null) {
                 currentScene?.onNewArguments(args)
             }
@@ -277,12 +312,6 @@ abstract class StageActivity : EhActivity() {
         val newScene = newSceneInstance(clazz)
         newScene.setArguments(args)
 
-        // Create new scene tag
-        val newTag = idGenerator.getAndIncrement().toString()
-
-        // Add new tag to list
-        sceneTags.add(newTag)
-        delayedSceneTags.add(newTag)
         val transaction = fragmentManager.beginTransaction()
         // Animation
         if (currentScene != null) {
@@ -315,7 +344,7 @@ abstract class StageActivity : EhActivity() {
         }
 
         // Add new scene
-        transaction.add(containerViewId, newScene, newTag)
+        transaction.addScene(newScene)
 
         // Commit
         transaction.commitAllowingStateLoss()

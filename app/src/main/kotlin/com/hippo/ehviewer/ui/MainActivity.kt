@@ -575,10 +575,7 @@ class MainActivity :
                     else -> GalleryListScene.ACTION_TOP_LIST
                 }
                 val args = Bundle().apply { putString(GalleryListScene.KEY_ACTION, action) }
-                // Different drawer destinations share the same fragment class, not the same stack entry.
-                startScene(Announcer(GalleryListScene::class.java, args)) {
-                    it is GalleryListScene && it.getNavCheckedItem() == id
-                }
+                startRootScene(Announcer(GalleryListScene::class.java, args))
             }
             R.id.nav_favourite -> {
                 startScene(Announcer(FavoritesScene::class.java))
