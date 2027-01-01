@@ -207,11 +207,16 @@ class GalleryListScene :
 
     // Double click to exit
     private var pressBackTime: Long = 0
-    private var navCheckedId = 0
     private var hasFirstRefresh = false
     private var isTopList = false
 
-    override fun getNavCheckedItem(): Int = navCheckedId
+    override fun getNavCheckedItem(): Int = when (urlBuilder.mode) {
+        ListUrlBuilder.MODE_NORMAL -> if (EhUtils.NONE == urlBuilder.category && urlBuilder.keyword.isNullOrEmpty()) R.id.nav_homepage else 0
+        MODE_SUBSCRIPTION -> R.id.nav_subscription
+        MODE_WHATS_HOT -> R.id.nav_whats_hot
+        MODE_TOPLIST -> R.id.nav_toplist
+        else -> 0
+    }
 
     private fun handleArgs(args: Bundle?) {
         args ?: return
@@ -305,7 +310,6 @@ class GalleryListScene :
         val fab = fabLayout ?: return
 
         var keyword = urlBuilder.keyword
-        val category = urlBuilder.category
         val mode = urlBuilder.mode
         val isPopular = mode == MODE_WHATS_HOT
         val topList = mode == MODE_TOPLIST
@@ -333,16 +337,7 @@ class GalleryListScene :
         val title = getSuitableTitleForUrlBuilder(resources, urlBuilder, true) ?: resources.getString(R.string.search)
         searchBar?.setTitle(title)
 
-        val checkedItemId = when (mode) {
-            ListUrlBuilder.MODE_NORMAL -> if (EhUtils.NONE == category && keyword.isNullOrEmpty()) R.id.nav_homepage else 0
-            MODE_SUBSCRIPTION -> R.id.nav_subscription
-            MODE_WHATS_HOT -> R.id.nav_whats_hot
-            MODE_TOPLIST -> R.id.nav_toplist
-            ListUrlBuilder.MODE_TAG, ListUrlBuilder.MODE_UPLOADER, ListUrlBuilder.MODE_IMAGE_SEARCH -> 0
-            else -> throw IllegalStateException("Unexpected value: $mode")
-        }
-        setNavCheckedItem(checkedItemId)
-        navCheckedId = checkedItemId
+        setNavCheckedItem(getNavCheckedItem())
     }
 
     override fun onCreateView(
@@ -587,37 +582,20 @@ class GalleryListScene :
         return view
     }
 
-    private fun checkDoubleClickExit(): Boolean {
-        if (stackIndex != 0) return false
-        val time = System.currentTimeMillis()
-        return if (time - pressBackTime > BACK_PRESSED_INTERVAL) {
-            pressBackTime = time
-            showTip(R.string.press_twice_exit, LENGTH_SHORT)
-            true
-        } else {
-            false
-        }
+    override fun localBackAction(): (() -> Unit)? = when {
+        fabLayout?.isExpanded == true -> ({ fabLayout?.setExpanded(expanded = false, animation = true) })
+        state == STATE_SIMPLE_SEARCH || state == STATE_SEARCH -> ({ setState(STATE_NORMAL) })
+        state == STATE_SEARCH_SHOW_LIST -> ({ setState(STATE_SEARCH) })
+        stackIndex == 0 -> ::checkDoubleClickExit
+        else -> null
     }
 
-    override fun onBackPressed() {
-        val fab = fabLayout
-        if (fab != null && fab.isExpanded) {
-            fab.setExpanded(expanded = false, animation = true)
-            return
-        }
-        val handled = when (state) {
-            STATE_NORMAL -> checkDoubleClickExit()
-            STATE_SIMPLE_SEARCH, STATE_SEARCH -> {
-                setState(STATE_NORMAL)
-                true
-            }
-            STATE_SEARCH_SHOW_LIST -> {
-                setState(STATE_SEARCH)
-                true
-            }
-            else -> false
-        }
-        if (!handled) {
+    private fun checkDoubleClickExit() {
+        val time = System.currentTimeMillis()
+        if (time - pressBackTime > BACK_PRESSED_INTERVAL) {
+            pressBackTime = time
+            showTip(R.string.press_twice_exit, LENGTH_SHORT)
+        } else {
             finish()
         }
     }
@@ -987,7 +965,7 @@ class GalleryListScene :
     }
 
     override fun onSearchEditTextBackPressed() {
-        onBackPressed()
+        navigateBack()
     }
 
     override fun onReceiveContent(uri: Uri?) {

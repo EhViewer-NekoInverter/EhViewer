@@ -146,7 +146,7 @@ class GalleryInfoScene : ToolbarScene() {
     }
 
     override fun onNavigationClick() {
-        onBackPressed()
+        navigateBack()
     }
 
     private class InfoHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {

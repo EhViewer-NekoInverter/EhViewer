@@ -178,7 +178,7 @@ class GalleryPreviewsScene : ToolbarScene() {
     }
 
     override fun onNavigationClick() {
-        onBackPressed()
+        navigateBack()
     }
 
     fun onItemClick(position: Int) {

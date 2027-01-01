@@ -367,7 +367,7 @@ class SearchBar(
         helper?.onSearchEditTextClick()
     }
 
-    override fun onBackPressed() {
+    override fun onSearchBack() {
         helper?.onSearchEditTextBackPressed()
     }
 

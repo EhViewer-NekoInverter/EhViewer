@@ -943,7 +943,7 @@ class GalleryDetailScene :
         val galleryDetail = mGalleryDetail ?: return
         when (v) {
             mBackAction -> {
-                onBackPressed()
+                navigateBack()
             }
             mOtherActions -> {
                 ensurePopMenu()
@@ -1421,7 +1421,7 @@ class GalleryDetailScene :
         return false
     }
 
-    override fun onBackPressed() {
+    override fun backTransition(): TransitionHelper? {
         val thumb = mThumb
         if (mViewTransition?.shownViewIndex == 0 && thumb != null && thumb.isShown) {
             val location = IntArray(2)
@@ -1429,11 +1429,10 @@ class GalleryDetailScene :
             // Only show transaction when thumb can be seen
             if (location[1] + thumb.height > 0) {
                 setTransitionName()
-                finish(ExitTransaction(thumb))
-                return
+                return ExitTransaction(thumb)
             }
         }
-        finish()
+        return null
     }
 
     override fun onSceneResult(requestCode: Int, resultCode: Int, data: Bundle?) {
@@ -1561,21 +1560,20 @@ class GalleryDetailScene :
     private annotation class State
 
     private class ExitTransaction(
-        private val mThumb: View,
+        private val mThumb: ImageView,
     ) : TransitionHelper {
+        override fun sharedImage(enter: Fragment): ImageView? = when (enter) {
+            is GalleryListScene, is DownloadsScene, is FavoritesScene, is HistoryScene -> mThumb
+            else -> null
+        }
+
         override fun onTransition(
             context: Context,
             transaction: FragmentTransaction,
             exit: Fragment,
             enter: Fragment,
         ): Boolean {
-            if (enter !is GalleryListScene &&
-                enter !is DownloadsScene &&
-                enter !is FavoritesScene &&
-                enter !is HistoryScene
-            ) {
-                return false
-            }
+            if (sharedImage(enter) == null) return false
             ViewCompat.getTransitionName(mThumb)?.let {
                 exit.sharedElementReturnTransition =
                     TransitionInflater.from(context).inflateTransition(R.transition.trans_move)

@@ -15,13 +15,15 @@
  */
 package com.hippo.scene
 
-import android.annotation.SuppressLint
 import android.app.assist.AssistContent
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.ui.EhActivity
 import com.hippo.scene.SceneFragment.LaunchMode
@@ -100,6 +102,8 @@ abstract class StageActivity : EhActivity() {
 
         // Create layout
         onCreate2(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, sceneBack)
+        updateBackHandling()
         val intent = intent
         if (savedInstanceState == null) {
             if (intent != null) {
@@ -122,7 +126,13 @@ abstract class StageActivity : EhActivity() {
         }
     }
 
+    override fun onPause() {
+        finishPreview()
+        super.onPause()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        finishPreview()
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_STAGE_ID, stageId)
         outState.putStringArrayList(KEY_SCENE_TAG_LIST, sceneTags)
@@ -134,7 +144,9 @@ abstract class StageActivity : EhActivity() {
         (applicationContext as SceneApplication).unregisterStageActivity(stageId)
     }
 
-    open fun onSceneViewCreated(scene: SceneFragment, savedInstanceState: Bundle?) {}
+    open fun onSceneViewCreated(scene: SceneFragment, savedInstanceState: Bundle?) {
+        updateBackHandling()
+    }
 
     open fun onSceneViewDestroyed(scene: SceneFragment) {}
 
@@ -148,7 +160,9 @@ abstract class StageActivity : EhActivity() {
 
     internal fun onUnregister() {}
 
-    protected open fun onTransactScene() {}
+    protected open fun onTransactScene() {
+        updateBackHandling()
+    }
 
     val sceneCount: Int
         get() = sceneTags.size
@@ -169,7 +183,8 @@ abstract class StageActivity : EhActivity() {
         throw IllegalStateException("${clazz.name} can not cast to scene", e)
     }
 
-    fun startScene(announcer: Announcer, horizontal: Boolean = false) {
+    fun startScene(announcer: Announcer, horizontal: Boolean = false, matches: ((SceneFragment) -> Boolean)? = null) {
+        finishPreview()
         val clazz = announcer.clazz
         val args = announcer.args
         val tranHelper = announcer.tranHelper
@@ -177,7 +192,7 @@ abstract class StageActivity : EhActivity() {
         val launchMode = getSceneLaunchMode(clazz)
 
         // Check LAUNCH_MODE_SINGLE_TASK
-        if (launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK) {
+        if (matches != null || launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK) {
             var i = 0
             val n = sceneTags.size
             while (i < n) {
@@ -188,7 +203,7 @@ abstract class StageActivity : EhActivity() {
                     i++
                     continue
                 }
-                if (clazz.isInstance(fragment)) { // Get it
+                if (fragment is SceneFragment && clazz.isInstance(fragment) && (matches == null || matches(fragment))) {
                     val transaction = fragmentManager.beginTransaction()
 
                     // Use default animation
@@ -212,21 +227,17 @@ abstract class StageActivity : EhActivity() {
                             Log.e(TAG, "Can't find fragment with tag: $topTag")
                             continue
                         }
-                        // Clear shared element
-                        topFragment.sharedElementEnterTransition = null
-                        topFragment.sharedElementReturnTransition = null
-                        topFragment.enterTransition = null
-                        topFragment.exitTransition = null
+                        topFragment.clearTransitions()
                         // Remove it
                         transaction.remove(topFragment)
                     }
 
                     // Remove tag from index i+1
                     sceneTags.subList(i + 1, sceneTags.size).clear()
-                    delayedSceneTags.subList(i + 1, delayedSceneTags.size).clear()
 
                     // Attach fragment
                     if (fragment.isDetached) {
+                        fragment.clearTransitions()
                         transaction.attach(fragment)
                     }
 
@@ -235,7 +246,7 @@ abstract class StageActivity : EhActivity() {
                     onTransactScene()
 
                     // New arguments
-                    if (args != null && fragment is SceneFragment) {
+                    if (matches == null && args != null) {
                         // TODO Call onNewArguments when view created ?
                         fragment.onNewArguments(args)
                     }
@@ -255,8 +266,7 @@ abstract class StageActivity : EhActivity() {
             currentScene = fragment
         }
 
-        // Check LAUNCH_MODE_SINGLE_TASK
-        if (clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
+        if (matches == null && clazz.isInstance(currentScene) && launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TOP) {
             if (args != null) {
                 currentScene?.onNewArguments(args)
             }
@@ -284,15 +294,8 @@ abstract class StageActivity : EhActivity() {
                     newScene,
                 )
             ) {
-                // Clear shared item
-                currentScene.sharedElementEnterTransition = null
-                currentScene.sharedElementReturnTransition = null
-                currentScene.enterTransition = null
-                currentScene.exitTransition = null
-                newScene.sharedElementEnterTransition = null
-                newScene.sharedElementReturnTransition = null
-                newScene.enterTransition = null
-                newScene.exitTransition = null
+                currentScene.clearTransitions()
+                newScene.clearTransitions()
                 // Set default animation
                 if (horizontal) {
                     transaction.setCustomAnimations(
@@ -324,86 +327,6 @@ abstract class StageActivity : EhActivity() {
         }
     }
 
-    fun startSceneFirstly(announcer: Announcer) {
-        val clazz = announcer.clazz
-        val args = announcer.args
-        val fragmentManager = supportFragmentManager
-        val launchMode = getSceneLaunchMode(clazz)
-        val forceNewScene = launchMode == SceneFragment.LAUNCH_MODE_STANDARD
-        var createNewScene = true
-        var findScene = false
-        var scene: SceneFragment? = null
-        val transaction = fragmentManager.beginTransaction()
-
-        // Set default animation
-        transaction.setCustomAnimations(R.anim.scene_open_enter, R.anim.scene_open_exit)
-        var findSceneTag: String? = null
-        var i = 0
-        val n = sceneTags.size
-        while (i < n) {
-            val tag = sceneTags[i]
-            val fragment = fragmentManager.findFragmentByTag(tag)
-            if (fragment == null) {
-                Log.e(TAG, "Can't find fragment with tag: $tag")
-                i++
-                continue
-            }
-
-            // Clear shared element
-            fragment.sharedElementEnterTransition = null
-            fragment.sharedElementReturnTransition = null
-            fragment.enterTransition = null
-            fragment.exitTransition = null
-
-            // Check is target scene
-            if (!forceNewScene &&
-                !findScene &&
-                clazz.isInstance(fragment) &&
-                (launchMode == SceneFragment.LAUNCH_MODE_SINGLE_TASK || !fragment.isDetached)
-            ) {
-                scene = fragment as? SceneFragment
-                findScene = true
-                createNewScene = false
-                findSceneTag = tag
-                if (fragment.isDetached) {
-                    transaction.attach(fragment)
-                }
-            } else {
-                // Remove it
-                transaction.remove(fragment)
-            }
-            i++
-        }
-
-        // Handle tag list
-        sceneTags.clear()
-        if (null != findSceneTag) {
-            sceneTags.add(findSceneTag)
-        }
-        if (createNewScene) {
-            scene = newSceneInstance(clazz)
-            scene.setArguments(args)
-
-            // Create scene tag
-            val tag = idGenerator.getAndIncrement().toString()
-
-            // Add tag to list
-            sceneTags.add(tag)
-            delayedSceneTags.add(tag)
-
-            // Add scene
-            transaction.add(containerViewId, scene, tag)
-        }
-
-        // Commit
-        transaction.commitAllowingStateLoss()
-        onTransactScene()
-        if (!createNewScene && args != null) {
-            // TODO Call onNewArguments when view created ?
-            scene?.onNewArguments(args)
-        }
-    }
-
     fun getSceneIndex(scene: SceneFragment): Int = getTagIndex(scene.tag)
 
     private fun getTagIndex(tag: String?): Int = sceneTags.indexOf(tag)
@@ -417,6 +340,7 @@ abstract class StageActivity : EhActivity() {
     }
 
     private fun finishScene(tag: String?, transitionHelper: TransitionHelper?) {
+        finishPreview()
         val fragmentManager = supportFragmentManager
 
         // Get scene
@@ -453,15 +377,8 @@ abstract class StageActivity : EhActivity() {
                     next,
                 )
             ) {
-                // Clear shared item
-                scene.sharedElementEnterTransition = null
-                scene.sharedElementReturnTransition = null
-                scene.enterTransition = null
-                scene.exitTransition = null
-                next.sharedElementEnterTransition = null
-                next.sharedElementReturnTransition = null
-                next.enterTransition = null
-                next.exitTransition = null
+                scene.clearTransitions()
+                next.clearTransitions()
                 // Do not show animate if it is not the first fragment
                 transaction.setCustomAnimations(0, R.anim.scene_close_exit)
             }
@@ -470,10 +387,8 @@ abstract class StageActivity : EhActivity() {
         }
         transaction.remove(scene)
         transaction.commitAllowingStateLoss()
-        onTransactScene()
-
-        // Remove tag
         sceneTags.removeAt(index)
+        onTransactScene()
 
         // Return result
         if (scene is SceneFragment) {
@@ -482,6 +397,7 @@ abstract class StageActivity : EhActivity() {
     }
 
     fun refreshTopScene() {
+        finishPreview()
         val tag = sceneTags.lastOrNull() ?: return
         val fragmentManager = supportFragmentManager
         val fragment = fragmentManager.findFragmentByTag(tag) ?: return
@@ -489,20 +405,94 @@ abstract class StageActivity : EhActivity() {
         fragmentManager.beginTransaction().attach(fragment).commitAllowingStateLoss()
     }
 
-    @Deprecated("Deprecated in Java")
-    @SuppressLint("MissingSuperCall")
-    override fun onBackPressed() {
-        val tag = sceneTags.lastOrNull() ?: return
-        val fragment = supportFragmentManager.findFragmentByTag(tag)
-        if (fragment == null) {
-            Log.e(TAG, "onBackPressed: Can't find scene by tag: $tag")
-            return
+    protected open fun localBackAction(): (() -> Unit)? = topScene?.localBackAction()
+
+    internal fun updateBackHandling() {
+        sceneBack.isEnabled = sceneCount > 1 || localBackAction() != null
+    }
+
+    private var preview: SceneBackPreview? = null
+    private val sceneBack = object : OnBackPressedCallback(false) {
+        private var gestureScene: SceneFragment? = null
+        private var startedLocally = false
+
+        override fun handleOnBackStarted(backEvent: BackEventCompat) {
+            finishPreview()
+            gestureScene = topScene
+            val current = gestureScene ?: return
+            startedLocally = localBackAction() != null
+            if (startedLocally || sceneCount < 2 || supportFragmentManager.isStateSaved) return
+            val previous = findSceneByTag(sceneTags[sceneTags.lastIndex - 1]) ?: return
+            val view = current.view ?: return
+            if (!previous.isDetached || !view.isLaidOut || view.animation != null) return
+
+            // Keep the stack and the foreground scene intact until the gesture commits.
+            previous.isBackPreview = true
+            previous.clearTransitions()
+            supportFragmentManager.beginTransaction()
+                .setReorderingAllowed(true)
+                .attach(previous)
+                .setMaxLifecycle(previous, Lifecycle.State.STARTED)
+                .commitNow()
+            view.bringToFront()
+            preview = SceneBackPreview(current, previous, ::finishPreview).also { it.seek(backEvent.progress) }
         }
-        if (fragment !is SceneFragment) {
-            Log.e(TAG, "onBackPressed: The fragment is not SceneFragment")
-            return
+
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+            preview?.seek(backEvent.progress)
         }
-        fragment.onBackPressed()
+
+        override fun handleOnBackCancelled() {
+            gestureScene = null
+            preview?.settle(false)
+        }
+
+        override fun handleOnBackPressed() {
+            val started = gestureScene
+            gestureScene = null
+            if (preview?.isSettling == true) finishPreview()
+            val current = topScene ?: return
+            if (started != null && started !== current) return
+            val action = localBackAction()
+            when {
+                action != null -> {
+                    finishPreview()
+                    action()
+                }
+                started != null && startedLocally -> return
+                preview != null -> preview?.settle(true)
+                else -> current.finish(current.backTransition())
+            }
+        }
+    }
+
+    private fun finishPreview() {
+        val active = preview ?: return
+        preview = null
+        active.dispose()
+        val previous = active.previous
+        val transaction = supportFragmentManager.beginTransaction()
+            .setReorderingAllowed(true)
+            .setMaxLifecycle(previous, Lifecycle.State.RESUMED)
+        if (active.committed) {
+            sceneTags.removeAt(sceneTags.lastIndex)
+            active.current.clearTransitions()
+            previous.isBackPreview = false
+            transaction.remove(active.current).commitNow()
+            previous.onPreviewCommitted()
+            onTransactScene()
+            active.current.returnResult(this)
+        } else {
+            transaction.detach(previous).commitNow()
+            previous.isBackPreview = false
+        }
+    }
+
+    private fun Fragment.clearTransitions() {
+        sharedElementEnterTransition = null
+        sharedElementReturnTransition = null
+        enterTransition = null
+        exitTransition = null
     }
 
     override fun onProvideAssistContent(outContent: AssistContent) {

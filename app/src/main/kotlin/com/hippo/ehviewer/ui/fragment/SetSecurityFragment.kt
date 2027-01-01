@@ -33,7 +33,6 @@ class SetSecurityFragment : BaseFragment() {
     private var patternView: LockPatternView? = null
     private var fingerprint: CheckBox? = null
 
-    @Suppress("DEPRECATION")
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -58,7 +57,7 @@ class SetSecurityFragment : BaseFragment() {
             fingerprint.isVisible = true
             fingerprint.isChecked = Settings.enableFingerprint
         }
-        cancel.setOnClickListener { requireActivity().onBackPressed() }
+        cancel.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         set.setOnClickListener {
             val security = if (patternView.cellSize <= 1) "" else patternView.patternString
             Settings.putSecurity(security)
@@ -67,7 +66,7 @@ class SetSecurityFragment : BaseFragment() {
                     fingerprint.isChecked &&
                     security.isNotEmpty(),
             )
-            requireActivity().onBackPressed()
+            requireActivity().onBackPressedDispatcher.onBackPressed()
         }
         return view
     }

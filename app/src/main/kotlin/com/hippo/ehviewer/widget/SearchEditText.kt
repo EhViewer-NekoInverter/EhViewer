@@ -18,6 +18,7 @@ package com.hippo.ehviewer.widget
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.util.AttributeSet
@@ -25,9 +26,12 @@ import android.util.Log
 import android.view.ContentInfo
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.AppCompatEditText
 import com.hippo.util.ExceptionUtils
+import com.hippo.util.isAtLeastT
 
 class SearchEditText : AppCompatEditText {
     private var listener: SearchEditTextListener? = null
@@ -40,8 +44,37 @@ class SearchEditText : AppCompatEditText {
         this.listener = listener
     }
 
+    private var unregisterBack: (() -> Unit)? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateBackCallback(isFocused)
+    }
+
+    override fun onDetachedFromWindow() {
+        updateBackCallback(false)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(focused, direction, previouslyFocusedRect)
+        updateBackCallback(focused)
+    }
+
+    private fun updateBackCallback(focused: Boolean) {
+        if (!isAtLeastT) return
+        unregisterBack?.invoke()
+        unregisterBack = null
+        if (!focused || !isAttachedToWindow) return
+        // Close suggestions and the IME together, as onKeyPreIme did before Android 13.
+        val dispatcher = findOnBackInvokedDispatcher() ?: return
+        val callback = OnBackInvokedCallback { listener?.onSearchBack() }
+        dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+        unregisterBack = { dispatcher.unregisterOnBackInvokedCallback(callback) }
+    }
+
     override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
+        if (!isAtLeastT && keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 keyDispatcherState?.startTracking(event, this)
                 return true
@@ -49,7 +82,7 @@ class SearchEditText : AppCompatEditText {
                 keyDispatcherState?.handleUpEvent(event)
                 if (event.isTracking && !event.isCanceled) {
                     listener?.let {
-                        it.onBackPressed()
+                        it.onSearchBack()
                         return true
                     }
                 }
@@ -80,7 +113,7 @@ class SearchEditText : AppCompatEditText {
     interface SearchEditTextListener {
         fun onClick()
 
-        fun onBackPressed()
+        fun onSearchBack()
 
         fun onReceiveContent(uri: Uri?)
     }

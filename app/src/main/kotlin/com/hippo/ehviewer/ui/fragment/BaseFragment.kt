@@ -22,8 +22,8 @@ import androidx.fragment.app.Fragment
 import com.hippo.ehviewer.ui.SettingsActivity
 
 abstract class BaseFragment : Fragment() {
-    override fun onStart() {
-        super.onStart()
+    override fun onResume() {
+        super.onResume()
         setTitle(fragmentTitle)
     }
 

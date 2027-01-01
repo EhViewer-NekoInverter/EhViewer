@@ -107,6 +107,10 @@ class GalleryCommentsScene : ToolbarScene() {
     private var pencilDrawable: Drawable? = null
     private var commentId: Long = 0
     private var inAnimation = false
+        set(value) {
+            field = value
+            updateBackHandling()
+        }
     private var showAllComments = false
     private var refreshingComments = false
 
@@ -298,7 +302,7 @@ class GalleryCommentsScene : ToolbarScene() {
     }
 
     override fun onNavigationClick() {
-        onBackPressed()
+        navigateBack()
     }
 
     private fun showFilterCommenterDialog(commenter: String?, position: Int) {
@@ -589,13 +593,10 @@ class GalleryCommentsScene : ToolbarScene() {
         hideEditPanel()
     }
 
-    override fun onBackPressed() {
-        if (inAnimation) return
-        if (editPanel?.isVisible == true) {
-            hideEditPanel()
-        } else {
-            finish()
-        }
+    override fun localBackAction(): (() -> Unit)? = when {
+        inAnimation -> ({})
+        editPanel?.isVisible == true -> ::hideEditPanel
+        else -> null
     }
 
     @SuppressLint("NotifyDataSetChanged")

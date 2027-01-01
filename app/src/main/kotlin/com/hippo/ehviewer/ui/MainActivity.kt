@@ -42,7 +42,6 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.view.GravityCompat
-import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
@@ -223,6 +222,11 @@ class MainActivity :
         navView = ViewUtils.requireViewById(this, R.id.nav_view) as NavigationView
         rightDrawer = ViewUtils.requireViewById(this, R.id.right_drawer) as DrawerView
         drawerLayout?.setStatusBarBackgroundColor(0)
+        drawerLayout?.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerOpened(drawerView: View) = updateBackHandling()
+
+            override fun onDrawerClosed(drawerView: View) = updateBackHandling()
+        })
         navView?.let { view ->
             val headerLayout = view.getHeaderView(0)
             avatar = ViewUtils.requireViewById(headerLayout, R.id.avatar) as LoadImageView
@@ -436,7 +440,7 @@ class MainActivity :
     fun createDrawerView(scene: SceneFragment?) {
         val rightDrawer = rightDrawer
         val drawerLayout = drawerLayout
-        if (scene is BaseScene && rightDrawer != null && drawerLayout != null) {
+        if (scene is BaseScene && !scene.isBackPreview && rightDrawer != null && drawerLayout != null) {
             rightDrawer.removeAllViews()
             val drawerView = scene.createDrawerView(
                 scene.layoutInflater,
@@ -528,7 +532,7 @@ class MainActivity :
     }
 
     private val isDrawerOpen
-        get() = navView?.isVisible == true || rightDrawer?.isVisible == true
+        get() = drawerLayout?.run { isDrawerVisible(GravityCompat.START) || isDrawerVisible(GravityCompat.END) } == true
 
     /**
      * If activity is running, show snack bar, otherwise show toast
@@ -550,14 +554,10 @@ class MainActivity :
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (isDrawerOpen) {
-            drawerLayout?.closeDrawers()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
+    override fun localBackAction(): (() -> Unit)? = if (isDrawerOpen) {
+        { drawerLayout?.closeDrawers() }
+    } else {
+        super.localBackAction()
     }
 
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
@@ -567,37 +567,18 @@ class MainActivity :
         }
         val id = item.itemId
         when (id) {
-            R.id.nav_homepage -> {
-                val args = Bundle()
-                args.putString(GalleryListScene.KEY_ACTION, GalleryListScene.ACTION_HOMEPAGE)
-                startSceneFirstly(
-                    Announcer(GalleryListScene::class.java)
-                        .setArgs(args),
-                )
-            }
-            R.id.nav_subscription -> {
-                val args = Bundle()
-                args.putString(GalleryListScene.KEY_ACTION, GalleryListScene.ACTION_SUBSCRIPTION)
-                startSceneFirstly(
-                    Announcer(GalleryListScene::class.java)
-                        .setArgs(args),
-                )
-            }
-            R.id.nav_whats_hot -> {
-                val args = Bundle()
-                args.putString(GalleryListScene.KEY_ACTION, GalleryListScene.ACTION_WHATS_HOT)
-                startSceneFirstly(
-                    Announcer(GalleryListScene::class.java)
-                        .setArgs(args),
-                )
-            }
-            R.id.nav_toplist -> {
-                val args = Bundle()
-                args.putString(GalleryListScene.KEY_ACTION, GalleryListScene.ACTION_TOP_LIST)
-                startSceneFirstly(
-                    Announcer(GalleryListScene::class.java)
-                        .setArgs(args),
-                )
+            R.id.nav_homepage, R.id.nav_subscription, R.id.nav_whats_hot, R.id.nav_toplist -> {
+                val action = when (id) {
+                    R.id.nav_homepage -> GalleryListScene.ACTION_HOMEPAGE
+                    R.id.nav_subscription -> GalleryListScene.ACTION_SUBSCRIPTION
+                    R.id.nav_whats_hot -> GalleryListScene.ACTION_WHATS_HOT
+                    else -> GalleryListScene.ACTION_TOP_LIST
+                }
+                val args = Bundle().apply { putString(GalleryListScene.KEY_ACTION, action) }
+                // Different drawer destinations share the same fragment class, not the same stack entry.
+                startScene(Announcer(GalleryListScene::class.java, args)) {
+                    it is GalleryListScene && it.getNavCheckedItem() == id
+                }
             }
             R.id.nav_favourite -> {
                 startScene(Announcer(FavoritesScene::class.java))

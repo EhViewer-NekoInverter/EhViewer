@@ -487,14 +487,7 @@ class DownloadsScene :
         return view
     }
 
-    override fun onBackPressed() {
-        val rv = recyclerView
-        if (rv != null && rv.isInCustomChoice) {
-            rv.outOfCustomChoiceMode()
-        } else {
-            super.onBackPressed()
-        }
-    }
+    override fun localBackAction(): (() -> Unit)? = recyclerView?.takeIf { it.isInCustomChoice }?.let { it::outOfCustomChoiceMode }
 
     override fun onStartDragHandler() {
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
@@ -942,12 +935,14 @@ class DownloadsScene :
 
     private inner class DownloadChoiceListener : CustomChoiceListener {
         override fun onIntoCustomChoice(view: EasyRecyclerView) {
+            updateBackHandling()
             fabLayout?.isExpanded = true
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
         }
 
         override fun onOutOfCustomChoice(view: EasyRecyclerView) {
+            updateBackHandling()
             fabLayout?.isExpanded = false
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)

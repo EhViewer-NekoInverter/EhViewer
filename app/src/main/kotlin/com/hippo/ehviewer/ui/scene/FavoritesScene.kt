@@ -376,15 +376,11 @@ class FavoritesScene :
         drawerAdapter = null
     }
 
-    override fun onBackPressed() {
-        val rv = recyclerView
-        val fab = fabLayout
-        when {
-            rv != null && rv.isInCustomChoice -> rv.outOfCustomChoiceMode()
-            fab != null && fab.isExpanded -> fab.toggle()
-            searchMode -> exitSearchMode()
-            else -> finish()
-        }
+    override fun localBackAction(): (() -> Unit)? = when {
+        recyclerView?.isInCustomChoice == true -> ({ recyclerView?.outOfCustomChoiceMode() })
+        fabLayout?.isExpanded == true -> ({ fabLayout?.toggle() })
+        searchMode -> ::exitSearchMode
+        else -> null
     }
 
     override fun onStartDragHandler() {
@@ -499,13 +495,14 @@ class FavoritesScene :
 
     // SearchBar.Helper
     override fun onSearchEditTextBackPressed() {
-        onBackPressed()
+        navigateBack()
     }
 
     // SearchBar.Helper
     override fun onReceiveContent(uri: Uri?) {}
 
     override fun onExpand(expanded: Boolean) {
+        updateBackHandling()
         if (expanded) {
             actionFabDrawable?.setDelete(ANIMATE_TIME)
         } else {
@@ -691,6 +688,7 @@ class FavoritesScene :
     }
 
     override fun onIntoCustomChoice(view: EasyRecyclerView) {
+        updateBackHandling()
         fabLayout?.let { fab ->
             showSelectionFabs()
             fab.setAutoCancel(false)
@@ -703,6 +701,7 @@ class FavoritesScene :
     }
 
     override fun onOutOfCustomChoice(view: EasyRecyclerView) {
+        updateBackHandling()
         fabLayout?.let { fab ->
             showNormalFabs()
             fab.setAutoCancel(true)
@@ -730,6 +729,7 @@ class FavoritesScene :
         val mover = searchBarMover ?: return
         val drawable = leftDrawable ?: return
         searchMode = true
+        updateBackHandling()
         bar.setState(SearchBar.STATE_SEARCH_LIST, animation)
         mover.returnSearchBarPosition(animation)
         drawable.setArrow(ANIMATE_TIME)
@@ -741,6 +741,7 @@ class FavoritesScene :
         val mover = searchBarMover ?: return
         val drawable = leftDrawable ?: return
         searchMode = false
+        updateBackHandling()
         bar.setState(SearchBar.STATE_NORMAL, true)
         mover.returnSearchBarPosition()
         drawable.setMenu(ANIMATE_TIME)

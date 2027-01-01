@@ -29,8 +29,8 @@ open class BasePreferenceFragment :
     PreferenceFragmentCompat(),
     Preference.OnPreferenceClickListener,
     Preference.OnPreferenceChangeListener {
-    override fun onStart() {
-        super.onStart()
+    override fun onResume() {
+        super.onResume()
         setTitle(fragmentTitle)
     }
 
@@ -61,6 +61,7 @@ open class BasePreferenceFragment :
         fragment?.let {
             requireActivity().supportFragmentManager
                 .beginTransaction()
+                .setReorderingAllowed(true)
                 .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
                 .replace(R.id.fragment, it)
                 .addToBackStack(null)

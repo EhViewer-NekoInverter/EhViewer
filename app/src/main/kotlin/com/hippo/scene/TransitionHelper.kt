@@ -16,9 +16,12 @@
 package com.hippo.scene
 
 import android.content.Context
+import android.widget.ImageView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentTransaction
 
 interface TransitionHelper {
+    fun sharedImage(enter: Fragment): ImageView? = null
+
     fun onTransition(context: Context, transaction: FragmentTransaction, exit: Fragment, enter: Fragment): Boolean
 }
