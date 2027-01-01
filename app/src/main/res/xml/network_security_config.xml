@@ -19,6 +19,7 @@
 <network-security-config>
     <base-config>
         <trust-anchors>
+            <certificates src="@raw/gtsrootr4"/>
             <certificates src="@raw/isrgrootx1"/>
             <certificates src="system"/>
             <certificates src="user"/>

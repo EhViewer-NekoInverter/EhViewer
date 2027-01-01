@@ -52,16 +52,22 @@ import com.hippo.ehviewer.widget.SearchDatabase
 import com.hippo.network.interceptor.CloudflareInterceptor
 import com.hippo.scene.SceneApplication
 import com.hippo.util.ReadableTime
+import com.hippo.util.isAtLeastO
 import com.hippo.util.isAtLeastP
 import com.hippo.util.launchIO
 import com.hippo.util.loadHtml
 import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.IntIdGenerator
+import java.security.KeyStore
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.DelicateCoroutinesApi
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
+import org.conscrypt.Conscrypt
 
 class EhApplication :
     SceneApplication(),
@@ -240,6 +246,16 @@ class EhApplication :
 
         val nonCacheOkHttpClient by lazy {
             OkHttpClient.Builder().apply {
+                if (!isAtLeastO) {
+                    // Android 7's TLS provider can reject the site's P-384 leaf before checking trust.
+                    val trustManager = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).run {
+                        init(null as KeyStore?)
+                        trustManagers.filterIsInstance<X509TrustManager>().single()
+                    }
+                    val tls = SSLContext.getInstance("TLS", Conscrypt.newProvider())
+                    tls.init(null, arrayOf(trustManager), null)
+                    sslSocketFactory(tls.socketFactory, trustManager)
+                }
                 cookieJar(EhCookieStore)
                 addInterceptor(EhCookieStore)
                 proxySelector(ehProxySelector)

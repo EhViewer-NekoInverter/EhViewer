@@ -35,7 +35,7 @@ android {
                 include(*supportedAbis)
                 isUniversalApk = true
             } else {
-                include("x86_64", "x86")
+                include("x86_64", "arm64-v8a")
             }
         }
     }
@@ -157,6 +157,7 @@ dependencies {
     // https://square.github.io/okhttp/changelogs/changelog/
     implementation(platform(libs.okhttp.bom))
     implementation(libs.okhttp.coroutines)
+    implementation(libs.conscrypt)
 
     implementation(libs.okio.jvm)
 
