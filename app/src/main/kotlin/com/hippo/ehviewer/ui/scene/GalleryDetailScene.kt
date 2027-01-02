@@ -21,7 +21,6 @@ import android.app.Dialog
 import android.app.DownloadManager
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.assist.AssistContent
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
@@ -54,7 +53,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -89,12 +87,9 @@ import com.hippo.ehviewer.client.data.GalleryDetail
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.client.data.GalleryTagGroup
 import com.hippo.ehviewer.client.data.ListUrlBuilder
-import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.client.getImageKey
 import com.hippo.ehviewer.client.getThumbKey
-import com.hippo.ehviewer.client.parser.ArchiveParser
 import com.hippo.ehviewer.client.parser.GalleryDetailParser
-import com.hippo.ehviewer.client.parser.HomeParser
 import com.hippo.ehviewer.client.parser.RateGalleryParser
 import com.hippo.ehviewer.client.parser.TorrentParser
 import com.hippo.ehviewer.client.thumbUrl
@@ -111,6 +106,7 @@ import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.saveToUniFile
 import com.hippo.ehviewer.ui.GalleryActivity
 import com.hippo.ehviewer.ui.dialog.AddTagDraft
+import com.hippo.ehviewer.ui.dialog.ArchiveListDialog
 import com.hippo.ehviewer.ui.dialog.CommonOperations
 import com.hippo.ehviewer.widget.GalleryRatingBar
 import com.hippo.ehviewer.widget.GalleryRatingBar.OnUserRateListener
@@ -186,6 +182,7 @@ class GalleryDetailScene :
     private var mHeartOutline: TextView? = null
     private var mTorrent: TextView? = null
     private var mArchive: TextView? = null
+    private var mArchiveHath: TextView? = null
     private var mShare: TextView? = null
     private var mRate: View? = null
     private var mSimilar: TextView? = null
@@ -217,7 +214,7 @@ class GalleryDetailScene :
     private var addTagDraft: AddTagDraft? = null
     private var mRequestId = IntIdGenerator.INVALID_ID
     private var mTorrentList: List<TorrentParser.Result>? = null
-    private var requestStoragePermissionLauncher = registerForActivityResult(
+    private var torrentStoragePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { result: Boolean ->
         val detail = mGalleryDetail ?: return@registerForActivityResult
@@ -231,8 +228,7 @@ class GalleryDetailScene :
             helper.setDialog(dialog, detail.torrentUrl)
         }
     }
-    private var mArchiveList: List<ArchiveParser.Archive>? = null
-    private var mCurrentFunds: HomeParser.Funds? = null
+    private val archiveDialog = ArchiveListDialog(this) { mGalleryDetail }
 
     @State
     private var mState = STATE_INIT
@@ -478,6 +474,7 @@ class GalleryDetailScene :
         heartGroup.setOnLongClickListener(this)
         mTorrent = actions.findViewById<TextView>(R.id.torrent).apply { setOnClickListener(this@GalleryDetailScene) }
         mArchive = actions.findViewById<TextView>(R.id.archive).apply { setOnClickListener(this@GalleryDetailScene) }
+        mArchiveHath = actions.findViewById<TextView>(R.id.archive_hath).apply { setOnClickListener(this@GalleryDetailScene) }
         mShare = actions.findViewById<TextView>(R.id.share).apply { setOnClickListener(this@GalleryDetailScene) }
         mRate = actions.findViewById<View>(R.id.rate).apply { setOnClickListener(this@GalleryDetailScene) }
         mSimilar = actions.findViewById<TextView>(R.id.similar).apply { setOnClickListener(this@GalleryDetailScene) }
@@ -552,6 +549,7 @@ class GalleryDetailScene :
         mHeartOutline = null
         mTorrent = null
         mArchive = null
+        mArchiveHath = null
         mShare = null
         mRate = null
         mSimilar = null
@@ -613,6 +611,7 @@ class GalleryDetailScene :
         setActionDrawable(mHeartOutline, R.drawable.v_heart_outline_primary_x48)
         setActionDrawable(mTorrent, R.drawable.v_utorrent_primary_x48)
         setActionDrawable(mArchive, R.drawable.v_archive_primary_x48)
+        setActionDrawable(mArchiveHath, R.drawable.v_archive_hh_primary_x48)
         setActionDrawable(mShare, R.drawable.v_share_primary_x48)
         setActionDrawable(mSimilar, R.drawable.v_similar_primary_x48)
     }
@@ -1062,7 +1061,7 @@ class GalleryDetailScene :
                         Manifest.permission.WRITE_EXTERNAL_STORAGE,
                     ) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    requestStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    torrentStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 } else {
                     val helper = TorrentListDialogHelper()
                     val dialog = AlertDialog.Builder(context)
@@ -1073,28 +1072,8 @@ class GalleryDetailScene :
                     helper.setDialog(dialog, galleryDetail.torrentUrl)
                 }
             }
-            mArchive -> {
-                if (!isAtLeastQ &&
-                    ContextCompat.checkSelfPermission(
-                        activity,
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                } else {
-                    if (galleryDetail.apiUid < 0) {
-                        showTip(R.string.error_please_login_first, LENGTH_LONG)
-                        return
-                    }
-                    val helper = ArchiveListDialogHelper()
-                    val dialog = AlertDialog.Builder(context)
-                        .setTitle(R.string.settings_download)
-                        .setView(R.layout.dialog_archive_list)
-                        .setOnDismissListener(helper)
-                        .show()
-                    helper.setDialog(dialog, galleryDetail.archiveUrl)
-                }
-            }
+            mArchive -> archiveDialog.show(ArchiveListDialog.Mode.DIRECT)
+            mArchiveHath -> archiveDialog.show(ArchiveListDialog.Mode.HATH)
             mRate -> {
                 if (galleryDetail.apiUid < 0) {
                     showTip(R.string.error_please_login_first, LENGTH_LONG)
@@ -1606,54 +1585,6 @@ class GalleryDetailScene :
         override fun onCancel() {}
     }
 
-    private class DownloadArchiveListener(
-        context: Context,
-        private val info: GalleryInfo,
-    ) : EhCallback<GalleryDetailScene?, String?>(context) {
-        override fun onSuccess(result: String?) {
-            result?.let {
-                val uri = it.toUri()
-                val intent = Intent().apply {
-                    action = Intent.ACTION_VIEW
-                    setDataAndType(uri, "application/zip")
-                }
-                val name = "${info.gid}-${EhUtils.getSuitableTitle(info)}.zip"
-                try {
-                    try {
-                        application.topActivity?.let { activity ->
-                            activity.startActivity(intent)
-                            activity.addTextToClipboard(name, false)
-                        }
-                    } catch (_: ActivityNotFoundException) {
-                        val r = DownloadManager.Request(uri).apply {
-                            setDestinationInExternalPublicDir(
-                                Environment.DIRECTORY_DOWNLOADS,
-                                FileUtils.sanitizeFilename(name),
-                            )
-                            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        }
-                        application.getSystemService<DownloadManager>()?.enqueue(r)
-                    }
-                } catch (e: Throwable) {
-                    Log.e(TAG, "Error", e)
-                    ExceptionUtils.throwIfFatal(e)
-                }
-            }
-            showTip(R.string.download_archive_started, LENGTH_SHORT)
-        }
-
-        override fun onFailure(e: Exception) {
-            if (e is EhException) {
-                showTip(ExceptionUtils.getReadableString(e), LENGTH_LONG)
-            } else {
-                showTip(R.string.download_archive_failure, LENGTH_LONG)
-                Log.e(TAG, "Error", e)
-            }
-        }
-
-        override fun onCancel() {}
-    }
-
     @Suppress("RedundantInnerClassModifier")
     private inner class DeleteDialogHelper(
         private val mGalleryInfo: GalleryInfo,
@@ -1743,125 +1674,6 @@ class GalleryDetailScene :
         override fun onCancel() {
             val scene = this@GalleryDetailScene
             scene.onModifyFavoritesCancel()
-        }
-    }
-
-    private inner class ArchiveListDialogHelper :
-        AdapterView.OnItemClickListener,
-        DialogInterface.OnDismissListener,
-        EhClient.Callback<ArchiveParser.Result> {
-        private var mProgressView: CircularProgressIndicator? = null
-        private var mErrorText: TextView? = null
-        private var mListView: ListView? = null
-        private var mRequest: EhRequest? = null
-        private var mDialog: Dialog? = null
-
-        fun setDialog(dialog: Dialog?, url: String?) {
-            dialog ?: return
-            mDialog = dialog
-            val progressView = dialog.findViewById<CircularProgressIndicator>(R.id.progress)
-            val errorText = dialog.findViewById<TextView>(R.id.text)
-            val listView = dialog.findViewById<ListView>(R.id.list_view)
-            mProgressView = progressView
-            mErrorText = errorText
-            mListView = listView
-            listView?.onItemClickListener = this
-            context ?: return
-            if (mArchiveList == null) {
-                errorText?.isVisible = false
-                listView?.isVisible = false
-                url ?: return
-                mRequest = EhRequest().apply {
-                    setMethod(EhClient.METHOD_ARCHIVE_LIST)
-                    setArgs(url, mGid, mToken)
-                    setCallback(this@ArchiveListDialogHelper)
-                }.also { it.enqueue(this@GalleryDetailScene) }
-            } else {
-                bind(mArchiveList, mCurrentFunds)
-            }
-        }
-
-        private fun bind(data: List<ArchiveParser.Archive>?, funds: HomeParser.Funds?) {
-            val dialog = mDialog ?: return
-            val progressView = mProgressView ?: return
-            val errorText = mErrorText ?: return
-            val listView = mListView ?: return
-            if (data.isNullOrEmpty()) {
-                progressView.isVisible = false
-                errorText.isVisible = true
-                listView.isVisible = false
-                errorText.setText(R.string.no_archives)
-            } else {
-                val nameArray = data.map {
-                    it.run {
-                        if (isHAtH) {
-                            val costStr = if (cost == "Free") resources.getString(R.string.archive_free) else cost
-                            "[H@H] $name [$size] [$costStr]"
-                        } else {
-                            val nameStr = resources.getString(if (res == "org") R.string.archive_original else R.string.archive_resample)
-                            val costStr = if (cost == "Free!") resources.getString(R.string.archive_free) else cost
-                            "$nameStr [$size] [$costStr]"
-                        }
-                    }
-                }.toTypedArray()
-                progressView.isVisible = false
-                errorText.isVisible = false
-                listView.isVisible = true
-                listView.adapter = ArrayAdapter(dialog.context, R.layout.item_select_dialog, nameArray)
-                if (funds != null) {
-                    val fundsGP = if (EhUtils.isExHentai) "${funds.fundsGP}+" else funds.fundsGP.toString()
-                    dialog.setTitle(getString(R.string.current_funds, fundsGP, funds.fundsC))
-                }
-            }
-        }
-
-        override fun onItemClick(parent: AdapterView<*>?, view: View, position: Int, id: Long) {
-            val context = context
-            val detail = mGalleryDetail
-            val archive = mArchiveList?.getOrNull(position)
-            val token = detail?.token
-            if (context != null && mainActivity != null && detail != null && archive != null && token != null) {
-                EhRequest().apply {
-                    setMethod(EhClient.METHOD_DOWNLOAD_ARCHIVE)
-                    setArgs(detail.gid, token, archive.res, archive.isHAtH)
-                    setCallback(DownloadArchiveListener(context, detail))
-                }.enqueue(this@GalleryDetailScene)
-            }
-            mDialog?.dismiss()
-            mDialog = null
-        }
-
-        override fun onDismiss(dialog: DialogInterface) {
-            mRequest?.cancel()
-            mRequest = null
-            mDialog = null
-            mProgressView = null
-            mErrorText = null
-            mListView = null
-        }
-
-        override fun onSuccess(result: ArchiveParser.Result) {
-            if (mRequest != null) {
-                mRequest = null
-                mArchiveList = result.archiveList
-                mCurrentFunds = result.funds
-                bind(result.archiveList, result.funds)
-            }
-        }
-
-        override fun onFailure(e: Exception) {
-            mRequest = null
-            context ?: return
-            mProgressView?.isVisible = false
-            mErrorText?.apply {
-                isVisible = true
-                text = ExceptionUtils.getReadableString(e)
-            }
-            mListView?.isVisible = false
-        }
-
-        override fun onCancel() {
-            mRequest = null
         }
     }
 

@@ -47,8 +47,7 @@
         <item name="tagBackgroundColor">@color/tag_background</item>
         <item name="galleryDetailHeaderTitleColor">?android:attr/textColorPrimaryInverse</item>
         <item name="galleryDetailHeaderBackgroundColor">?attr/contentColorThemePrimary</item>
-        <item name="galleryDetailButtonBackgroundColor">@color/gallery_detail_button_background
-        </item>
+        <item name="galleryDetailButtonBackgroundColor">@color/gallery_detail_button_background</item>
 
         <item name="toolbarPopupTheme">@style/ThemeOverlay.MaterialComponents.Light</item>
         <item name="galleryDetailDivider">@drawable/divider_gallery_detail</item>
@@ -174,6 +173,11 @@
 
     <style name="FixedLineHeightEditText" parent="Widget.AppCompat.EditText">
         <item name="android:useLocalePreferredLineHeightForMinimum" tools:targetApi="35">false</item>
+    </style>
+
+    <style name="ArchiveOptionButton">
+        <item name="colorPrimary">?attr/tagBackgroundColor</item>
+        <item name="colorOnPrimary">?attr/galleryDetailHeaderTitleColor</item>
     </style>
 
 </resources>

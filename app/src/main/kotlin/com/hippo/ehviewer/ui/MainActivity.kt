@@ -544,12 +544,9 @@ class MainActivity :
     private val isDrawerOpen
         get() = drawerLayout?.run { isDrawerVisible(GravityCompat.START) || isDrawerVisible(GravityCompat.END) } == true
 
-    /**
-     * If activity is running, show snack bar, otherwise show toast
-     */
-    fun showTip(message: CharSequence, length: Int) {
+    fun showTip(message: CharSequence, length: Int, useToast: Boolean = false) {
         val view = snackBar
-        if (view != null && !isDrawerOpen) {
+        if (!useToast && view != null && !isDrawerOpen) {
             Snackbar.make(
                 view,
                 message,

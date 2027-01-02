@@ -18,9 +18,13 @@ package com.hippo.ehviewer.client.parser
 import android.util.Log
 import com.hippo.ehviewer.client.exception.InsufficientFundsException
 import com.hippo.ehviewer.client.exception.NoHAtHClientException
+import com.hippo.ehviewer.client.exception.ParseException
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 
 object ArchiveParser {
+    private const val CANCEL_LINK = "#db p a[onclick*=cancel_sessions]"
+    private val UNLOCK_TIME = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}")
     private val PATTERN_CURRENT_FUNDS =
         Regex("<p>([\\d,]+) GP \\[[^]]*] &nbsp; ([\\d,]+) Credits \\[[^]]*]</p>")
     private val PATTERN_HATH_ARCHIVE =
@@ -30,9 +34,19 @@ object ArchiveParser {
     private const val ERROR_INSUFFICIENT_FUNDS =
         "You do not have enough funds to download this archive."
 
-    fun parse(body: String): Result {
+    fun parse(body: String): Result = parse(body, Jsoup.parse(body))
+
+    fun parseCancellation(body: String): Result {
+        val document = Jsoup.parse(body)
+        if (document.getElementById("db") == null || document.selectFirst(CANCEL_LINK) != null) {
+            throw ParseException("Could not verify archive cancellation")
+        }
+        return parse(body, document)
+    }
+
+    private fun parse(body: String, document: Document): Result {
         val archiveList = ArrayList<Archive>()
-        Jsoup.parse(body).select("#db>div>div").forEach { element ->
+        document.select("#db>div>div").forEach { element ->
             if (element.childrenSize() > 0 && !element.attr("style").contains("color:#CCCCCC")) {
                 runCatching {
                     val res = checkNotNull(element.selectFirst("form>input")).attr("value")
@@ -53,7 +67,7 @@ object ArchiveParser {
             val item = Archive(res, name, size, cost, true)
             archiveList.add(item)
         }
-        val result = Result(archiveList, null)
+        val result = Result(archiveList, null, parseUnlockedArchive(document))
         PATTERN_CURRENT_FUNDS.find(body)?.groupValues?.run {
             val fundsGP = ParserUtils.parseInt(get(1), 0)
             val fundsC = ParserUtils.parseInt(get(2), 0)
@@ -61,6 +75,17 @@ object ArchiveParser {
             result.funds = funds
         }
         return result
+    }
+
+    private fun parseUnlockedArchive(document: Document): UnlockedArchive? {
+        val fields = document.selectFirst(CANCEL_LINK)?.closest("p")?.select("strong") ?: return null
+        val type = when (fields.getOrNull(0)?.text()) {
+            "original" -> ArchiveType.ORIGINAL
+            "resample" -> ArchiveType.RESAMPLE
+            else -> return null
+        }
+        val time = fields.getOrNull(1)?.text()?.takeIf(UNLOCK_TIME::matches) ?: return null
+        return UnlockedArchive(type, time)
     }
 
     fun parseArchiveUrl(body: String): String? {
@@ -82,5 +107,9 @@ object ArchiveParser {
         val isHAtH: Boolean,
     )
 
-    class Result(val archiveList: List<Archive>, var funds: HomeParser.Funds?)
+    enum class ArchiveType { ORIGINAL, RESAMPLE }
+
+    data class UnlockedArchive(val type: ArchiveType, val unlockedAt: String)
+
+    class Result(val archiveList: List<Archive>, var funds: HomeParser.Funds?, val unlockedArchive: UnlockedArchive?)
 }

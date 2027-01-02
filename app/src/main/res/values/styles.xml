@@ -52,6 +52,21 @@
         <item name="android:maxLines">1</item>
     </style>
 
+    <style name="ArchiveBalanceBadge" parent="">
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">?attr/galleryDetailHeaderTitleColor</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="ArchiveBalanceAmount" parent="">
+        <item name="android:textAppearance">@style/TextAppearance.AppCompat.Body1</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+
     <!-- CategoryText -->
     <style name="CategoryText">
         <item name="android:textAppearance">@style/TextAppearance.AppCompat.Subhead</item>

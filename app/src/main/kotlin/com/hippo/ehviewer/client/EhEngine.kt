@@ -499,6 +499,17 @@ object EhEngine {
         return null
     }
 
+    suspend fun cancelArchive(gid: Long, token: String?): ArchiveParser.Result {
+        val request = EhRequestBuilder(EhUrl.getDownloadArchive(gid, token), EhUrl.getGalleryDetailUrl(gid, token), EhUrl.origin)
+            .post(FormBody.Builder().add("invalidate_sessions", "1").build())
+            .build()
+        return okHttpClient.newCall(request).executeAsync().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) throw StatusCodeException(response.code)
+            ArchiveParser.parseCancellation(body)
+        }
+    }
+
     private suspend fun getFunds(): HomeParser.Funds {
         val url = EhUrl.URL_FUNDS
         Log.d(TAG, url)

@@ -250,8 +250,11 @@
     <string name="download_torrent_failure">無法下載種子</string>
     <!-- Gallery Archives -->
     <string name="no_archives">沒有壓縮包</string>
-    <string name="archive_original">原始檔案</string>
-    <string name="archive_resample">重採樣檔案</string>
+    <string name="archive_balance">現有資金</string>
+    <string name="archive_unavailable">不適用</string>
+    <string name="archive_cancel_download">取消下載：%1$s · %2$s</string>
+    <string name="archive_original">原始</string>
+    <string name="archive_resample">重取樣</string>
     <string name="archive_free">免費</string>
     <string name="current_funds">資金：%1$s GP，%2$d Credits</string>
     <string name="insufficient_funds">GP 不足</string>

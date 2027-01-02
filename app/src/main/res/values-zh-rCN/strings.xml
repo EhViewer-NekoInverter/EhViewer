@@ -250,8 +250,11 @@
     <string name="download_torrent_failure">无法下载种子</string>
     <!-- Gallery Archives -->
     <string name="no_archives">没有压缩包</string>
-    <string name="archive_original">原始档案</string>
-    <string name="archive_resample">重采样档案</string>
+    <string name="archive_balance">现有资金</string>
+    <string name="archive_unavailable">不适用</string>
+    <string name="archive_cancel_download">取消下载：%1$s · %2$s</string>
+    <string name="archive_original">原始</string>
+    <string name="archive_resample">重采样</string>
     <string name="archive_free">免费</string>
     <string name="current_funds">资金：%1$s GP，%2$d Credits</string>
     <string name="insufficient_funds">余额不足 (GP)</string>

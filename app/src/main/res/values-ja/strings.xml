@@ -246,6 +246,9 @@
     <string name="download_torrent_failure">Torrent でのダウンロードに失敗しました</string>
     <!-- Gallery Archives -->
     <string name="no_archives">アーカイブなし</string>
+    <string name="archive_balance">現在の残高</string>
+    <string name="archive_unavailable">利用不可</string>
+    <string name="archive_cancel_download">ダウンロードを取り消す：%1$s · %2$s</string>
     <string name="archive_original">オリジナル</string>
     <string name="archive_resample">リサンプル</string>
     <string name="archive_free">自由</string>
