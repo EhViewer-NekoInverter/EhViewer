@@ -109,9 +109,9 @@ import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.GET_FULL_HASH
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.saveToUniFile
-import com.hippo.ehviewer.ui.CommonOperations
 import com.hippo.ehviewer.ui.GalleryActivity
 import com.hippo.ehviewer.ui.dialog.AddTagDraft
+import com.hippo.ehviewer.ui.dialog.CommonOperations
 import com.hippo.ehviewer.widget.GalleryRatingBar
 import com.hippo.ehviewer.widget.GalleryRatingBar.OnUserRateListener
 import com.hippo.scene.Announcer
@@ -134,7 +134,6 @@ import com.hippo.widget.ObservedTextView
 import com.hippo.widget.SimpleGridAutoSpanLayout
 import com.hippo.yorozuya.FileUtils
 import com.hippo.yorozuya.IntIdGenerator
-import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.collect.IntList
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -637,7 +636,7 @@ class GalleryDetailScene :
         return true
     }
 
-    @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
+    @Suppress("SimplifyBooleanWithConstants")
     private fun adjustViewVisibility(state: Int, animation: Boolean) {
         val vt = mViewTransition ?: return
         val vt2 = mViewTransition2 ?: return
@@ -670,7 +669,7 @@ class GalleryDetailScene :
             theme.resolveBoolean(androidx.appcompat.R.attr.isLightTheme, false)
         ) {
             if (!createCircularReveal()) {
-                SimpleHandler.instance.post(this::createCircularReveal)
+                view?.post { createCircularReveal() }
             }
         }
     }

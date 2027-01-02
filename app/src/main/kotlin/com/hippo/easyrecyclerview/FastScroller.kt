@@ -22,7 +22,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import android.os.Handler
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -35,7 +34,6 @@ import com.hippo.ehviewer.R
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleHandler
 import kotlin.math.abs
 
 class FastScroller @JvmOverloads constructor(
@@ -47,7 +45,6 @@ class FastScroller @JvmOverloads constructor(
     attrs,
     defStyleAttr,
 ) {
-    private val simpleHandler: Handler = SimpleHandler.instance
     private var draggable = false
     private var minHandlerHeight = 0
     private var recyclerView: RecyclerView? = null
@@ -131,9 +128,9 @@ class FastScroller @JvmOverloads constructor(
                 visibility = VISIBLE
                 showAnimator.start()
             }
-            simpleHandler.removeCallbacks(hideRunnable)
+            removeCallbacks(hideRunnable)
             if (!dragged) {
-                simpleHandler.postDelayed(hideRunnable, SCROLL_BAR_DELAY.toLong())
+                postDelayed(hideRunnable, SCROLL_BAR_DELAY.toLong())
             }
         }
     }
@@ -150,7 +147,7 @@ class FastScroller @JvmOverloads constructor(
             if (dragged) {
                 dragged = false
             }
-            simpleHandler.removeCallbacks(hideRunnable)
+            removeCallbacks(hideRunnable)
             hideRunnable.run()
         }
 
@@ -284,7 +281,7 @@ class FastScroller @JvmOverloads constructor(
                         return false
                     } else {
                         dragged = true
-                        simpleHandler.removeCallbacks(hideRunnable)
+                        removeCallbacks(hideRunnable)
                         // Update lastMotionY
                         lastMotionY =
                             if (downY < handlerOffset || downY >= handlerOffset + handlerHeight) {
@@ -313,7 +310,7 @@ class FastScroller @JvmOverloads constructor(
                     dragListener?.onEndDragHandler()
                 }
                 dragged = false
-                simpleHandler.postDelayed(hideRunnable, SCROLL_BAR_DELAY.toLong())
+                postDelayed(hideRunnable, SCROLL_BAR_DELAY.toLong())
             }
         }
         return true

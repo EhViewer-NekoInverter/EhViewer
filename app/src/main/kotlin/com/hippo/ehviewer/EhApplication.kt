@@ -47,7 +47,7 @@ import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.ui.EhActivity
-import com.hippo.ehviewer.ui.keepNoMediaFileStatus
+import com.hippo.ehviewer.ui.dialog.keepNoMediaFileStatus
 import com.hippo.ehviewer.widget.SearchDatabase
 import com.hippo.network.interceptor.CloudflareInterceptor
 import com.hippo.scene.SceneApplication

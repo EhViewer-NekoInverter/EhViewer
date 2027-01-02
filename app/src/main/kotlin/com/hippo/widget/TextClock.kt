@@ -23,6 +23,7 @@ import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -63,8 +64,7 @@ class TextClock @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         }
     }
 
-    @Suppress("DEPRECATION")
-    private val formatChangeObserver = object : ContentObserver(Handler()) {
+    private val formatChangeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             chooseFormat()
             onTimeChanged()

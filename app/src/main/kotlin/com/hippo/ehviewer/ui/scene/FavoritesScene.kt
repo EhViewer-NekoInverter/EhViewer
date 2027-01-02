@@ -59,7 +59,7 @@ import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
 import com.hippo.ehviewer.client.data.GalleryInfo
 import com.hippo.ehviewer.client.parser.FavoritesParser
-import com.hippo.ehviewer.ui.CommonOperations
+import com.hippo.ehviewer.ui.dialog.CommonOperations
 import com.hippo.ehviewer.widget.GalleryInfoContentHelper
 import com.hippo.ehviewer.widget.SearchBar
 import com.hippo.scene.Announcer
@@ -73,8 +73,11 @@ import com.hippo.widget.FabLayout.OnClickFabListener
 import com.hippo.widget.FabLayout.OnExpandListener
 import com.hippo.widget.SearchBarMover
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.SimpleHandler
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -108,17 +111,7 @@ class FavoritesScene :
     private var favCatArray: Array<String>? = Settings.favCat
     private var favCountArray: IntArray? = Settings.favCount
     private var urlBuilder = FavListUrlBuilder()
-    private val showNormalFabsRunnable = Runnable {
-        fabLayout?.apply {
-            updateJumpFab() // Index: 1, 2
-            setSecondaryFabVisibilityAt(0, true)
-            setSecondaryFabVisibilityAt(3, true)
-            setSecondaryFabVisibilityAt(4, false)
-            setSecondaryFabVisibilityAt(5, false)
-            setSecondaryFabVisibilityAt(6, false)
-            setSecondaryFabVisibilityAt(7, false)
-        }
-    }
+    private var showNormalFabsJob: Job? = null
     private var favLocalCount = 0
     private var favCountSum = 0
     private var hasFirstRefresh = false
@@ -669,12 +662,23 @@ class FavoritesScene :
     }
 
     private fun showNormalFabs() {
-        SimpleHandler.instance.removeCallbacks(showNormalFabsRunnable)
-        SimpleHandler.instance.postDelayed(showNormalFabsRunnable, 300)
+        showNormalFabsJob?.cancel()
+        showNormalFabsJob = lifecycleScope.launch {
+            delay(300.milliseconds)
+            fabLayout?.apply {
+                updateJumpFab() // Index: 1, 2
+                setSecondaryFabVisibilityAt(0, true)
+                setSecondaryFabVisibilityAt(3, true)
+                setSecondaryFabVisibilityAt(4, false)
+                setSecondaryFabVisibilityAt(5, false)
+                setSecondaryFabVisibilityAt(6, false)
+                setSecondaryFabVisibilityAt(7, false)
+            }
+        }
     }
 
     private fun showSelectionFabs() {
-        SimpleHandler.instance.removeCallbacks(showNormalFabsRunnable)
+        showNormalFabsJob?.cancel()
         fabLayout?.apply {
             setSecondaryFabVisibilityAt(0, false)
             setSecondaryFabVisibilityAt(1, false)
@@ -693,7 +697,7 @@ class FavoritesScene :
             showSelectionFabs()
             fab.setAutoCancel(false)
             // Delay expanding action to make layout work fine
-            SimpleHandler.instance.post { fab.isExpanded = true }
+            fab.post { fab.isExpanded = true }
         }
         helper?.setRefreshLayoutEnable(false)
         setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
@@ -944,7 +948,7 @@ class FavoritesScene :
                 }
             } else if (urlBuilder.favCat == FavListUrlBuilder.FAV_CAT_LOCAL) {
                 val keyword = urlBuilder.keyword
-                SimpleHandler.instance.post { onGetFavoritesLocal(keyword, taskId) }
+                lifecycleScope.launch { onGetFavoritesLocal(keyword, taskId) }
             } else {
                 urlBuilder.setIndex(index, isNext)
                 urlBuilder.jumpTo = jumpTo

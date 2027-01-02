@@ -75,9 +75,9 @@ import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
 import com.hippo.yorozuya.ResourcesUtils
-import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.ViewUtils
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,7 +89,7 @@ class GalleryActivity :
     OnSeekBarChangeListener,
     GalleryView.Listener {
     private val imageActions = GalleryImageActions(this, { galleryProvider }, { galleryInfo })
-    private val hideSliderRunnable = Runnable { seekBarPanel?.let { hideSlider(it) } }
+    private var hideSliderJob: Job? = null
     private var action: String? = null
     private var uri: Uri? = null
     private var galleryInfo: GalleryInfo? = null
@@ -432,7 +432,8 @@ class GalleryActivity :
             stop()
         }
         galleryProvider = null
-        SimpleHandler.instance.removeCallbacks(hideSliderRunnable)
+        hideSliderJob?.cancel()
+        hideSliderJob = null
     }
 
     override fun onPause() {
@@ -540,12 +541,16 @@ class GalleryActivity :
 
     override fun onStartTrackingTouch(seekBar: SeekBar) {
         trackingSeekBar = true
-        SimpleHandler.instance.removeCallbacks(hideSliderRunnable)
+        hideSliderJob?.cancel()
     }
 
     override fun onStopTrackingTouch(seekBar: SeekBar) {
         trackingSeekBar = false
-        SimpleHandler.instance.postDelayed(hideSliderRunnable, HIDE_SLIDER_DELAY)
+        hideSliderJob?.cancel()
+        hideSliderJob = lifecycleScope.launch {
+            delay(HIDE_SLIDER_DELAY.milliseconds)
+            seekBarPanel?.let { hideSlider(it) }
+        }
     }
 
     // The gallery view reports from the GL thread, everything below touches views on the main thread
@@ -553,7 +558,7 @@ class GalleryActivity :
         galleryProvider?.let { provider ->
             lifecycleScope.launchIO { provider.putStartPage(index) }
         }
-        SimpleHandler.instance.post {
+        lifecycleScope.launch(Dispatchers.Main) {
             currentIndex = index
             currentEndIndex = endIndex
             updateSlider()
@@ -562,30 +567,33 @@ class GalleryActivity :
     }
 
     override fun onTapSliderArea() {
-        SimpleHandler.instance.post { toggleSlider() }
+        lifecycleScope.launch(Dispatchers.Main) { toggleSlider() }
     }
 
     override fun onTapMenuArea() {
-        SimpleHandler.instance.post { showMenu() }
+        lifecycleScope.launch(Dispatchers.Main) { showMenu() }
     }
 
     override fun onTapErrorText(index: Int) {
-        SimpleHandler.instance.post { galleryProvider?.forceRequest(index) }
+        lifecycleScope.launch(Dispatchers.Main) { galleryProvider?.forceRequest(index) }
     }
 
     override fun onLongPressPage(index: Int) {
-        SimpleHandler.instance.post { showPageMenu(index) }
+        lifecycleScope.launch(Dispatchers.Main) { showPageMenu(index) }
     }
 
     private fun toggleSlider() {
         val panel = seekBarPanel ?: return
         if (size <= 0 || currentIndex < 0) return
-        SimpleHandler.instance.removeCallbacks(hideSliderRunnable)
+        hideSliderJob?.cancel()
         if (panel.isVisible) {
             hideSlider(panel)
         } else {
             showSlider(panel)
-            SimpleHandler.instance.postDelayed(hideSliderRunnable, HIDE_SLIDER_DELAY)
+            hideSliderJob = lifecycleScope.launch {
+                delay(HIDE_SLIDER_DELAY.milliseconds)
+                seekBarPanel?.let { hideSlider(it) }
+            }
         }
     }
 
@@ -683,7 +691,7 @@ class GalleryActivity :
         override fun onDataChanged() {
             super.onDataChanged()
             galleryProvider?.let { provider ->
-                SimpleHandler.instance.post {
+                lifecycleScope.launch(Dispatchers.Main) {
                     this@GalleryActivity.size = provider.size
                     updateSlider()
                     updateProgress()

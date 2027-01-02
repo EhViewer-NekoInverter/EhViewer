@@ -43,8 +43,13 @@ import com.hippo.scene.StageActivity
 import com.hippo.util.ReadableTime
 import com.hippo.util.getParcelableExtraCompat
 import com.hippo.yorozuya.FileUtils
-import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.collect.LongList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class DownloadService :
     Service(),
@@ -393,10 +398,19 @@ class DownloadService :
     ) : Runnable {
         private var lastTime: Long = 0
         private var posted = false
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
         // false for show, true for cancel
         @Ops
         private var ops = 0
+
+        private fun scheduleDelayed() {
+            posted = true
+            scope.launch {
+                delay(DELAY.milliseconds)
+                run()
+            }
+        }
 
         fun show() {
             if (posted) {
@@ -416,8 +430,7 @@ class DownloadService :
                 } else {
                     // Too quick, post delay
                     ops = OPS_NOTIFY
-                    posted = true
-                    SimpleHandler.instance.postDelayed(this, DELAY)
+                    scheduleDelayed()
                 }
                 lastTime = now
             }
@@ -434,8 +447,7 @@ class DownloadService :
                 } else {
                     // Too quick, post delay
                     ops = OPS_CANCEL
-                    posted = true
-                    SimpleHandler.instance.postDelayed(this, DELAY)
+                    scheduleDelayed()
                 }
             }
         }
@@ -451,8 +463,7 @@ class DownloadService :
                 } else {
                     // Too quick, post delay
                     ops = OPS_START_FOREGROUND
-                    posted = true
-                    SimpleHandler.instance.postDelayed(this, DELAY)
+                    scheduleDelayed()
                 }
             }
         }

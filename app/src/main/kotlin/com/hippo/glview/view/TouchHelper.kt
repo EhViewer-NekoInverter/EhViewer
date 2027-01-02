@@ -20,15 +20,20 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import com.hippo.yorozuya.LayoutUtils
-import com.hippo.yorozuya.SimpleHandler
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 open class TouchHelper(private val owner: TouchOwner) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var prePressed = false
     private var hasPerformedLongPress = false
-    private var pendingLongPress: Runnable? = null
-    private var pendingTap: CheckForTap? = null
-    private var performClick: Runnable? = null
-    private var unsetPressedState: Runnable? = null
+    private var longPressJob: Job? = null
+    private var tapJob: Job? = null
 
     open fun onTouch(event: MotionEvent): Boolean {
         val x = event.x
@@ -44,22 +49,28 @@ open class TouchHelper(private val owner: TouchOwner) {
                 if (prePressed) owner.isPressed = true
                 if (!hasPerformedLongPress) {
                     removeLongPressCallback()
-                    val click = performClick ?: Runnable { owner.performClick() }.also { performClick = it }
-                    if (!SimpleHandler.instance.post(click)) owner.performClick()
+                    scope.launch { owner.performClick() }
                 }
-                val unset = unsetPressedState ?: Runnable { owner.isPressed = false }.also { unsetPressedState = it }
                 if (prePressed) {
-                    SimpleHandler.instance.postDelayed(unset, ViewConfiguration.getPressedStateDuration().toLong())
-                } else if (!SimpleHandler.instance.post(unset)) {
-                    unset.run()
+                    scope.launch {
+                        delay(ViewConfiguration.getPressedStateDuration().toLong().milliseconds)
+                        owner.isPressed = false
+                    }
+                } else {
+                    scope.launch { owner.isPressed = false }
                 }
                 removeTapCallback()
             }
             MotionEvent.ACTION_DOWN -> {
                 hasPerformedLongPress = false
                 prePressed = true
-                val tap = pendingTap ?: CheckForTap().also { pendingTap = it }
-                SimpleHandler.instance.postDelayed(tap, ViewConfiguration.getTapTimeout().toLong())
+                tapJob?.cancel()
+                tapJob = scope.launch {
+                    delay(ViewConfiguration.getTapTimeout().toLong().milliseconds)
+                    prePressed = false
+                    owner.isPressed = true
+                    checkForLongClick(ViewConfiguration.getTapTimeout())
+                }
             }
             MotionEvent.ACTION_CANCEL -> {
                 owner.isPressed = false
@@ -83,31 +94,26 @@ open class TouchHelper(private val owner: TouchOwner) {
         localX < owner.width + slop && localY < owner.height + slop
 
     private fun removeLongPressCallback() {
-        pendingLongPress?.let { SimpleHandler.instance.removeCallbacks(it) }
+        longPressJob?.cancel()
+        longPressJob = null
     }
 
     private fun removeTapCallback() {
-        pendingTap?.let {
+        if (tapJob != null) {
             prePressed = false
-            SimpleHandler.instance.removeCallbacks(it)
+            tapJob?.cancel()
+            tapJob = null
         }
     }
 
     private fun checkForLongClick(delayOffset: Int) {
         if (owner.isLongClickable) {
             hasPerformedLongPress = false
-            val check = pendingLongPress ?: Runnable {
+            longPressJob?.cancel()
+            longPressJob = scope.launch {
+                delay((ViewConfiguration.getLongPressTimeout() - delayOffset).toLong().milliseconds)
                 if (owner.isPressed && owner.performLongClick()) hasPerformedLongPress = true
-            }.also { pendingLongPress = it }
-            SimpleHandler.instance.postDelayed(check, (ViewConfiguration.getLongPressTimeout() - delayOffset).toLong())
-        }
-    }
-
-    private inner class CheckForTap : Runnable {
-        override fun run() {
-            prePressed = false
-            owner.isPressed = true
-            checkForLongClick(ViewConfiguration.getTapTimeout())
+            }
         }
     }
 

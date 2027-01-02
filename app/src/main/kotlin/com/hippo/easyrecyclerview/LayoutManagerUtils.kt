@@ -22,12 +22,18 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 object LayoutManagerUtils {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val TAG = LayoutManagerUtils::class.java.simpleName
     private val scrollDirectionMethod: Method? = try {
         StaggeredGridLayoutManager::class.java.getDeclaredMethod(
@@ -116,7 +122,8 @@ object LayoutManagerUtils {
         position: Int,
         listener: OnScrollToPositionListener?,
     ) {
-        SimpleHandler.instance.postDelayed({
+        scope.launch {
+            delay(200.milliseconds)
             val first = getFirstVisibleItemPosition(layoutManager)
             val last = getLastVisibleItemPosition(layoutManager)
             val offset = abs(position - first)
@@ -132,7 +139,7 @@ object LayoutManagerUtils {
                 scrollToPositionWithOffset(layoutManager, position, 0)
                 listener?.onScrollToPosition(position)
             }
-        }, 200)
+        }
     }
 
     fun getFirstVisibleItemPosition(layoutManager: RecyclerView.LayoutManager): Int = when (layoutManager) {

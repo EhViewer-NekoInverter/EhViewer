@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License along with EhViewer.
  * If not, see <https://www.gnu.org/licenses/>.
  */
-package com.hippo.ehviewer.ui.reader
+package com.hippo.ehviewer.download
 
 import android.app.Notification
 import android.app.PendingIntent
@@ -23,8 +23,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.DocumentsContract
 import android.util.Log
 import android.widget.Toast
@@ -66,7 +64,6 @@ class OriginalImageService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tasks = ConcurrentHashMap<Int, Job>()
     private val nextTaskId = AtomicInteger(ID_TASK_BASE)
-    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var notificationManager: NotificationManagerCompat
     private lateinit var channelId: String
     private var foregroundDenied = false
@@ -131,7 +128,7 @@ class OriginalImageService : Service() {
         job.invokeOnCompletion {
             tasks.remove(id)
             // Tasks are only added on the main thread, so the check has to be made there as well
-            mainHandler.post { if (tasks.isEmpty()) stopSelf() }
+            scope.launch(Dispatchers.Main) { if (tasks.isEmpty()) stopSelf() }
         }
         job.start()
     }
@@ -165,6 +162,7 @@ class OriginalImageService : Service() {
                     }
                 }
                 // The file may be opened right after the notification, an SD card could still be missing its tail
+                @Suppress("NestedLambdaShadowedImplicitParameter")
                 (it as? FileOutputStream)?.let { stream -> runCatching { stream.fd.sync() }.onFailure { Log.w(TAG, "Unable to sync original image", it) } }
             }
             succeeded = true
@@ -202,7 +200,7 @@ class OriginalImageService : Service() {
             .build()
         notify(id, notification)
         // The notification permission may be missing, so the result is told in a toast as well
-        mainHandler.post { Toast.makeText(applicationContext, "$filename\n$text", Toast.LENGTH_LONG).show() }
+        scope.launch(Dispatchers.Main) { Toast.makeText(applicationContext, "$filename\n$text", Toast.LENGTH_LONG).show() }
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {

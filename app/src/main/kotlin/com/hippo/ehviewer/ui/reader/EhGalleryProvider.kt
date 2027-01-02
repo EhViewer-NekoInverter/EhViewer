@@ -25,8 +25,13 @@ import com.hippo.ehviewer.spider.SpiderQueen.Companion.releaseSpiderQueen
 import com.hippo.ehviewer.spider.SpiderQueen.OnSpiderListener
 import com.hippo.image.Image
 import com.hippo.unifile.UniFile
-import com.hippo.yorozuya.SimpleHandler
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class EhGalleryProvider(private val galleryInfo: GalleryInfo) :
     GalleryProvider2(),
@@ -51,7 +56,10 @@ class EhGalleryProvider(private val galleryInfo: GalleryInfo) :
         val queen = spiderQueen
         queen.removeOnSpiderListener(this)
         // Activity recreation may happen soon, so keep the shared queen briefly.
-        SimpleHandler.instance.postDelayed({ releaseSpiderQueen(queen, SpiderQueen.MODE_READ) }, 3000)
+        releaseScope.launch {
+            delay(3000.milliseconds)
+            releaseSpiderQueen(queen, SpiderQueen.MODE_READ)
+        }
     }
 
     override suspend fun awaitReady(): Boolean = spiderQueen.awaitReady()
@@ -98,4 +106,8 @@ class EhGalleryProvider(private val galleryInfo: GalleryInfo) :
     }
 
     override fun onGetImageFailure(index: Int, error: String?) = notifyPageFailed(index, error)
+
+    companion object {
+        private val releaseScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    }
 }

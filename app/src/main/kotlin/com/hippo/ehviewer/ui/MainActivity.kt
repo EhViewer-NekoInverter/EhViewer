@@ -43,6 +43,7 @@ import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import com.hippo.app.EditTextDialogBuilder
@@ -83,8 +84,10 @@ import com.hippo.util.isAtLeastQ
 import com.hippo.util.isAtLeastS
 import com.hippo.widget.DrawerView
 import com.hippo.widget.LoadImageView
-import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.ViewUtils
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity :
     StageActivity(),
@@ -374,11 +377,12 @@ class MainActivity :
     }
 
     private fun checkClipboardUrl() {
-        SimpleHandler.instance.postDelayed({
+        lifecycleScope.launch {
+            delay(300.milliseconds)
             if (!isSolid) {
                 checkClipboardUrlInternal()
             }
-        }, 300)
+        }
     }
 
     private val isSolid: Boolean

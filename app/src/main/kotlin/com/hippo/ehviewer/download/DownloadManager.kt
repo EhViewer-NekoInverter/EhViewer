@@ -28,12 +28,15 @@ import com.hippo.ehviewer.spider.SpiderQueen.OnSpiderListener
 import com.hippo.image.Image
 import com.hippo.yorozuya.ConcurrentPool
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleHandler
 import com.hippo.yorozuya.collect.LongList
 import java.util.LinkedList
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -66,6 +69,7 @@ object DownloadManager : OnSpiderListener {
     private val notifyTasks = ConcurrentPool<NotifyTask>(5)
 
     private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal var downloadListener: DownloadListener? = null
     private var currentTask: DownloadInfo? = null
     private var currentSpider: SpiderQueen? = null
@@ -801,7 +805,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.prepareGetPages(pages)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onPrepareFailed() {
@@ -810,7 +814,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.prepareFinish(0, 0, -1, failed = true)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onGet509(index: Int) {
@@ -819,7 +823,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.prepareGet509(index)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onPageDownload(
@@ -833,7 +837,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.preparePageDownload(index, contentLength, receivedSize, bytesRead)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {
@@ -842,7 +846,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.preparePageSuccess(index, finished, downloaded, total)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onPageFailure(
@@ -857,7 +861,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.preparePageFailure(index, error, finished, downloaded, total)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onFinish(finished: Int, downloaded: Int, total: Int) {
@@ -866,7 +870,7 @@ object DownloadManager : OnSpiderListener {
             task = NotifyTask()
         }
         task.prepareFinish(finished, downloaded, total)
-        SimpleHandler.instance.post(task)
+        mainScope.launch { task.run() }
     }
 
     override fun onGetImageSuccess(index: Int, image: Image?) {
@@ -1121,28 +1125,31 @@ object DownloadManager : OnSpiderListener {
         }
     }
 
-    internal class SpeedReminder : Runnable {
+    internal class SpeedReminder {
         private val contentLengthMap = SparseLongArray()
         private val receivedSizeMap = SparseLongArray()
-        private var stopped = true
+        private var reminderJob: Job? = null
         private var bytesRead: Long = 0
         private var oldSpeed: Long = -1
+
         fun start() {
-            if (stopped) {
-                stopped = false
-                SimpleHandler.instance.post(this)
+            if (reminderJob == null) {
+                reminderJob = mainScope.launch {
+                    while (isActive) {
+                        tick()
+                        delay(2000.milliseconds)
+                    }
+                }
             }
         }
 
         fun stop() {
-            if (!stopped) {
-                stopped = true
-                bytesRead = 0
-                oldSpeed = -1
-                contentLengthMap.clear()
-                receivedSizeMap.clear()
-                SimpleHandler.instance.removeCallbacks(this)
-            }
+            reminderJob?.cancel()
+            reminderJob = null
+            bytesRead = 0
+            oldSpeed = -1
+            contentLengthMap.clear()
+            receivedSizeMap.clear()
         }
 
         fun onDownload(index: Int, contentLength: Long, receivedSize: Long, bytesRead: Int) {
@@ -1161,7 +1168,7 @@ object DownloadManager : OnSpiderListener {
             receivedSizeMap.clear()
         }
 
-        override fun run() {
+        private fun tick() {
             val info = currentTask
             if (info != null) {
                 var newSpeed = bytesRead / 2
@@ -1202,9 +1209,6 @@ object DownloadManager : OnSpiderListener {
                 }
             }
             bytesRead = 0
-            if (!stopped) {
-                SimpleHandler.instance.postDelayed(this, 2000)
-            }
         }
     }
 

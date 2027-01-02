@@ -38,7 +38,6 @@ import com.hippo.ehviewer.R
 import com.hippo.yorozuya.AnimationUtils
 import com.hippo.yorozuya.LayoutUtils
 import com.hippo.yorozuya.MathUtils
-import com.hippo.yorozuya.SimpleHandler
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -108,7 +107,6 @@ class Slider @JvmOverloads constructor(
         init(context, attrs)
     }
 
-    @Suppress("DEPRECATION")
     private fun init(context: Context, attrs: AttributeSet?) {
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
         bubbleMinWidth = resources.getDimensionPixelOffset(R.dimen.slider_bubble_width)
@@ -119,7 +117,7 @@ class Slider @JvmOverloads constructor(
         }
         val layout = RelativeLayout(context).apply {
             addView(bubble)
-            setBackgroundDrawable(null)
+            background = null
         }
         popup = PopupWindow(layout).apply {
             isOutsideTouchable = false
@@ -331,11 +329,11 @@ class Slider @JvmOverloads constructor(
                 listener?.onSetProgress(this, progress, value, byUser = true, confirm = false)
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                checkForShowBubble?.let { SimpleHandler.instance.removeCallbacks(it) }
+                checkForShowBubble?.let { removeCallbacks(it) }
                 setShowBubble(false)
             } else if (action == MotionEvent.ACTION_DOWN) {
                 val runnable = checkForShowBubble ?: Runnable { setShowBubble(true) }.also { checkForShowBubble = it }
-                SimpleHandler.instance.postDelayed(runnable, ViewConfiguration.getTapTimeout().toLong())
+                postDelayed(runnable, ViewConfiguration.getTapTimeout().toLong())
             }
             if (action == MotionEvent.ACTION_UP) {
                 val oldProgress = progress

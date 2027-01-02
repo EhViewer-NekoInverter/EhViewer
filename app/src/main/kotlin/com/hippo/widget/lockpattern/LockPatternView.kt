@@ -274,7 +274,6 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
         return true
     }
 
-    @Suppress("DEPRECATION")
     private fun handleActionDown(event: MotionEvent) {
         resetPattern()
         val x = event.x
@@ -289,20 +288,12 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
             listener?.onPatternCleared()
         }
         if (hit != null) {
-            val xCenter = centerX(hit.column)
-            val yCenter = centerY(hit.row)
-            invalidate(
-                (xCenter - squareWidth / 2f).toInt(),
-                (yCenter - squareHeight / 2f).toInt(),
-                (xCenter + squareWidth / 2f).toInt(),
-                (yCenter + squareHeight / 2f).toInt(),
-            )
+            invalidate()
         }
         inProgressX = x
         inProgressY = y
     }
 
-    @Suppress("DEPRECATION")
     private fun handleActionMove(event: MotionEvent) {
         val radius = pathWidth.toFloat()
         val historySize = event.historySize
@@ -341,7 +332,7 @@ class LockPatternView(context: Context, attrs: AttributeSet? = null) : View(cont
         inProgressY = event.y
         if (invalidateNow) {
             invalidateRect.union(tmpInvalidateRect)
-            invalidate(invalidateRect)
+            invalidate()
             invalidateRect.set(tmpInvalidateRect)
         }
     }

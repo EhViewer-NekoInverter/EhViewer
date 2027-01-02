@@ -40,6 +40,7 @@ import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.GalleryInfo
+import com.hippo.ehviewer.download.OriginalImageService
 import com.hippo.ehviewer.ui.EhActivity
 import com.hippo.unifile.UniFile
 import com.hippo.util.ExceptionUtils
