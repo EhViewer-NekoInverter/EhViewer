@@ -28,6 +28,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.os.SystemClock
 import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
@@ -147,9 +148,14 @@ class MainActivity :
         }
         val action = intent.action
         if (Intent.ACTION_VIEW == action) {
-            val uri = intent.data ?: return false
-            val announcer = EhUrlOpener.parseUrl(uri.toString())
+            val url = intent.dataString ?: return false
+            val now = SystemClock.elapsedRealtime()
+            recentViewIntents.entries.removeAll { now - it.value >= VIEW_INTENT_DEDUP_WINDOW_MS }
+            if (url in recentViewIntents) return true
+
+            val announcer = EhUrlOpener.parseUrl(url)
             if (announcer != null) {
+                recentViewIntents[url] = now
                 startScene(processAnnouncer(announcer))
                 return true
             }
@@ -603,6 +609,9 @@ class MainActivity :
 
     companion object {
         private const val KEY_NAV_CHECKED_ITEM = "nav_checked_item"
+        private const val VIEW_INTENT_DEDUP_WINDOW_MS = 1_000L
+
+        private val recentViewIntents = mutableMapOf<String, Long>()
 
         init {
             registerLaunchMode(SecurityScene::class.java, SceneFragment.LAUNCH_MODE_SINGLE_TASK)
